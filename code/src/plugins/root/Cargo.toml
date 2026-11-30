@@ -1,0 +1,19 @@
+[package]
+name         = "abstract-root"
+description  = "Project root detection for Abstract: monorepos, workspaces, repositories"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Autocmds, commands and notifications go through our UI library; mlua is
+# only for the Lua values the plugin hands around.
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }
+# `package.json` is parsed to tell a workspace root from a package.
+serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

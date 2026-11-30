@@ -96,6 +96,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-root"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "mlua",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "abstract-seek"
 version = "0.1.0"
 dependencies = [
