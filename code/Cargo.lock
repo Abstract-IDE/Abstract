@@ -50,6 +50,7 @@ dependencies = [
  "abstract-autogood",
  "abstract-db",
  "abstract-indent",
+ "abstract-root",
  "abstract-seek",
  "abstract-terminal",
  "abstract-utils",

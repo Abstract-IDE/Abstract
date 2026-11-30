@@ -16,9 +16,9 @@ return {
             enable = true,
             config_name = ".__nvim__.lua",
         },
+        -- Project roots come from Abstract's own root plugin (src/plugins/root).
         rooter = {
-            enable = true,
-            patterns = { ".__nvim__.lua" },
+            enable = false,
         },
         indentor = {
             enable = true,

@@ -5,6 +5,7 @@ use nvim_oxi::{self};
 use wl_utils::panic::panic_test;
 use wp_autogood::{self};
 use wp_indent::{self};
+use wp_root::{self};
 use wp_seek::{self};
 use wp_terminal::{self};
 
@@ -85,6 +86,8 @@ fn plugins_setup() -> nvim_oxi::Result<()> {
     lazy::PluginManager::new()?;
 
     wp_indent::setup_indent_autocmds()?;
+    // Keeps the cwd at the current file's project root (replaces penvim's rooter).
+    wp_root::setup();
     wp_terminal::setup();
     // Abstract's defaults for Seek (options the user set win).
     let _ = nvim_oxi::mlua::lua()
