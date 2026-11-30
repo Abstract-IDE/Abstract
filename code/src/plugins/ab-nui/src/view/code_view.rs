@@ -14,17 +14,22 @@
 //! code.highlight(Some(42), &[(4, 9)])?; // line 42, bytes 4..9 of it
 //! // in the tree: code.widget()
 //! ```
+//!
+//! Long content can be fed a window at a time: show the first screen,
+//! [`append`](CodeView::append) more as [`on_scroll`](CodeView::on_scroll)
+//! reports the [`bottom_line`](CodeView::bottom_line) nearing the end.
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{Receiver, channel};
+use std::time::{Duration, Instant};
 
 use crate::error::Result;
 use crate::lua;
 use crate::media::{self, Picture};
-use crate::nvim::{Buffer, ExtmarkOpts, Namespace, Timer};
+use crate::nvim::{self, Buffer, ExtmarkOpts, Namespace, Timer};
 use crate::theme::groups;
 use crate::view::embed::{Embed, EmbedOptions, EmbeddedWindow};
 
@@ -38,6 +43,8 @@ struct Inner {
     media: RefCell<Option<Media>>,
     /// The image id last asked for: decoders of older ones give up.
     wanted: Arc<AtomicU32>,
+    /// The `WinScrolled` autocmd group of [`CodeView::on_scroll`].
+    scroll_group: Cell<Option<i64>>,
 }
 
 impl Drop for Inner {
@@ -51,13 +58,15 @@ impl Drop for Inner {
     }
 }
 
+type DecodeResult = std::result::Result<Arc<Picture>, String>;
+
 struct Media {
     id: u32,
     /// Decoded (on a background thread); `None` while loading.
-    picture: Option<Rc<Picture>>,
+    picture: Option<Arc<Picture>>,
     /// Sent to the terminal.
     sent: bool,
-    /// Polls for the decoded picture.
+    /// Starts the decode once the delay is over, then polls for the picture.
     _poll: Option<Timer>,
 }
 
@@ -77,6 +86,7 @@ impl CodeView {
             numbers: Cell::new(true),
             media: RefCell::new(None),
             wanted: Arc::new(AtomicU32::new(0)),
+            scroll_group: Cell::new(None),
         }));
         let weak: Weak<Inner> = Rc::downgrade(&this.0);
         this.0.win.on_open(move |w| {
@@ -125,29 +135,66 @@ impl CodeView {
     /// fit. Decoding happens in the background ("Loading…" meanwhile).
     /// Returns `false` when it can't (see [`supports_media`](Self::supports_media)).
     pub fn show_media(&self, path: &str) -> Result<bool> {
+        self.show_media_with(path, Duration::from_millis(60), u64::MAX)
+    }
+
+    /// Like [`show_media`](Self::show_media), decoding only once `delay` has
+    /// passed with this still the media asked for (moving quickly through a
+    /// list never starts on the ones passed over; moving on during a decode
+    /// stops it), from memory when shown recently, and showing
+    /// images bigger than `max_image_bytes` by a thumbnail instead of decoding
+    /// them (see [`media::decode_within`]).
+    pub fn show_media_with(&self, path: &str, delay: Duration, max_image_bytes: u64) -> Result<bool> {
         if !Self::supports_media(path) {
             return Ok(false);
         }
         self.clear_media();
-        self.write_text(&["  Loading…"], "")?;
-
         let id = media::next_id();
-        let (tx, rx) = channel();
-        let file = path.to_string();
+        // Shown before (and unchanged): no wait, no decode.
+        if let Some(picture) = media::cached(path, max_image_bytes) {
+            self.0.wanted.store(id, Ordering::Relaxed);
+            *self.0.media.borrow_mut() = Some(Media { id, picture: Some(picture), sent: false, _poll: None });
+            self.render_media();
+            return Ok(true);
+        }
+        self.write_text(&["  Loading…"], "")?;
         self.0.wanted.store(id, Ordering::Relaxed);
+
+        // One timer on the main thread: it starts the decode once the
+        // selection has rested here for `delay` (passing over starts nothing:
+        // moving on drops the timer), then waits for the picture. Moving on
+        // during the decode cancels it: outside tools are killed.
+        let asked = Instant::now();
+        let file = path.to_string();
         let wanted = self.0.wanted.clone();
-        std::thread::spawn(move || {
-            // Moving quickly through a list asks for many pictures: decode
-            // (maybe run ffmpeg for) only the one still wanted.
-            std::thread::sleep(std::time::Duration::from_millis(60));
-            if wanted.load(Ordering::Relaxed) == id {
-                let _ = tx.send(media::decode(&file));
-            }
-        });
+        let decoding: RefCell<Option<Receiver<DecodeResult>>> = RefCell::new(None);
         let weak = Rc::downgrade(&self.0);
         let poll = Timer::interval(25, move || {
             let Some(inner) = weak.upgrade() else { return };
+            if inner.wanted.load(Ordering::Relaxed) != id {
+                return;
+            }
+            let mut slot = decoding.borrow_mut();
+            let Some(rx) = slot.as_ref() else {
+                if asked.elapsed() >= delay {
+                    let (tx, rx) = channel();
+                    *slot = Some(rx);
+                    let (file, wanted) = (file.clone(), wanted.clone());
+                    std::thread::spawn(move || {
+                        let cancel = || wanted.load(Ordering::Relaxed) != id;
+                        let result = media::decode_within(&file, max_image_bytes, &cancel).map(Arc::new);
+                        if let Ok(picture) = &result {
+                            media::remember(&file, max_image_bytes, picture.clone());
+                        }
+                        if !cancel() {
+                            let _ = tx.send(result);
+                        }
+                    });
+                }
+                return;
+            };
             if let Ok(result) = rx.try_recv() {
+                drop(slot);
                 CodeView(inner).decoded(id, result);
             }
         })?;
@@ -159,13 +206,13 @@ impl CodeView {
         self.0.media.borrow().is_some()
     }
 
-    fn decoded(&self, id: u32, result: std::result::Result<Picture, String>) {
+    fn decoded(&self, id: u32, result: DecodeResult) {
         {
             let mut media = self.0.media.borrow_mut();
             let Some(m) = media.as_mut().filter(|m| m.id == id) else { return };
             m._poll = None;
             match result {
-                Ok(picture) => m.picture = Some(Rc::new(picture)),
+                Ok(picture) => m.picture = Some(picture),
                 Err(e) => {
                     drop(media);
                     let _ = self.write_text(&[format!("  Can't show this file: {e}")], "");
@@ -272,6 +319,41 @@ impl CodeView {
         Ok(())
     }
 
+    /// Add `lines` at the end, keeping the highlighting, the marked line and
+    /// the view. Nothing happens while media is shown.
+    pub fn append<S: AsRef<str>>(&self, lines: &[S]) -> Result<()> {
+        if self.is_media() || lines.is_empty() {
+            return Ok(());
+        }
+        self.buffer().set_lines(-1, -1, lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))
+    }
+
+    /// The last line in view (1-based); 0 while hidden.
+    pub fn bottom_line(&self) -> usize {
+        let Some(win) = self.0.win.window() else { return 0 };
+        lua::call_fn::<i64>("line", ("w$", win.id())).map_or(0, |l| l.max(0) as usize)
+    }
+
+    /// Call `f` whenever the view scrolls: the wheel, [`scroll_by`](Self::scroll_by),
+    /// a [`highlight`](Self::highlight) bringing a line into view. Replaces any
+    /// earlier callback.
+    pub fn on_scroll(&self, f: impl Fn() + 'static) -> Result<()> {
+        if let Some(old) = self.0.scroll_group.take() {
+            let _ = nvim::del_augroup(old);
+        }
+        let group = nvim::unique_augroup("ab_nui_code_view_scroll")?;
+        let weak: Weak<Inner> = Rc::downgrade(&self.0);
+        nvim::autocmd(&["WinScrolled"], None, Some(group), move |args| {
+            let Some(inner) = weak.upgrade() else { return };
+            // `<amatch>` is the id of the window that scrolled.
+            if inner.win.window().is_some_and(|w| w.id().to_string() == args.matched) {
+                f();
+            }
+        })?;
+        self.0.scroll_group.set(Some(group));
+        Ok(())
+    }
+
     /// Scroll by `lines` (negative: up).
     pub fn scroll_by(&self, lines: i64) -> Result<()> {
         match self.0.win.window() {
@@ -304,6 +386,9 @@ impl CodeView {
 
     pub fn close(&self) {
         self.clear_media();
+        if let Some(group) = self.0.scroll_group.take() {
+            let _ = nvim::del_augroup(group);
+        }
         self.0.win.close();
     }
 }

@@ -52,6 +52,7 @@ pub mod nvim;
 pub mod reactive;
 pub mod text;
 pub mod theme;
+mod thumbnail;
 pub mod view;
 pub mod vim_ui;
 pub mod widget;

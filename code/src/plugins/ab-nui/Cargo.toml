@@ -27,3 +27,8 @@ unicode-segmentation = { workspace = true }
 # and the terminal's cell size in pixels.
 image         = { workspace = true }
 libc          = { workspace = true }
+# The freedesktop thumbnail cache names files by the MD5 of their URI.
+md-5          = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

@@ -11,10 +11,12 @@
 //!
 //! [`CodeView::show_media`](crate::view::CodeView::show_media) uses this.
 
-use std::io::Cursor;
-use std::path::Path;
-use std::process::Command;
+use std::io::{Cursor, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::error::Result;
 use crate::lua;
@@ -23,13 +25,13 @@ const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif",
 const VIDEO_EXTS: &[&str] = &["mp4", "mkv", "mov", "webm", "avi", "m4v"];
 
 /// The longest side a picture is sent with (bigger ones are scaled down).
-const MAX_PIXELS: u32 = 1600;
+pub(crate) const MAX_PIXELS: u32 = 1600;
 
 fn ext(path: &str) -> String {
     Path::new(path).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
-fn on_path(program: &str) -> bool {
+pub(crate) fn on_path(program: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
 }
 
@@ -69,14 +71,75 @@ pub struct Picture {
     pub height: u32,
 }
 
+/// Like [`decode`], for media of any size: an image bigger than
+/// `max_image_bytes` is not decoded here (that needs its whole picture in
+/// memory) but shown by a thumbnail (see [`crate::thumbnail`]). Videos and
+/// PDFs take a file manager's cached thumbnail when there is one, sparing
+/// `ffmpeg`/`pdftoppm`; their size never matters (those tools read a frame,
+/// a page). Blocking — run it off the main thread.
+///
+/// `cancel` is asked along the way: once it says the picture is no longer
+/// wanted (the selection moved on), outside tools are killed and the work
+/// stops at the next step.
+pub fn decode_within(path: &str, max_image_bytes: u64, cancel: Cancel) -> std::result::Result<Picture, String> {
+    let file = Path::new(path);
+    if !IMAGE_EXTS.contains(&ext(path).as_str()) {
+        return crate::thumbnail::cached(file).map_or_else(|| decode_with(path, cancel), Ok);
+    }
+    let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
+    if size > max_image_bytes { crate::thumbnail::of_image(file, cancel) } else { decode_with(path, cancel) }
+}
+
+/// Says whether the picture being made is no longer wanted.
+pub type Cancel<'a> = &'a (dyn Fn() -> bool + Sync);
+
+/// The error of work stopped by its [`Cancel`].
+pub const CANCELLED: &str = "cancelled";
+
+/// Run `cmd` and collect its output, killing it (`None`) as soon as `cancel`
+/// says so.
+pub(crate) fn run(cmd: &mut Command, cancel: Cancel) -> Option<Output> {
+    let mut child = cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    // Read as it writes, or a picture bigger than the pipe would block it.
+    let mut stdout = child.stdout.take()?;
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let _ = stdout.read_to_end(&mut buf);
+        buf
+    });
+    loop {
+        if cancel() {
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = reader.join();
+            return None;
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                let stdout = reader.join().ok()?;
+                return Some(Output { status, stdout, stderr: Vec::new() });
+            },
+            Ok(None) => std::thread::sleep(Duration::from_millis(15)),
+            Err(_) => {
+                let _ = child.kill();
+                return None;
+            },
+        }
+    }
+}
+
 /// Decode `path` into a PNG picture (scaled down when large). Blocking — run
 /// it off the main thread.
 pub fn decode(path: &str) -> std::result::Result<Picture, String> {
+    decode_with(path, &|| false)
+}
+
+fn decode_with(path: &str, cancel: Cancel) -> std::result::Result<Picture, String> {
     let e = ext(path);
     let img = if VIDEO_EXTS.contains(&e.as_str()) {
         let frame = |at: &str| {
-            Command::new("ffmpeg")
-                .args([
+            run(
+                Command::new("ffmpeg").args([
                     "-v",
                     "error",
                     "-ss",
@@ -90,22 +153,29 @@ pub fn decode(path: &str) -> std::result::Result<Picture, String> {
                     "-vcodec",
                     "png",
                     "-",
-                ])
-                .output()
+                ]),
+                cancel,
+            )
         };
         // A frame a second in (skips black intros); short clips: the first.
-        let out = frame("1").ok().filter(|o| !o.stdout.is_empty()).or_else(|| frame("0").ok());
+        let out = frame("1").filter(|o| !o.stdout.is_empty()).or_else(|| frame("0"));
+        if cancel() {
+            return Err(CANCELLED.into());
+        }
         let png = out.map(|o| o.stdout).filter(|b| !b.is_empty()).ok_or("ffmpeg produced no frame")?;
         image::load_from_memory(&png).map_err(|e| e.to_string())?
     } else if e == "pdf" {
         let out = if on_path("pdftoppm") {
-            Command::new("pdftoppm")
-                .args(["-png", "-f", "1", "-l", "1", "-r", "110", "-singlefile", path, "-"])
-                .output()
+            run(
+                Command::new("pdftoppm").args(["-png", "-f", "1", "-l", "1", "-r", "110", "-singlefile", path, "-"]),
+                cancel,
+            )
         } else {
-            Command::new("mutool").args(["draw", "-q", "-F", "png", "-r", "110", "-o", "-", path, "1"]).output()
+            run(Command::new("mutool").args(["draw", "-q", "-F", "png", "-r", "110", "-o", "-", path, "1"]), cancel)
         };
-        let png = out.map_err(|e| e.to_string())?.stdout;
+        let png = out
+            .ok_or_else(|| if cancel() { CANCELLED.to_string() } else { "couldn't run the PDF renderer".into() })?
+            .stdout;
         if png.is_empty() {
             return Err("couldn't render the PDF".into());
         }
@@ -118,11 +188,99 @@ pub fn decode(path: &str) -> std::result::Result<Picture, String> {
             .decode()
             .map_err(|e| e.to_string())?
     };
+    // Decoding can't be interrupted; what comes after it can be skipped.
+    if cancel() {
+        return Err(CANCELLED.into());
+    }
     let img = if img.width().max(img.height()) > MAX_PIXELS { img.thumbnail(MAX_PIXELS, MAX_PIXELS) } else { img };
     let (width, height) = (img.width(), img.height());
     let mut png = Vec::new();
     img.write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
     Ok(Picture { png, width, height })
+}
+
+// -----------------------------------------------------------------------------
+// Decoded pictures, kept for a while
+// -----------------------------------------------------------------------------
+
+/// A picture is dropped this long after it was last shown.
+const CACHE_TTL: Duration = Duration::from_secs(30);
+/// The most picture bytes kept; past it the least recently shown go first.
+const CACHE_BYTES: usize = 128 << 20;
+/// How often expired pictures are swept out (even with no media shown since).
+const CACHE_SWEEP: Duration = Duration::from_secs(10);
+
+/// Which decode of which version of a file a picture is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CacheKey {
+    path: PathBuf,
+    mtime: Option<SystemTime>,
+    len: u64,
+    /// Above it an image is a thumbnail, below a full decode: not the same picture.
+    max_image_bytes: u64,
+}
+
+impl CacheKey {
+    fn of(path: &str, max_image_bytes: u64) -> Option<Self> {
+        let meta = std::fs::metadata(path).ok()?;
+        Some(Self { path: PathBuf::from(path), mtime: meta.modified().ok(), len: meta.len(), max_image_bytes })
+    }
+}
+
+struct Cached {
+    key: CacheKey,
+    picture: Arc<Picture>,
+    used: Instant,
+}
+
+static CACHE: Mutex<Vec<Cached>> = Mutex::new(Vec::new());
+
+fn cache() -> std::sync::MutexGuard<'static, Vec<Cached>> {
+    CACHE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Drop what expired, then the least recently shown until under the cap.
+fn sweep(entries: &mut Vec<Cached>, now: Instant) {
+    entries.retain(|c| now.duration_since(c.used) < CACHE_TTL);
+    let mut total: usize = entries.iter().map(|c| c.picture.png.len()).sum();
+    while total > CACHE_BYTES && !entries.is_empty() {
+        let oldest = entries.iter().enumerate().min_by_key(|(_, c)| c.used).map(|(i, _)| i).unwrap_or(0);
+        total -= entries.swap_remove(oldest).picture.png.len();
+    }
+}
+
+/// The picture decoded for `path` (as [`decode_within`] with
+/// `max_image_bytes` would), if it is still in memory and the file hasn't
+/// changed since.
+pub fn cached(path: &str, max_image_bytes: u64) -> Option<Arc<Picture>> {
+    let key = CacheKey::of(path, max_image_bytes)?;
+    let mut entries = cache();
+    let now = Instant::now();
+    sweep(&mut entries, now);
+    let hit = entries.iter_mut().find(|c| c.key == key)?;
+    hit.used = now;
+    Some(hit.picture.clone())
+}
+
+/// Keep a decoded picture for [`cached`].
+pub fn remember(path: &str, max_image_bytes: u64, picture: Arc<Picture>) {
+    let Some(key) = CacheKey::of(path, max_image_bytes) else { return };
+    {
+        let mut entries = cache();
+        entries.retain(|c| c.key.path != key.path || c.key.max_image_bytes != max_image_bytes);
+        entries.push(Cached { key, picture, used: Instant::now() });
+        sweep(&mut entries, Instant::now());
+    }
+    // Expired pictures leave memory even if no media is shown again.
+    static SWEEPER: std::sync::Once = std::sync::Once::new();
+    SWEEPER.call_once(|| {
+        let _ = std::thread::Builder::new().name("ab-nui-media-cache".into()).spawn(|| {
+            loop {
+                std::thread::sleep(CACHE_SWEEP);
+                sweep(&mut cache(), Instant::now());
+            }
+        });
+    });
 }
 
 /// A terminal cell's size in pixels (width, height), from the terminal;
@@ -259,6 +417,63 @@ const DIACRITICS: &[u32] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn picture(bytes: usize) -> Arc<Picture> {
+        Arc::new(Picture { png: vec![0; bytes], width: 1, height: 1 })
+    }
+
+    #[test]
+    fn outside_tools_are_killed_when_no_longer_wanted() {
+        // Output bigger than a pipe holds comes through whole.
+        let out = run(Command::new("head").args(["-c", "1000000", "/dev/zero"]), &|| false).unwrap();
+        assert_eq!(out.stdout.len(), 1_000_000);
+
+        let start = Instant::now();
+        let stop_after = Instant::now() + Duration::from_millis(100);
+        let cancel = move || Instant::now() >= stop_after;
+        assert!(run(Command::new("sleep").arg("10"), &cancel).is_none());
+        assert!(start.elapsed() < Duration::from_secs(2), "killed, not waited for: {:?}", start.elapsed());
+    }
+
+    #[test]
+    fn pictures_are_kept_until_the_file_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.png");
+        std::fs::write(&file, b"one").unwrap();
+        let path = file.to_string_lossy().to_string();
+
+        assert!(cached(&path, 10).is_none());
+        remember(&path, 10, picture(5));
+        assert_eq!(cached(&path, 10).map(|p| p.png.len()), Some(5));
+        // Another size limit is another picture (a thumbnail vs the full one).
+        assert!(cached(&path, 99).is_none());
+
+        std::fs::write(&file, b"changed!").unwrap();
+        assert!(cached(&path, 10).is_none(), "an edited file is decoded again");
+    }
+
+    #[test]
+    fn the_cache_expires_and_keeps_under_its_cap() {
+        let key = |n: u64| CacheKey { path: PathBuf::from(format!("/x/{n}")), mtime: None, len: n, max_image_bytes: 0 };
+        let now = Instant::now();
+        let mut entries = vec![
+            Cached { key: key(1), picture: picture(10), used: now - CACHE_TTL - Duration::from_secs(1) },
+            Cached { key: key(2), picture: picture(10), used: now },
+        ];
+        sweep(&mut entries, now);
+        assert_eq!(entries.iter().map(|c| c.key.len).collect::<Vec<_>>(), vec![2]);
+
+        // Over the cap: the least recently shown go first.
+        let mut entries = vec![
+            Cached { key: key(1), picture: picture(CACHE_BYTES / 2), used: now - Duration::from_secs(3) },
+            Cached { key: key(2), picture: picture(CACHE_BYTES / 2), used: now - Duration::from_secs(1) },
+            Cached { key: key(3), picture: picture(CACHE_BYTES / 2), used: now - Duration::from_secs(2) },
+        ];
+        sweep(&mut entries, now);
+        let mut kept: Vec<u64> = entries.iter().map(|c| c.key.len).collect();
+        kept.sort();
+        assert_eq!(kept, vec![2, 3]);
+    }
 
     #[test]
     fn base64_matches_the_standard() {

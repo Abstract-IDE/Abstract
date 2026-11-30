@@ -56,6 +56,7 @@ hex                = { version = "0.4.3" }
 libc               = { version = "0.2" }
 ignore             = { version = "0.4" }
 image              = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tiff", "ico"] }
+md-5               = { version = "0.10" }
 memmap2            = { version = "0.9.10" }
 # mlua must stay on the exact version/feature set nvim-oxi resolves to, so Cargo
 # unifies them into ONE crate instance and ab-nui can reuse the host's live `Lua`.
