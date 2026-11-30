@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   # Libs
+  "src/libs/db",
   "src/libs/utils",
   "src/neovim/editor",
   # Plugins
@@ -33,6 +34,7 @@ homepage      = "https://github.com/Abstract-IDE/Abstract"
 
 [workspace.dependencies]
 # === Libraries === #
+wl_db    = { package = "abstract-db", path = "./src/libs/db" }
 wl_utils = { package = "abstract-utils", path = "./src/libs/utils" }
 # === Plugins === #
 wp_ui       = { package = "ab-nui", path = "./src/plugins/ab-nui" }
@@ -65,6 +67,9 @@ once_cell          = { version = "1.21.3" }
 regex              = { version = "1" }
 parking_lot        = { version = "0.12.5" }
 rayon              = { version = "1.11.0", default-features = false }
+# `bundled` compiles SQLite into the plugin, so it needs no system libsqlite3
+# and every machine runs the same SQLite version.
+rusqlite           = { version = "0.43.0", features = ["bundled"] }
 serde              = { version = "1.0.228", features = ["derive"] }
 serde_json         = { version = "1.0.145" }
 sha2               = { version = "0.10.9" }

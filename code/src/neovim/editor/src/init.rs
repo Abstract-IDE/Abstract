@@ -15,6 +15,7 @@ use crate::{
     },
     plugins::lazy,
     utils::{
+        constants::NVIM_DATA_HOME,
         runtime,
         trace::{self, NotifyLevel, setup_err_hook},
     },
@@ -60,6 +61,8 @@ fn libabstract() -> nvim_oxi::Result<()> {
 fn plugins_init() -> nvim_oxi::Result<()> {
     setup_err_hook();
     Config::init()?;
+    // Where plugins' shared SQLite database lives; it is opened on first use.
+    wl_db::init(NVIM_DATA_HOME.as_str());
     // ab-nui (our UI library) needs the host's Lua before any plugin builds UI with it.
     wp_ui::init(&nvim_oxi::mlua::lua());
     if let Err(e) = wp_ui::theme::setup() {
