@@ -9,7 +9,10 @@
 //!   default_mode = "files",
 //!   prefixes = { grep = ">", buffers = "#", lines = "/" },  -- "" disables a prefix
 //!   page_size = 200,                                   -- results loaded at a time (more load as you scroll)
-//!   files = { hidden = false, follow = false, gitignore = true, exclude = { "*.lock" } },
+//!   files = { hidden = false, follow = false, gitignore = true, exclude = { "*.lock" },
+//!             cache = true },                          -- show the last walk's files at once
+//!   ranking = { frecency = true, learn = true },       -- rank files you use, and picked before for the query
+//!   history = true,                                    -- remember queries (<C-Up>/<C-Down> cycle them)
 //!   grep = { regex = false, hidden = false, follow = false, gitignore = true, exclude = {},
 //!            max_results = 10000, max_filesize = 1048576, debounce_ms = 80 },
 //!   preview = { max_filesize = 1048576, max_lines = 10000, line_numbers = false, media = false },
@@ -46,6 +49,10 @@ pub enum Action {
     PreviewUp,
     TogglePreview,
     Maximize,
+    /// Put the previous (older) remembered query in the prompt.
+    HistoryPrev,
+    /// Put the next (newer) remembered query in the prompt.
+    HistoryNext,
     Mode(Mode),
 }
 
@@ -67,11 +74,13 @@ impl Action {
             Action::PreviewUp => "preview_up",
             Action::TogglePreview => "toggle_preview",
             Action::Maximize => "maximize",
+            Action::HistoryPrev => "history_prev",
+            Action::HistoryNext => "history_next",
             Action::Mode(m) => m.name(),
         }
     }
 
-    const ALL: [Action; 18] = [
+    const ALL: [Action; 20] = [
         Action::Next,
         Action::Prev,
         Action::First,
@@ -86,6 +95,8 @@ impl Action {
         Action::PreviewUp,
         Action::TogglePreview,
         Action::Maximize,
+        Action::HistoryPrev,
+        Action::HistoryNext,
         Action::Mode(Mode::Files),
         Action::Mode(Mode::Grep),
         Action::Mode(Mode::Buffers),
@@ -108,6 +119,8 @@ impl Action {
             Action::PreviewUp => &["<C-u>"],
             Action::TogglePreview => &["<C-p>"],
             Action::Maximize => &["<C-z>"],
+            Action::HistoryPrev => &["<C-Up>"],
+            Action::HistoryNext => &["<C-Down>"],
             Action::Mode(Mode::Files) => &["<C-f>"],
             Action::Mode(Mode::Grep) => &["<C-g>"],
             Action::Mode(Mode::Buffers) => &["<C-b>"],
@@ -199,6 +212,16 @@ pub struct Config {
     /// loads as the selection nears the end of what is loaded.
     pub page_size: usize,
     pub files: Walk,
+    /// Show the file list cached by the last walk at once (the fresh walk
+    /// replaces it when done).
+    pub cache_files: bool,
+    /// Rank files by how often and recently they were used (any way, not
+    /// only through seek).
+    pub frecency: bool,
+    /// Rank files higher for queries they were opened for before.
+    pub learn: bool,
+    /// Remember queries that led somewhere, to cycle back to.
+    pub history: bool,
     pub grep: Grep,
     pub preview_max_filesize: u64,
     pub preview_max_lines: usize,
@@ -232,6 +255,10 @@ impl Default for Config {
             prefixes: vec![(Mode::Grep, '>'), (Mode::Buffers, '#'), (Mode::Lines, '/')],
             page_size: 200,
             files: Walk::default(),
+            cache_files: true,
+            frecency: true,
+            learn: true,
+            history: true,
             grep: Grep::default(),
             preview_max_filesize: 1 << 20,
             preview_max_lines: 10_000,
@@ -306,7 +333,13 @@ impl Config {
         }
         if let Some(f) = table(t, "files") {
             apply_walk(&f, &mut self.files);
+            set_bool(&f, "cache", &mut self.cache_files);
         }
+        if let Some(r) = table(t, "ranking") {
+            set_bool(&r, "frecency", &mut self.frecency);
+            set_bool(&r, "learn", &mut self.learn);
+        }
+        set_bool(t, "history", &mut self.history);
         if let Some(g) = table(t, "grep") {
             apply_walk(&g, &mut self.grep.walk);
             set_bool(&g, "regex", &mut self.grep.regex);

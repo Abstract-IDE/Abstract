@@ -100,6 +100,7 @@ name = "abstract-seek"
 version = "0.1.0"
 dependencies = [
  "ab-nui",
+ "abstract-db",
  "ignore",
  "mlua",
  "rayon",

@@ -5,17 +5,22 @@
 //! - [`Matcher`]: a thread that owns a corpus (files, buffers or lines) and
 //!   answers fuzzy queries with the top results, scoring in parallel.
 //! - [`walk_files`]: walks the project (ripgrep's walker: `.gitignore`-aware)
-//!   and streams paths into a matcher.
+//!   and streams paths into a matcher. With a file list cached from the last
+//!   walk, the matcher gets that at once and the fresh list replaces it when
+//!   the walk ends.
+//! - [`Ranking`]: points on top of the fuzzy score for files the user uses
+//!   (frecency) and picked before for the same query.
 //! - [`grep`]: searches file contents for one query, streaming matches.
 //!
 //! Every query carries a generation number; the UI drops events from
 //! generations it has moved past.
 
 use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,6 +31,7 @@ use rayon::prelude::*;
 use crate::config::{Grep, Walk};
 use crate::entry::{Entry, Target};
 use crate::fuzzy::{Pattern, Scratch};
+use crate::store::{self, Memory};
 
 /// What the background threads report.
 pub enum Event {
@@ -49,8 +55,15 @@ pub enum EmptyOrder {
 
 enum Cmd {
     Extend(Vec<Entry>),
+    /// The corpus is now these entries.
+    Replace(Vec<Entry>),
+    Rank(Arc<Ranking>),
     Complete,
-    Query { generation: u64, query: String, limit: usize },
+    Query {
+        generation: u64,
+        query: String,
+        limit: usize,
+    },
     Pause,
 }
 
@@ -75,6 +88,16 @@ impl Matcher {
         let _ = self.tx.send(Cmd::Extend(entries));
     }
 
+    /// Replace the whole corpus.
+    pub fn replace(&self, entries: Vec<Entry>) {
+        let _ = self.tx.send(Cmd::Replace(entries));
+    }
+
+    /// Rank with `ranking` from now on.
+    pub fn rank(&self, ranking: Arc<Ranking>) {
+        let _ = self.tx.send(Cmd::Rank(ranking));
+    }
+
     /// The corpus is complete (no more `extend`s).
     pub fn complete(&self) {
         let _ = self.tx.send(Cmd::Complete);
@@ -95,6 +118,7 @@ impl Matcher {
 
 fn run_matcher(rx: Receiver<Cmd>, order: EmptyOrder, events: Sender<Event>) {
     let mut corpus: Vec<Entry> = Vec::new();
+    let mut ranking = Arc::new(Ranking::default());
     let mut complete = false;
     let mut query: Option<(u64, String, usize)> = None;
     let mut dirty = false;
@@ -123,6 +147,16 @@ fn run_matcher(rx: Receiver<Cmd>, order: EmptyOrder, events: Sender<Event>) {
                     corpus.extend(more);
                     dirty = true;
                 },
+                Cmd::Replace(all) => {
+                    corpus = all;
+                    dirty = true;
+                    urgent = true;
+                },
+                Cmd::Rank(r) => {
+                    ranking = r;
+                    dirty = true;
+                    urgent = true;
+                },
                 Cmd::Complete => {
                     complete = true;
                     dirty = true;
@@ -147,7 +181,7 @@ fn run_matcher(rx: Receiver<Cmd>, order: EmptyOrder, events: Sender<Event>) {
             continue;
         };
         if dirty && (urgent || last.elapsed() >= THROTTLE) {
-            let (items, matched) = top(&corpus, q, order, *limit);
+            let (items, matched) = top(&corpus, q, order, *limit, &ranking);
             let event = Event::Matched { generation: *generation, items, matched, complete };
             if events.send(event).is_err() {
                 return;
@@ -158,13 +192,84 @@ fn run_matcher(rx: Receiver<Cmd>, order: EmptyOrder, events: Sender<Event>) {
     }
 }
 
+// -----------------------------------------------------------------------------
+// Ranking
+// -----------------------------------------------------------------------------
+
+/// Points for a file's frecency: `FRECENCY_POINTS · ln(1 + score)`, where one
+/// visit today scores 1 (≈ 8 points), ten ≈ 29, at most [`FRECENCY_MAX`]. A
+/// file used all the time wins close calls but never buries a clearly better
+/// match (one matched character is worth 16 points, a word boundary 8 more).
+const FRECENCY_POINTS: f64 = 12.0;
+const FRECENCY_MAX: i64 = 40;
+/// Points for having been picked for this very query, scaled the same way.
+/// A stronger signal than frecency: it is about this query.
+const PICK_POINTS: f64 = 30.0;
+const PICK_MAX: i64 = 60;
+/// A pick made for a longer query that starts with this one counts this much.
+const PREFIX_PICK_SHARE: f64 = 0.5;
+
+/// What the user's habits add to fuzzy scores, by entry text (the path).
+#[derive(Debug, Default)]
+pub struct Ranking {
+    frecency: HashMap<String, i64>,
+    picks: Vec<(String, String, f64)>,
+}
+
+impl Ranking {
+    pub fn new(memory: Memory) -> Self {
+        let frecency = memory
+            .frecency
+            .into_iter()
+            .map(|(path, score)| (path, ((FRECENCY_POINTS * score.ln_1p()).round() as i64).min(FRECENCY_MAX)))
+            .filter(|(_, points)| *points > 0)
+            .collect();
+        Self { frecency, picks: memory.picks }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.frecency.is_empty() && self.picks.is_empty()
+    }
+
+    /// Points from picks for `query`, by path.
+    fn picks_for(&self, query: &str) -> HashMap<&str, i64> {
+        let mut points = HashMap::new();
+        let q = store::normalize_query(query);
+        if q.is_empty() {
+            return points;
+        }
+        for (picked_for, path, score) in &self.picks {
+            let share = if *picked_for == q {
+                1.0
+            } else if q.chars().count() >= 2 && picked_for.starts_with(&q) {
+                PREFIX_PICK_SHARE
+            } else {
+                continue;
+            };
+            *points.entry(path.as_str()).or_insert(0) += (PICK_POINTS * share * score.ln_1p()).round() as i64;
+        }
+        for p in points.values_mut() {
+            *p = (*p).min(PICK_MAX);
+        }
+        points
+    }
+
+    fn frecency(&self, text: &str) -> i64 {
+        self.frecency.get(text).copied().unwrap_or(0)
+    }
+}
+
 /// The best `max` entries for `query`, with highlight positions, and how many matched.
-pub fn top(corpus: &[Entry], query: &str, order: EmptyOrder, max: usize) -> (Vec<Entry>, usize) {
+pub fn top(corpus: &[Entry], query: &str, order: EmptyOrder, max: usize, ranking: &Ranking) -> (Vec<Entry>, usize) {
     let pattern = Pattern::parse(query);
     if pattern.is_empty() {
         let mut idx: Vec<usize> = (0..corpus.len()).collect();
         if order == EmptyOrder::Text {
-            let by_text = |a: &usize, b: &usize| corpus[*a].text.cmp(&corpus[*b].text);
+            // The files used most come first, then the rest alphabetically.
+            let by_text = |a: &usize, b: &usize| {
+                let (a, b) = (&corpus[*a].text, &corpus[*b].text);
+                ranking.frecency(b).cmp(&ranking.frecency(a)).then_with(|| a.cmp(b))
+            };
             if idx.len() > max {
                 idx.select_nth_unstable_by(max, by_text);
                 idx.truncate(max);
@@ -175,10 +280,17 @@ pub fn top(corpus: &[Entry], query: &str, order: EmptyOrder, max: usize) -> (Vec
         return (idx.into_iter().map(|i| corpus[i].clone()).collect(), corpus.len());
     }
 
+    let picks = ranking.picks_for(query);
+    let boosted = !ranking.is_empty();
     let mut scored: Vec<(i64, usize)> = corpus
         .par_iter()
         .enumerate()
-        .map_init(Scratch::default, |scratch, (i, e)| pattern.score(&e.text, scratch).map(|s| (s, i)))
+        .map_init(Scratch::default, |scratch, (i, e)| {
+            let score = pattern.score(&e.text, scratch)?;
+            let bonus =
+                if boosted { ranking.frecency(&e.text) + picks.get(e.text.as_str()).copied().unwrap_or(0) } else { 0 };
+            Some((score + bonus, i))
+        })
         .flatten()
         .collect();
     let matched = scored.len();
@@ -260,14 +372,57 @@ impl<F: FnMut(Vec<Entry>)> Drop for Batch<F> {
     }
 }
 
-/// Walk `root` on a background thread, streaming every file into `matcher`.
-pub fn walk_files(root: PathBuf, opts: Walk, matcher: Matcher, cancel: Arc<AtomicBool>) {
+/// What [`walk_files`] takes from and gives to the database.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Remember {
+    /// Rank by frecency.
+    pub frecency: bool,
+    /// Rank by past picks.
+    pub learn: bool,
+    /// Start from the file list cached by the last walk, and cache this one.
+    pub cache: bool,
+}
+
+fn file_entry(path: String) -> Entry {
+    Entry::new(Target::File { path: path.clone() }, path)
+}
+
+/// Walk `root` on a background thread, feeding every file to `matcher`.
+///
+/// Without a cached list the files stream in as they are found. With one, the
+/// matcher gets the cached list at once and the walk's list replaces it at the
+/// end (the walk catches files added or deleted since).
+pub fn walk_files(root: PathBuf, opts: Walk, matcher: Matcher, cancel: Arc<AtomicBool>, remember: Remember) {
     let _ = thread::Builder::new().name("seek-files".into()).spawn(move || {
+        let cached = if remember.cache { store::cached_files(&root, &opts) } else { None };
+        let streaming = cached.is_none();
+        if let Some(paths) = &cached {
+            matcher.extend(paths.iter().cloned().map(file_entry).collect());
+        }
+        if remember.frecency || remember.learn {
+            let memory = store::memory(&root, remember.frecency, remember.learn);
+            if !memory.is_empty() {
+                matcher.rank(Arc::new(Ranking::new(memory)));
+            }
+        }
+
+        // Every file found, when it is to replace the cached list or be cached.
+        let found: Arc<Mutex<Vec<Entry>>> = Arc::default();
+        let keep = remember.cache || !streaming;
         walker(&root, &opts).build_parallel().run(|| {
             let matcher = matcher.clone();
             let cancel = cancel.clone();
             let root = root.clone();
-            let mut batch = Batch { items: Vec::new(), flush: move |items| matcher.extend(items) };
+            let found = found.clone();
+            let flush = move |items: Vec<Entry>| match (streaming, keep) {
+                (true, true) => {
+                    found.lock().unwrap_or_else(|e| e.into_inner()).extend(items.iter().cloned());
+                    matcher.extend(items);
+                },
+                (true, false) => matcher.extend(items),
+                (false, _) => found.lock().unwrap_or_else(|e| e.into_inner()).extend(items),
+            };
+            let mut batch = Batch { items: Vec::new(), flush };
             Box::new(move |entry| {
                 if cancel.load(AtomicOrdering::Relaxed) {
                     return WalkState::Quit;
@@ -285,8 +440,21 @@ pub fn walk_files(root: PathBuf, opts: Walk, matcher: Matcher, cancel: Arc<Atomi
                 WalkState::Continue
             })
         });
-        if !cancel.load(AtomicOrdering::Relaxed) {
-            matcher.complete();
+        if cancel.load(AtomicOrdering::Relaxed) {
+            return;
+        }
+        let mut found = std::mem::take(&mut *found.lock().unwrap_or_else(|e| e.into_inner()));
+        let mut paths: Vec<String> = Vec::new();
+        if remember.cache {
+            paths = found.iter().map(|e| e.text.clone()).collect();
+            paths.sort_unstable();
+        }
+        if !streaming {
+            matcher.replace(std::mem::take(&mut found));
+        }
+        matcher.complete();
+        if remember.cache && cached.as_ref() != Some(&paths) {
+            store::save_files(&root, &opts, &paths);
         }
     });
 }
@@ -407,7 +575,7 @@ mod tests {
     #[test]
     fn top_ranks_and_counts() {
         let corpus = files(&["src/domain.rs", "src/main.rs", "README.md"]);
-        let (items, matched) = top(&corpus, "main", EmptyOrder::Text, 10);
+        let (items, matched) = top(&corpus, "main", EmptyOrder::Text, 10, &Ranking::default());
         assert_eq!(matched, 2);
         assert_eq!(items[0].text, "src/main.rs");
         assert_eq!(items[0].hl, vec![4, 5, 6, 7]);
@@ -416,11 +584,54 @@ mod tests {
     #[test]
     fn empty_query_orders_and_limits() {
         let corpus = files(&["b", "c", "a"]);
-        let (items, matched) = top(&corpus, "", EmptyOrder::Text, 2);
+        let (items, matched) = top(&corpus, "", EmptyOrder::Text, 2, &Ranking::default());
         assert_eq!(matched, 3);
         assert_eq!(items.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(), vec!["a", "b"]);
-        let (items, _) = top(&corpus, "", EmptyOrder::Corpus, 10);
+        let (items, _) = top(&corpus, "", EmptyOrder::Corpus, 10, &Ranking::default());
         assert_eq!(items.iter().map(|e| e.text.as_str()).collect::<Vec<_>>(), vec!["b", "c", "a"]);
+    }
+
+    fn ranking(frecency: &[(&str, f64)], picks: &[(&str, &str, f64)]) -> Ranking {
+        Ranking::new(Memory {
+            frecency: frecency.iter().map(|(p, s)| (p.to_string(), *s)).collect(),
+            picks: picks.iter().map(|(q, p, s)| (q.to_string(), p.to_string(), *s)).collect(),
+        })
+    }
+
+    fn texts(items: &[Entry]) -> Vec<&str> {
+        items.iter().map(|e| e.text.as_str()).collect()
+    }
+
+    #[test]
+    fn frecency_breaks_close_calls_but_not_clear_ones() {
+        let corpus = files(&["src/config.rs", "lib/config.rs", "cxoxnxfxixg.md"]);
+        let r = ranking(&[("lib/config.rs", 5.0), ("cxoxnxfxixg.md", 1e6)], &[]);
+        let (items, _) = top(&corpus, "config", EmptyOrder::Text, 10, &r);
+        // The two equally good matches: the used one first. The poor match
+        // stays last however much it is used.
+        assert_eq!(texts(&items), vec!["lib/config.rs", "src/config.rs", "cxoxnxfxixg.md"]);
+    }
+
+    #[test]
+    fn an_empty_query_lists_used_files_first() {
+        let corpus = files(&["a.rs", "b.rs", "c.rs", "d.rs"]);
+        let r = ranking(&[("c.rs", 1.0), ("d.rs", 9.0)], &[]);
+        let (items, _) = top(&corpus, "", EmptyOrder::Text, 3, &r);
+        assert_eq!(texts(&items), vec!["d.rs", "c.rs", "a.rs"]);
+    }
+
+    #[test]
+    fn picks_rank_the_file_chosen_for_the_query() {
+        let corpus = files(&["src/main.rs", "src/domain.rs", "examples/main.rs"]);
+        let r = ranking(&[], &[("main", "examples/main.rs", 2.0)]);
+        let (items, _) = top(&corpus, " main ", EmptyOrder::Text, 10, &r);
+        assert_eq!(items[0].text, "examples/main.rs");
+        // While typing it ("ma"), too.
+        let (items, _) = top(&corpus, "ma", EmptyOrder::Text, 10, &r);
+        assert_eq!(items[0].text, "examples/main.rs");
+        // Another query is unaffected.
+        let (items, _) = top(&corpus, "src main", EmptyOrder::Text, 10, &r);
+        assert_eq!(items[0].text, "src/main.rs");
     }
 
     #[test]
@@ -458,7 +669,7 @@ mod tests {
         // Files: the ignored directory and hidden files are skipped.
         let (tx, rx) = channel();
         let m = Matcher::spawn(EmptyOrder::Text, tx);
-        walk_files(dir.clone(), Walk::default(), m.clone(), Arc::new(AtomicBool::new(false)));
+        walk_files(dir.clone(), Walk::default(), m.clone(), Arc::new(AtomicBool::new(false)), Remember::default());
         m.query(1, "", 100);
         let mut files = Vec::new();
         while let Ok(Event::Matched { items, complete, .. }) = rx.recv_timeout(Duration::from_secs(5)) {

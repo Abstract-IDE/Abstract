@@ -25,10 +25,11 @@ use wp_ui::theme::groups;
 
 use crate::actions::{self, How};
 use crate::config::{Action, Config};
-use crate::engine::{self, EmptyOrder, Event, Matcher};
+use crate::engine::{self, EmptyOrder, Event, Matcher, Remember};
 use crate::entry::{Entry, Mode, Target};
 use crate::nvim as helpers;
 use crate::preview::{self, Preview};
+use crate::store;
 
 /// How often finished search results are pulled into the UI.
 const PUMP_MS: u64 = 16;
@@ -43,6 +44,18 @@ struct Status {
 }
 
 type Results = Rc<Vec<Rc<Entry>>>;
+
+/// Walking through remembered queries (`<C-Up>`/`<C-Down>`).
+struct Browse {
+    mode: Mode,
+    /// Newest first.
+    queries: Vec<String>,
+    /// The one in the prompt.
+    at: usize,
+    /// What was typed before browsing started; `<C-Down>` past the newest
+    /// query brings it back.
+    draft: String,
+}
 
 pub struct Session {
     cfg: Rc<Config>,
@@ -89,6 +102,8 @@ pub struct Session {
     query_from_code: RefCell<Option<String>>,
     /// `<C-q>` is waiting for every result to load.
     quickfix_pending: Cell<bool>,
+    /// Set while the prompt shows a remembered query; typing ends it.
+    browse: RefCell<Option<Browse>>,
     filetypes: RefCell<HashMap<String, String>>,
 
     preview: Preview,
@@ -155,6 +170,7 @@ impl Session {
             grep_shown: Cell::new(false),
             query_from_code: RefCell::new(None),
             quickfix_pending: Cell::new(false),
+            browse: RefCell::new(None),
             filetypes: RefCell::new(HashMap::new()),
             preview: Preview::new(cfg.preview_line_numbers)?,
             surface: RefCell::new(None),
@@ -327,6 +343,10 @@ impl Session {
         let mode = self.mode.get();
         let q = self.input.value().get();
         let from_code = self.query_from_code.borrow_mut().take().is_some_and(|t| t == q);
+        if !from_code {
+            // Typing (or switching mode) ends a walk through the history.
+            self.browse.borrow_mut().take();
+        }
         // A mode prefix typed as the first character switches mode.
         if !from_code
             && let Some(first) = q.chars().next()
@@ -423,7 +443,15 @@ impl Session {
         let m = match mode {
             Mode::Files => {
                 let m = Matcher::spawn(EmptyOrder::Text, self.events.clone());
-                engine::walk_files(self.root.clone(), self.cfg.files.clone(), m.clone(), self.cancel_walk.clone());
+                let remember =
+                    Remember { frecency: self.cfg.frecency, learn: self.cfg.learn, cache: self.cfg.cache_files };
+                engine::walk_files(
+                    self.root.clone(),
+                    self.cfg.files.clone(),
+                    m.clone(),
+                    self.cancel_walk.clone(),
+                    remember,
+                );
                 m
             },
             Mode::Buffers => {
@@ -698,7 +726,70 @@ impl Session {
                 self.show_preview.set(true);
                 self.maximize.update(|v| *v = !*v);
             },
+            Action::HistoryPrev => self.browse_history(1),
+            Action::HistoryNext => self.browse_history(-1),
             Action::Mode(m) => self.set_mode(m),
+        }
+    }
+
+    /// Put an older (`by > 0`) or newer remembered query in the prompt.
+    fn browse_history(&self, by: isize) {
+        if !self.cfg.history {
+            return;
+        }
+        let mode = self.mode.get_untracked();
+        let query = {
+            let mut browse = self.browse.borrow_mut();
+            if browse.as_ref().is_none_or(|b| b.mode != mode) {
+                if by < 0 {
+                    return;
+                }
+                let draft = self.input.text();
+                // The typed query is where the walk starts, not a step of it.
+                let queries: Vec<String> = store::history(mode).into_iter().filter(|q| *q != draft).collect();
+                if queries.is_empty() {
+                    return;
+                }
+                *browse = Some(Browse { mode, queries, at: 0, draft });
+            } else if let Some(b) = browse.as_mut() {
+                let at = b.at as isize + by;
+                if at < 0 {
+                    // Back past the newest: what was typed.
+                    let draft = std::mem::take(&mut b.draft);
+                    *browse = None;
+                    drop(browse);
+                    let _ = self.set_query(&draft);
+                    return;
+                }
+                b.at = (at as usize).min(b.queries.len() - 1);
+            }
+            browse.as_ref().map(|b| b.queries[b.at].clone())
+        };
+        if let Some(q) = query {
+            let _ = self.set_query(&q);
+        }
+    }
+
+    /// Remember what this search led to: the query, and for files which one
+    /// was picked for it.
+    fn remember(&self, what: &Finish, selected: Option<&Entry>) {
+        if matches!(what, Finish::Nothing) {
+            return;
+        }
+        let mode = self.mode.get_untracked();
+        let q = self.input.text();
+        if q.trim().is_empty() {
+            return;
+        }
+        if self.cfg.history {
+            store::record_query(mode, &q);
+        }
+        if self.cfg.learn
+            && mode == Mode::Files
+            && matches!(what, Finish::Open(_))
+            && let Some(Target::File { path }) = selected.map(|e| &e.target)
+        {
+            store::record_pick(&self.root, &q, path);
         }
     }
 
@@ -706,6 +797,7 @@ impl Session {
     /// of the window being closed.
     fn finish(self: &Rc<Self>, what: Finish) {
         let selected = self.selected();
+        self.remember(&what, selected.as_deref());
         let all = match self.mode.get_untracked() {
             Mode::Grep => Rc::new(self.grep_all.borrow().clone()),
             _ => self.results.get_untracked(),

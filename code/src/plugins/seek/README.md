@@ -127,6 +127,31 @@ Smart case: a term with an uppercase letter is case-sensitive. Grep is a
 literal, smart-case search by default (set `grep.regex = true` for regular
 expressions).
 
+## What Seek remembers
+
+Seek keeps what it learns in Abstract's SQLite database
+(`stdpath("data")/data/abstract.db`), so results get better the more you use
+it:
+
+- **Frecency.** Every file you enter in Neovim (from Seek or not) counts as a
+  visit; a visit's weight halves every two weeks. Files you use often and
+  recently rank higher, and an empty Files query lists them first. The bonus
+  is capped, so it settles close calls but never buries a clearly better
+  match.
+- **Learned picks.** Opening a file for a query remembers that pair (per
+  project): the same query — or the start of it, while you type — puts that
+  file first next time.
+- **Instant file list.** Each project's file list is cached; the next open
+  shows it at once while a fresh walk runs, then swaps in the fresh list.
+- **Query history.** Queries that led somewhere (opened a result or filled the
+  quickfix list) are kept per mode: `<C-Up>` / `<C-Down>` walk back and
+  forward through them, and `<C-Down>` past the newest gives back what you
+  typed.
+
+Visits and picks unused for 120 days are forgotten; history keeps 200 queries
+per mode and the cache 30 projects. If the database can't be opened, Seek
+works as before, without any of this.
+
 ## Configuration
 
 Every option is optional:
@@ -149,7 +174,13 @@ require("seek").setup({
         follow = false,              -- follow symlinks
         gitignore = true,            -- honour .gitignore / .ignore / git excludes
         exclude = {},                -- extra globs, e.g. { "*.lock", "target/" }
+        cache = true,                -- show the last walk's file list at once
     },
+    ranking = {
+        frecency = true,             -- rank files you use often and recently
+        learn = true,                -- rank files picked before for the query
+    },
+    history = true,                  -- remember queries (<C-Up>/<C-Down>)
     grep = {
         regex = false,
         hidden = false, follow = false, gitignore = true, exclude = {},
@@ -170,7 +201,8 @@ require("seek").setup({
     on_reopen = "toggle",            -- opening it again while open: "toggle" (close) | "keep"
     -- Each action takes a key or a list of keys; `false` unbinds it.
     -- Actions: next prev first last open split vsplit tab quickfix close
-    -- preview_down preview_up toggle_preview maximize files grep buffers lines
+    -- preview_down preview_up toggle_preview maximize history_prev history_next
+    -- files grep buffers lines
     keys = {                         -- insert and normal mode
         next = { "<Tab>", "<Down>", "<C-j>", "<C-n>" },
         prev = { "<S-Tab>", "<Up>", "<C-k>" },
@@ -178,6 +210,7 @@ require("seek").setup({
         quickfix = "<C-q>", close = "<C-c>",
         preview_down = "<C-d>", preview_up = "<C-u>",
         toggle_preview = "<C-p>", maximize = "<C-z>",
+        history_prev = "<C-Up>", history_next = "<C-Down>",
         files = "<C-f>", grep = "<C-g>", buffers = "<C-b>", lines = "<C-l>",
     },
     normal_keys = {                  -- normal mode only
@@ -210,7 +243,8 @@ colour; the dimmed background is
 | ------------- | ------------------------------------------------------------ |
 | `lib.rs`      | `:AbstractSeek`, `require("seek")`, setup                    |
 | `session.rs`  | one open window: state, searches, widget tree, actions       |
-| `engine.rs`   | background threads: matcher, file walker, grep              |
+| `engine.rs`   | background threads: matcher, ranking, file walker, grep      |
+| `store.rs`    | what Seek remembers, in SQLite: visits, picks, history, file lists |
 | `fuzzy.rs`    | fzf-style matcher and query syntax                           |
 | `preview.rs`  | what a result shows (file, buffer, line), into a `CodeView`  |
 | `actions.rs`  | opening results, quickfix                                    |

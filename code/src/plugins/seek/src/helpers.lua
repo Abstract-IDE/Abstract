@@ -103,6 +103,19 @@ function M.last_line(b)
     return 1
 end
 
+--- The file buffer `b` holds, as a full path; "" when it isn't a file on
+--- disk (a terminal, help, a scratch or unnamed buffer, a directory).
+function M.file_of(b)
+    if not api.nvim_buf_is_valid(b) or vim.bo[b].buftype ~= "" then
+        return ""
+    end
+    local name = api.nvim_buf_get_name(b)
+    if name == "" or fn.filereadable(name) ~= 1 then
+        return ""
+    end
+    return vim.fs.normalize(fn.fnamemodify(name, ":p"))
+end
+
 function M.filetype(path)
     return vim.filetype.match({ filename = path }) or ""
 end

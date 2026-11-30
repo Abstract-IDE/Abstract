@@ -12,7 +12,10 @@
 //!
 //! Searching runs on background threads (ripgrep's `.gitignore`-aware walker,
 //! fzf-style scoring in parallel), so large projects never block Neovim. The
-//! preview is a real buffer with syntax highlighting.
+//! preview is a real buffer with syntax highlighting. Files are ranked by
+//! frecency and by what was picked before for the query, the file list from
+//! the last walk shows at once, and queries are remembered — all kept in
+//! Abstract's SQLite database (`store.rs`).
 //!
 //! - `:AbstractSeek [mode] [query]` (again while open: closes it, or with
 //!   `on_reopen = "keep"` leaves it; another mode/query switches to it)
@@ -30,6 +33,7 @@ mod fuzzy;
 mod nvim;
 mod preview;
 mod session;
+mod store;
 
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
@@ -80,6 +84,9 @@ fn try_setup(opts: Value) -> Result<()> {
     ui::autocmd(&["ColorScheme"], None, Some(group), |_| {
         let _ = nvim::call::<()>("highlights", ());
     })?;
+    track_visits(group)?;
+    // Open the database (and forget what is too old) off the main thread.
+    let _ = std::thread::Builder::new().name("seek-store".into()).spawn(store::warm_up);
     let opts = |desc: &str| CommandOpts {
         nargs: Some("*"),
         desc: Some(desc.into()),
@@ -95,6 +102,27 @@ fn try_setup(opts: Value) -> Result<()> {
         report(toggle(mode, query, None));
     })?;
     export_api()
+}
+
+/// Record every file entered, for frecency. Entering the same file again
+/// right after (moving between its windows) is not another visit.
+fn track_visits(group: i64) -> Result<()> {
+    if !Config::load()?.frecency {
+        return Ok(());
+    }
+    thread_local! {
+        static LAST: RefCell<String> = const { RefCell::new(String::new()) };
+    }
+    ui::autocmd(&["BufEnter"], None, Some(group), |args| {
+        let Some(buf) = args.buf else { return };
+        let path: String = nvim::call("file_of", buf).unwrap_or_default();
+        if path.is_empty() || LAST.with(|l| *l.borrow() == path) {
+            return;
+        }
+        store::record_visit(&path);
+        LAST.with(|l| *l.borrow_mut() = path);
+    })?;
+    Ok(())
 }
 
 fn open_session() -> Option<Rc<Session>> {
