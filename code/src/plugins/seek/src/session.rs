@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 
 use wp_ui::geometry::editor_size;
 use wp_ui::lua;
@@ -74,8 +75,6 @@ pub struct Session {
     list: ListState,
     show_preview: Signal<bool>,
     maximize: Signal<bool>,
-    /// Facts about the selected result (footer).
-    info: Signal<String>,
 
     generation: Cell<u64>,
     events: Sender<Event>,
@@ -104,9 +103,12 @@ pub struct Session {
     quickfix_pending: Cell<bool>,
     /// Set while the prompt shows a remembered query; typing ends it.
     browse: RefCell<Option<Browse>>,
-    filetypes: RefCell<HashMap<String, String>>,
 
-    preview: Preview,
+    preview: Rc<Preview>,
+    /// A preview waiting for the selection to settle (moving fast).
+    preview_timer: RefCell<Option<Timer>>,
+    /// When the selection last moved.
+    last_move: Cell<Instant>,
     surface: RefCell<Option<Surface>>,
     pump: RefCell<Option<Timer>>,
     effects: RefCell<Vec<EffectHandle>>,
@@ -153,7 +155,6 @@ impl Session {
             list: ListState::new(),
             show_preview: Signal::new(cfg.preview),
             maximize: Signal::new(false),
-            info: Signal::new(String::new()),
             generation: Cell::new(0),
             events,
             inbox,
@@ -171,8 +172,9 @@ impl Session {
             query_from_code: RefCell::new(None),
             quickfix_pending: Cell::new(false),
             browse: RefCell::new(None),
-            filetypes: RefCell::new(HashMap::new()),
             preview: Preview::new(cfg.preview_line_numbers)?,
+            preview_timer: RefCell::new(None),
+            last_move: Cell::new(Instant::now() - Duration::from_secs(1)),
             surface: RefCell::new(None),
             pump: RefCell::new(None),
             effects: RefCell::new(Vec::new()),
@@ -285,6 +287,7 @@ impl Session {
         self.cancel_walk.store(true, Ordering::Relaxed);
         self.cancel_grep.borrow().store(true, Ordering::Relaxed);
         self.grep_timer.borrow_mut().take();
+        self.preview_timer.borrow_mut().take();
         self.pump.borrow_mut().take();
         for e in self.effects.borrow_mut().drain(..) {
             e.dispose();
@@ -593,87 +596,55 @@ impl Session {
         items.get(self.list.selected.get_untracked()).cloned()
     }
 
-    fn on_selection(&self) {
+    fn on_selection(self: &Rc<Self>) {
         let items = self.results.get();
         let selected = self.list.selected.get();
-        let entry = items.get(selected).cloned();
         let show_preview = self.show_preview.get();
         untrack(|| {
             // Nearing the end of what is loaded: load the next page.
             if selected + self.cfg.page_size / 4 >= items.len() {
                 self.load_more(false);
             }
-            if show_preview {
-                let re = self.grep_re.borrow();
-                let ctx = preview::Ctx {
-                    root: &self.root,
-                    lines_buf: self.lines_buf,
-                    max_filesize: self.cfg.preview_max_filesize,
-                    max_lines: self.cfg.preview_max_lines,
-                    grep_re: re.as_ref(),
-                    media: self.cfg.preview_media,
-                };
-                let _ = self.preview.show(entry.as_deref(), &ctx);
+            if !show_preview {
+                return;
             }
-            self.info.set(self.describe(entry.as_deref()));
+            // A move right after another (a held key) waits for the
+            // selection to settle: only where it stops is previewed.
+            let debounce = Duration::from_millis(self.cfg.preview_debounce_ms);
+            let now = Instant::now();
+            let burst = now.duration_since(self.last_move.replace(now)) < debounce;
+            if burst {
+                let weak = Rc::downgrade(self);
+                let timer = Timer::once(self.cfg.preview_debounce_ms, move || {
+                    if let Some(s) = weak.upgrade() {
+                        s.render_preview();
+                    }
+                });
+                *self.preview_timer.borrow_mut() = timer.ok();
+            } else {
+                self.preview_timer.borrow_mut().take();
+                self.render_preview();
+            }
         });
     }
 
-    /// The footer's facts about a result: filetype, size, lines, age…
-    fn describe(&self, entry: Option<&Entry>) -> String {
-        let Some(entry) = entry else { return String::new() };
-        let mut parts: Vec<String> = Vec::new();
-        let preview = self.preview.meta();
-        match &entry.target {
-            Target::File { path } | Target::Match { path, .. } => {
-                if let Target::Match { lnum, col, .. } = &entry.target {
-                    parts.push(format!("line {lnum}:{}", col + 1));
-                }
-                let ft = preview.as_ref().map(|(_, ft)| ft.clone()).unwrap_or_else(|| self.filetype(path));
-                if self.preview.is_media() {
-                    let ext = path.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
-                    parts.push(format!("{ext} media").trim().to_string());
-                } else if !ft.is_empty() {
-                    parts.push(ft);
-                }
-                if let Ok(meta) = std::fs::metadata(self.root.join(path)) {
-                    parts.push(human_size(meta.len()));
-                    if let Some((lines, _)) = &preview {
-                        parts.push(format!("{lines} lines"));
-                    }
-                    if let Ok(t) = meta.modified() {
-                        parts.push(format!("modified {}", ago(t)));
-                    }
-                }
-            },
-            Target::Buffer { bufnr, modified } => {
-                if let Some((lines, ft)) = &preview {
-                    if !ft.is_empty() {
-                        parts.push(ft.clone());
-                    }
-                    parts.push(format!("{lines} lines"));
-                }
-                parts.push(if *modified { "unsaved changes".into() } else { "saved".into() });
-                parts.push(format!("buffer {bufnr}"));
-            },
-            Target::Line { lnum, .. } => {
-                let total = self.lines_buf.and_then(|b| b.line_count().ok()).unwrap_or(0);
-                parts.push(format!("line {lnum} of {total}"));
-                if let Some((_, ft)) = preview.filter(|(_, ft)| !ft.is_empty()) {
-                    parts.push(ft);
-                }
-            },
+    /// Preview the selected result.
+    fn render_preview(&self) {
+        if self.closed.get() {
+            return;
         }
-        parts.join(" · ")
-    }
-
-    fn filetype(&self, path: &str) -> String {
-        if let Some(ft) = self.filetypes.borrow().get(path) {
-            return ft.clone();
-        }
-        let ft: String = helpers::call("filetype", path).unwrap_or_default();
-        self.filetypes.borrow_mut().insert(path.to_string(), ft.clone());
-        ft
+        let entry = self.selected();
+        let re = self.grep_re.borrow();
+        let ctx = preview::Ctx {
+            root: &self.root,
+            lines_buf: self.lines_buf,
+            max_lines: self.cfg.preview_max_lines,
+            grep_re: re.as_ref(),
+            media: self.cfg.preview_media,
+            media_delay: Duration::from_millis(self.cfg.preview_media_delay_ms),
+            media_thumbnail_above: self.cfg.preview_media_thumbnail_above,
+        };
+        let _ = self.preview.show(entry.as_deref(), &ctx);
     }
 
     // -------------------------------------------------------------------------
@@ -827,12 +798,14 @@ impl Session {
         let has_preview = self.show_preview.get() && columns >= self.cfg.min_width_for_preview;
         let maximized = has_preview && self.maximize.get();
 
+        // No footer row: the counts open the preview's title row (the file
+        // name is on its right), or end the prompt when there is no title row.
         if maximized {
-            return Frame::new(vec![FrameColumn::new(self.prompt_row(), self.preview_body())]);
+            return Frame::new(vec![FrameColumn::new(self.prompt_row(true), self.preview_body())]);
         }
-        let results = FrameColumn::new(self.prompt_row(), self.results_view()).footer(self.counts());
+        let results = FrameColumn::new(self.prompt_row(!has_preview), self.results_view());
         let frame = if has_preview {
-            Frame::new(vec![results, FrameColumn::new(self.preview_title(), self.preview_body()).footer(self.info())])
+            Frame::new(vec![results, FrameColumn::new(self.preview_title(), self.preview_body())])
                 .split(self.cfg.preview_ratio)
         } else {
             Frame::new(vec![results])
@@ -843,11 +816,14 @@ impl Session {
         frame.scrollbar(total, self.list.offset.clone())
     }
 
-    /// A `❯`, then the prompt (its placeholder names the mode).
-    /// The mode's icon, then the prompt.
-    fn prompt_row(&self) -> Element {
+    /// The mode's icon, then the prompt (and the counts, `with_counts`).
+    fn prompt_row(&self, with_counts: bool) -> Element {
         let icon = Text::from_line(Line::from_spans([Span::hl(format!(" {} ", self.mode.get().icon()), "SeekMode")]));
-        Box::new(row![icon, Expanded::new(self.input.widget())])
+        if with_counts {
+            Box::new(row![icon, Expanded::new(self.input.widget()), self.counts()])
+        } else {
+            Box::new(row![icon, Expanded::new(self.input.widget())])
+        }
     }
 
     fn results_view(self: &Rc<Self>) -> Element {
@@ -874,8 +850,8 @@ impl Session {
         )
     }
 
-    /// `selected/loaded/total`.
-    fn counts(&self) -> Element {
+    /// `selected/loaded/total`, for the end of a header row.
+    fn counts(&self) -> Text {
         let s = self.status.get();
         let loaded = self.results.get().len();
         let selected = if loaded == 0 { 0 } else { self.list.selected.get().min(loaded - 1) + 1 };
@@ -890,7 +866,8 @@ impl Session {
                 }
             },
         }
-        Box::new(Text::from_line(line).ellipsis())
+        line.spans.push(Span::raw(" "));
+        Text::from_line(line)
     }
 
     /// The preview, a cell in from the divider so the text doesn't touch it.
@@ -906,25 +883,23 @@ impl Session {
             Some(Entry { target: Target::Line { .. }, .. }) => self.origin_name(),
             None => String::new(),
         };
-        // Styled like the results: a dim directory, the plain file name, and
-        // cut from the left when long so the name stays visible.
-        let mut icon = Line::from_spans([Span::raw(" ")]);
+        // Styled like the results: icon, a dim directory, the plain file
+        // name. Right-aligned, and cut from the left when long so the name
+        // stays visible.
+        let mut name = Line::empty();
         if !title.is_empty() {
-            push_icon(&mut icon, &title);
+            push_icon(&mut name, &title);
         }
-        let mut path = Line::empty();
-        push_path(&mut path, &title);
-        Box::new(row![Text::from_line(icon), Expanded::new(Text::from_line(path).ellipsis_start())])
+        push_path(&mut name, &title);
+        name.spans.push(Span::raw(" "));
+        let name = Text::from_line(name).align(TextAlign::Right).ellipsis_start();
+        Box::new(row![self.counts(), Expanded::new(name)])
     }
 
     /// The lines-mode buffer's name, relative to the cwd (or `~`).
     fn origin_name(&self) -> String {
         let name = self.lines_buf.and_then(|b| b.name().ok()).unwrap_or_default();
         lua::call_fn::<String>("fnamemodify", (name, ":~:.")).unwrap_or_default()
-    }
-
-    fn info(&self) -> Element {
-        Box::new(Text::new(format!(" {}", self.info.get())).fg("SeekCount").ellipsis())
     }
 }
 
@@ -1046,27 +1021,6 @@ impl Session {
     }
 }
 
-fn human_size(bytes: u64) -> String {
-    match bytes {
-        b if b < 1024 => format!("{b} B"),
-        b if b < 1024 * 1024 => format!("{:.1} KiB", b as f64 / 1024.0),
-        b => format!("{:.1} MiB", b as f64 / (1024.0 * 1024.0)),
-    }
-}
-
-/// "3m ago", "2d ago"…
-fn ago(t: std::time::SystemTime) -> String {
-    let secs = std::time::SystemTime::now().duration_since(t).map(|d| d.as_secs()).unwrap_or(0);
-    match secs {
-        s if s < 60 => "just now".into(),
-        s if s < 3600 => format!("{}m ago", s / 60),
-        s if s < 86_400 => format!("{}h ago", s / 3600),
-        s if s < 30 * 86_400 => format!("{}d ago", s / 86_400),
-        s if s < 365 * 86_400 => format!("{}mo ago", s / (30 * 86_400)),
-        s => format!("{}y ago", s / (365 * 86_400)),
-    }
-}
-
 /// Append `text` with the chars in `hl` highlighted as matches; `base` gives
 /// the highlight of every other char (by char index).
 fn push_highlighted(line: &mut Line, text: &str, hl: &[usize], base: impl Fn(usize) -> Option<&'static str>) {
@@ -1093,16 +1047,6 @@ fn push_highlighted(line: &mut Line, text: &str, hl: &[usize], base: impl Fn(usi
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn sizes_and_ages() {
-        assert_eq!(human_size(512), "512 B");
-        assert_eq!(human_size(12_595), "12.3 KiB");
-        assert_eq!(human_size(3 * 1024 * 1024), "3.0 MiB");
-        let now = std::time::SystemTime::now();
-        assert_eq!(ago(now), "just now");
-        assert_eq!(ago(now - std::time::Duration::from_secs(3 * 86_400)), "3d ago");
-    }
 
     #[test]
     fn highlighted_runs() {

@@ -118,6 +118,7 @@ dependencies = [
  "mlua",
  "rayon",
  "regex",
+ "tempfile",
 ]
 
 [[package]]

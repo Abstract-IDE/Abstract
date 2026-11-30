@@ -43,19 +43,18 @@ whatever `on_reopen` says.
 ## The window
 
 ```text
-╭───────────────────────────────────────────────────────────────╮
-│ ❯ query                    󰢱 src/engine.rs                    │  prompt · preview's file
-├──────────────────────────┬────────────────────────────────────┤
-│▌ src/engine.rs           ┃  1 //! The search engine…          │  results · preview
-│  src/fuzzy.rs            │  2 …                               │  (scrollbar on the divider)
-├──────────────────────────┴────────────────────────────────────┤
-│ 12/200/1475                rust · 12.3 KiB · 245 lines · 3d ago│  selected/loaded/total · facts
-╰───────────────────────────────────────────────────────────────╯
+╭─────────────────────────────────────────────────────────────────────────────╮
+│ ❯ query                          │ 12/200/1475             󰢱 src/engine.rs  │  prompt │ counts · preview's file
+├──────────────────────────────────┬──────────────────────────────────────────┤
+│▌ src/engine.rs                   ┃  1 //! The search engine…                │  results · preview
+│  src/fuzzy.rs                    │  2 …                                     │  (scrollbar on the divider)
+╰──────────────────────────────────┴──────────────────────────────────────────╯
 ```
 
-- The count is **selected / loaded / total**: results load a page at a time
-  (`page_size`) as you move towards the end of what is loaded; `G` loads up to
-  the last one.
+- The count before the preview's file name is **selected / loaded /
+  total**: results load a page at a time (`page_size`) as you move towards
+  the end of what is loaded; `G` loads up to the last one. With the preview
+  hidden, it is at the end of the prompt.
 - The empty prompt's placeholder names the mode ("Search files…").
 - Seek is **modal**: the editor behind is dimmed and doesn't react to clicks
   or scrolling, and the cursor stays in the prompt.
@@ -152,6 +151,31 @@ Visits and picks unused for 120 days are forgotten; history keeps 200 queries
 per mode and the cache 30 projects. If the database can't be opened, Seek
 works as before, without any of this.
 
+## Previews of any size
+
+The preview never reads a whole file. It loads the lines in view plus five
+more, then a page more whenever scrolling (the wheel, `<C-d>`, a grep match
+further down) nears the end of what is loaded. A 1 GiB log previews in the
+time a small file does.
+
+- Lines longer than 1000 bytes are cut (`…`), and one load reads at most
+  4 MiB: a minified file that is one endless line stops there, with a note.
+- Holding a key through the results previews only where it stops
+  (`debounce_ms`); a single move previews at once.
+- Media decodes only once the selection rests on it for 50 ms; big files
+  (8 MiB+) wait `media_delay_ms` (3 s). Media passed over is never loaded,
+  and moving on stops a decode in progress (`ffmpeg`, ImageMagick… are
+  killed).
+- Decoded pictures stay in memory for 30 seconds after they were last shown
+  (128 MiB at most): going back to one shows it at once, with no wait.
+- Images over `media_thumbnail_above` are never decoded whole: they show a
+  thumbnail — a file manager's (`~/.cache/thumbnails`, if still fresh), else
+  one made by `vipsthumbnail` or ImageMagick (which decode JPEGs at a
+  fraction of their size), else the one a camera put in the EXIF data.
+- Videos and PDFs have no size limit (`ffmpeg` reads one frame, `pdftoppm`
+  one page) and use a file manager's cached thumbnail when there is one.
+- An open buffer previews its current text, loaded the same way.
+
 ## Configuration
 
 Every option is optional:
@@ -161,7 +185,7 @@ require("seek").setup({
     layout = {
         width = 0.8,                 -- of the editor
         height = 0.8,
-        preview_ratio = 0.6,         -- width share of the preview
+        preview_ratio = 0.5,         -- width share of the preview (0.5: half and half)
         min_width_for_preview = 100, -- hide the preview in narrower editors
         preview = true,              -- show it initially
     },
@@ -189,12 +213,15 @@ require("seek").setup({
         debounce_ms = 80,
     },
     preview = {
-        max_filesize = 1048576, max_lines = 10000,
+        max_lines = 100000,          -- the most lines one preview loads (a screenful at a time)
+        debounce_ms = 40,            -- moving faster than this (a held key): preview where it stops
         line_numbers = false,
         -- Images (png, jpg, gif, webp, bmp, tiff, ico), video frames (with
         -- ffmpeg) and PDF pages (with pdftoppm or mutool) shown as pictures, in
         -- kitty / Ghostty (not tmux) with termguicolors. Abstract turns it on.
         media = false,
+        media_delay_ms = 3000,       -- media of 8 MiB or more waits this long on the selection (smaller: 50 ms)
+        media_thumbnail_above = 33554432, -- bigger images show a thumbnail, not decoded (32 MiB)
     },
     start_insert = true,             -- open the prompt in insert mode
     backspace_to_default = true,     -- <BS> on an empty prompt: back to default_mode
@@ -230,7 +257,7 @@ same keys as `<CR>`/`<Tab>`/`<Esc>`.
 
 All link to standard groups by default (`default = true`, so yours win):
 `SeekMode` (Title), `SeekDir` (Comment), `SeekLnum`
-(LineNr), `SeekCount` (Comment), `SeekModified` (WarningMsg). The preview's
+(LineNr), `SeekCount` (Comment's colours, not italic), `SeekModified` (WarningMsg). The preview's
 line and matches use ab-nui's `AbNuiCodeLine` (CursorLine) and
 `AbNuiCodeMatch` (Search); matched characters in the results are
 `AbNuiMatch` (Special) — on the selected row, the bar's complementary

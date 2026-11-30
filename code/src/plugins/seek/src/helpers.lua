@@ -7,12 +7,18 @@ function M.highlights()
         SeekMode = "Title",
         SeekDir = "Comment",
         SeekLnum = "LineNr",
-        SeekCount = "Comment",
         SeekModified = "WarningMsg",
     }
     for name, to in pairs(links) do
         api.nvim_set_hl(0, name, { link = to, default = true })
     end
+    -- Comment's colours, never italic (Comment often is).
+    local count = api.nvim_get_hl(0, { name = "Comment", link = false })
+    count.italic, count.default = false, true
+    if count.cterm then
+        count.cterm.italic = nil
+    end
+    api.nvim_set_hl(0, "SeekCount", count)
 end
 
 --- Listed buffers, most recently used first; `origin` (the current one) last.
@@ -83,15 +89,16 @@ function M.loaded_buffer(path)
     return -1
 end
 
---- Up to `max` lines of buffer `b`, and its filetype.
-function M.buffer_lines(b, max)
+--- Lines [`first`, `stop`) (0-based) of buffer `b`, its filetype and its line count.
+function M.buffer_lines(b, first, stop)
     if not api.nvim_buf_is_valid(b) then
-        return {}, ""
+        return {}, "", 0
     end
     if not api.nvim_buf_is_loaded(b) then
         fn.bufload(b)
     end
-    return api.nvim_buf_get_lines(b, 0, max, false), vim.bo[b].filetype
+    local count = api.nvim_buf_line_count(b)
+    return api.nvim_buf_get_lines(b, first, math.min(stop, count), false), vim.bo[b].filetype, count
 end
 
 --- The line the cursor was last on in buffer `b` (1 if unknown).

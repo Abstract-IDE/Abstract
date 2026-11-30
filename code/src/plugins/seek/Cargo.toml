@@ -18,3 +18,6 @@ rayon  = { workspace = true }
 # What seek remembers (frecency, picks, history, file lists) lives in
 # Abstract's shared SQLite database.
 wl_db  = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

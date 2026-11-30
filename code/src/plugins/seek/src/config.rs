@@ -4,7 +4,7 @@
 //!
 //! ```lua
 //! require("seek").setup({
-//!   layout = { width = 0.8, height = 0.8, preview_ratio = 0.6, min_width_for_preview = 100, preview = true },
+//!   layout = { width = 0.8, height = 0.8, preview_ratio = 0.5, min_width_for_preview = 100, preview = true },
 //!   modes = { "files", "grep", "buffers", "lines" },  -- enabled, in this order
 //!   default_mode = "files",
 //!   prefixes = { grep = ">", buffers = "#", lines = "/" },  -- "" disables a prefix
@@ -15,7 +15,8 @@
 //!   history = true,                                    -- remember queries (<C-Up>/<C-Down> cycle them)
 //!   grep = { regex = false, hidden = false, follow = false, gitignore = true, exclude = {},
 //!            max_results = 10000, max_filesize = 1048576, debounce_ms = 80 },
-//!   preview = { max_filesize = 1048576, max_lines = 10000, line_numbers = false, media = false },
+//!   preview = { max_lines = 100000, line_numbers = false, media = false, debounce_ms = 40,
+//!               media_delay_ms = 3000, media_thumbnail_above = 33554432 },
 //!   start_insert = true,
 //!   backspace_to_default = true,                       -- <BS> on an empty prompt: back to default_mode
 //!   on_reopen = "toggle",                              -- opening it again while open: "toggle" (close) | "keep"
@@ -223,8 +224,16 @@ pub struct Config {
     /// Remember queries that led somewhere, to cycle back to.
     pub history: bool,
     pub grep: Grep,
-    pub preview_max_filesize: u64,
+    /// The most lines a preview loads (it loads a screenful at a time).
     pub preview_max_lines: usize,
+    /// While the selection moves faster than this (a held key), the preview
+    /// waits for it to settle.
+    pub preview_debounce_ms: u64,
+    /// Media of 8 MiB or more waits this long on the selection before
+    /// decoding (smaller media: 50 ms).
+    pub preview_media_delay_ms: u64,
+    /// Images bigger than this show a thumbnail instead of being decoded.
+    pub preview_media_thumbnail_above: u64,
     /// Line numbers in the preview.
     pub preview_line_numbers: bool,
     /// Preview images, video frames and PDFs (needs snacks.nvim's image
@@ -247,7 +256,7 @@ impl Default for Config {
         Self {
             width: 0.8,
             height: 0.8,
-            preview_ratio: 0.6,
+            preview_ratio: 0.5,
             min_width_for_preview: 100,
             preview: true,
             modes: Mode::ALL.to_vec(),
@@ -260,8 +269,10 @@ impl Default for Config {
             learn: true,
             history: true,
             grep: Grep::default(),
-            preview_max_filesize: 1 << 20,
-            preview_max_lines: 10_000,
+            preview_max_lines: 100_000,
+            preview_debounce_ms: 40,
+            preview_media_delay_ms: 3000,
+            preview_media_thumbnail_above: 32 << 20,
             preview_line_numbers: false,
             preview_media: false,
             start_insert: true,
@@ -354,8 +365,14 @@ impl Config {
             }
         }
         if let Some(p) = table(t, "preview") {
-            if let Some(n) = int(&p, "max_filesize") {
-                self.preview_max_filesize = n.max(0) as u64;
+            if let Some(n) = int(&p, "debounce_ms") {
+                self.preview_debounce_ms = n.clamp(0, 2000) as u64;
+            }
+            if let Some(n) = int(&p, "media_delay_ms") {
+                self.preview_media_delay_ms = n.clamp(0, 10_000) as u64;
+            }
+            if let Some(n) = int(&p, "media_thumbnail_above") {
+                self.preview_media_thumbnail_above = n.max(0) as u64;
             }
             if let Some(n) = int(&p, "max_lines") {
                 self.preview_max_lines = n.max(1) as usize;
