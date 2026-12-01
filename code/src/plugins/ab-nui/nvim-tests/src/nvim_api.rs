@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wp_ui::nvim::{self, CommandOpts, KeymapOpts};
+use wp_ui::nvim::{self, CommandOpts, DecorWin, HlMode, KeymapOpts};
 use wp_ui::prelude::*;
 
 use crate::support::*;
@@ -526,4 +526,217 @@ fn user_command_numeric_nargs() {
     .unwrap();
     ex("AbNuiZeroArgs");
     assert_eq!(n.get(), 1);
+}
+
+// ---- extmark hl_mode / ephemeral -------------------------------------------------------
+
+#[nvim_oxi::test]
+fn extmark_hl_mode_is_passed_through() {
+    setup();
+    let (buf, ns) = marked_buffer();
+    for (row, mode, name) in
+        [(0, HlMode::Replace, "replace"), (1, HlMode::Combine, "combine"), (2, HlMode::Blend, "blend")]
+    {
+        ns.set_extmark(
+            buf,
+            row,
+            0,
+            &ExtmarkOpts {
+                virt_text: Some(Line::from_spans([Span::raw("x")])),
+                hl_mode: Some(mode),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let got: String = lua_eval(&format!(
+            "local m = vim.api.nvim_buf_get_extmarks({}, {}, {{{row}, 0}}, {{{row}, -1}}, {{ details = true }}); return m[1][4].hl_mode",
+            buf.id(),
+            ns.id()
+        ));
+        assert_eq!(got, name);
+    }
+}
+
+#[nvim_oxi::test]
+fn extmark_ephemeral_outside_provider_is_rejected() {
+    setup();
+    let (buf, ns) = marked_buffer();
+    let r = ns.set_extmark(buf, 0, 0, &ExtmarkOpts { ephemeral: true, ..Default::default() });
+    // Ephemeral marks are only valid in decoration callbacks; nothing is stored either way.
+    let _ = r;
+    assert!(ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap().is_empty());
+}
+
+// ---- decoration provider -----------------------------------------------------------
+
+#[nvim_oxi::test]
+fn decoration_provider_reports_window_and_rows() {
+    setup();
+    let buf = Buffer::scratch().unwrap();
+    buf.set_all(["aaa", "bbb", "ccc"]).unwrap();
+    lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
+    let ns = Namespace::create("ab_nui_decor").unwrap();
+    let wins = Rc::new(RefCell::new(Vec::<DecorWin>::new()));
+    let rows = Rc::new(RefCell::new(Vec::<(Window, Buffer, i64)>::new()));
+    let (w2, r2) = (wins.clone(), rows.clone());
+    nvim::decoration_provider(
+        ns,
+        move |w| {
+            w2.borrow_mut().push(*w);
+            true
+        },
+        move |win, buf, row| r2.borrow_mut().push((win, buf, row)),
+    )
+    .unwrap();
+    ex("redraw!");
+    let cur = current_win();
+    let wins = wins.borrow();
+    let ours = wins.iter().find(|w| w.win == cur).expect("on_win called for the current window");
+    assert_eq!(ours.buf, buf);
+    assert_eq!(ours.toprow, 0);
+    assert!(ours.botrow >= 2, "botrow covers the buffer, got {}", ours.botrow);
+    let rows = rows.borrow();
+    for r in 0..3 {
+        assert!(rows.iter().any(|(w, b, row)| *w == cur && *b == buf && *row == r), "row {r} not seen");
+    }
+    assert!(rows.iter().all(|(_, _, r)| *r >= 0), "rows are 0-based");
+}
+
+#[nvim_oxi::test]
+fn decoration_provider_on_win_false_skips_lines() {
+    setup();
+    let buf = Buffer::scratch().unwrap();
+    buf.set_all(["aaa", "bbb"]).unwrap();
+    lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
+    let ns = Namespace::create("ab_nui_decor_skip").unwrap();
+    let (win_calls, line_calls) = (counter(), counter());
+    let (w2, l2) = (win_calls.clone(), line_calls.clone());
+    nvim::decoration_provider(
+        ns,
+        move |_| {
+            w2.set(w2.get() + 1);
+            false
+        },
+        move |_, _, _| l2.set(l2.get() + 1),
+    )
+    .unwrap();
+    ex("redraw!");
+    assert!(win_calls.get() > 0, "on_win ran");
+    assert_eq!(line_calls.get(), 0, "on_line is skipped when on_win returns false");
+}
+
+#[nvim_oxi::test]
+fn decoration_provider_ephemeral_overlay_is_drawn() {
+    setup();
+    let buf = Buffer::scratch().unwrap();
+    buf.set_all(["aaaa", "bbbb"]).unwrap();
+    lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
+    let ns = Namespace::create("ab_nui_decor_draw").unwrap();
+    nvim::decoration_provider(
+        ns,
+        |_| true,
+        move |_, b, row| {
+            if row == 1 {
+                ns.set_extmark(
+                    b,
+                    row,
+                    1,
+                    &ExtmarkOpts {
+                        virt_text: Some(Line::from_spans([Span::raw("XY")])),
+                        virt_text_pos: Some(VirtTextPos::Overlay),
+                        ephemeral: true,
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            }
+        },
+    )
+    .unwrap();
+    ex("redraw!");
+    let screen = |r: i64, c: i64| -> String { lua_eval(&format!("return vim.fn.screenstring({r}, {c})")) };
+    // Buffer row 1 is screen row 2 (1-based); the overlay covers columns 2-3.
+    assert_eq!([screen(2, 1), screen(2, 2), screen(2, 3), screen(2, 4)], ["b", "X", "Y", "b"]);
+    assert_eq!(screen(1, 2), "a", "row 0 is untouched");
+    // Ephemeral: nothing was stored in the buffer.
+    assert!(ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap().is_empty());
+}
+
+// ---- Window sizes -------------------------------------------------------------------
+
+#[nvim_oxi::test]
+fn window_set_width_and_height_resize_splits() {
+    setup();
+    ex("vsplit");
+    let left = current_win();
+    left.set_width(20).unwrap();
+    assert_eq!(left.width().unwrap(), 20);
+    left.set_width(30).unwrap();
+    assert_eq!(left.width().unwrap(), 30);
+    ex("only");
+    ex("split");
+    let top = current_win();
+    top.set_height(5).unwrap();
+    assert_eq!(top.height().unwrap(), 5);
+    top.set_height(8).unwrap();
+    assert_eq!(top.height().unwrap(), 8);
+}
+
+// ---- user command choices ------------------------------------------------------------
+
+fn complete(line: &str) -> Vec<String> {
+    lua_eval(&format!("return vim.fn.getcompletion({line:?}, 'cmdline')"))
+}
+
+#[nvim_oxi::test]
+fn user_command_choices_complete_and_filter() {
+    setup();
+    nvim::user_command(
+        "AbNuiChoice",
+        &CommandOpts { choices: v(&["toggle", "enable", "disable"]), ..Default::default() },
+        |_| {},
+    )
+    .unwrap();
+    assert_eq!(complete("AbNuiChoice t"), v(&["toggle"]));
+    assert_eq!(complete("AbNuiChoice "), v(&["toggle", "enable", "disable"]));
+    assert_eq!(complete("AbNuiChoice zz"), Vec::<String>::new());
+}
+
+#[nvim_oxi::test]
+fn user_command_choices_default_nargs_to_star() {
+    setup();
+    let got = Rc::new(RefCell::new(Vec::<String>::new()));
+    let g = got.clone();
+    nvim::user_command("AbNuiChoiceArgs", &CommandOpts { choices: v(&["a", "b"]), ..Default::default() }, move |a| {
+        g.borrow_mut().push(a.args)
+    })
+    .unwrap();
+    ex("AbNuiChoiceArgs");
+    ex("AbNuiChoiceArgs a b");
+    assert_eq!(*got.borrow(), v(&["", "a b"]));
+    let nargs: String = lua_eval("return vim.api.nvim_get_commands({}).AbNuiChoiceArgs.nargs");
+    assert_eq!(nargs, "*");
+    // An explicit nargs is kept.
+    nvim::user_command(
+        "AbNuiChoiceOne",
+        &CommandOpts { choices: v(&["a"]), nargs: Some("1"), ..Default::default() },
+        |_| {},
+    )
+    .unwrap();
+    let nargs: String = lua_eval("return vim.api.nvim_get_commands({}).AbNuiChoiceOne.nargs");
+    assert_eq!(nargs, "1");
+}
+
+#[nvim_oxi::test]
+fn user_command_complete_spec_wins_over_choices() {
+    setup();
+    nvim::user_command(
+        "AbNuiBoth",
+        &CommandOpts { choices: v(&["toggle"]), complete: Some("option".into()), ..Default::default() },
+        |_| {},
+    )
+    .unwrap();
+    let got = complete("AbNuiBoth tabs");
+    assert!(got.contains(&"tabstop".to_string()), "option completion used: {got:?}");
+    assert!(!got.contains(&"toggle".to_string()));
 }

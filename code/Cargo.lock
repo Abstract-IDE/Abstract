@@ -95,9 +95,9 @@ dependencies = [
  "abstract-utils",
  "memmap2",
  "nvim-oxi",
- "rayon",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -116,8 +116,10 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "abstract-db",
+ "abstract-root",
  "ignore",
  "mlua",
+ "nvim-oxi",
  "rayon",
  "regex",
  "tempfile",
@@ -146,6 +148,7 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
+ "nvim-oxi",
 ]
 
 [[package]]
@@ -154,6 +157,7 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
+ "nvim-oxi",
 ]
 
 [[package]]

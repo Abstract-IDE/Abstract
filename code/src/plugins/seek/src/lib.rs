@@ -33,6 +33,7 @@ mod fuzzy;
 mod nvim;
 mod preview;
 mod session;
+mod sources;
 mod store;
 
 use std::cell::RefCell;
@@ -93,10 +94,14 @@ fn try_setup(opts: Value) -> Result<()> {
         complete: Some("customlist,v:lua.require'seek'.complete".into()),
         ..Default::default()
     };
-    ui::user_command("AbstractSeek", &opts("Seek: [files|grep|buffers|lines] [query]"), |args| {
-        let (mode, query) = parse_args(&args.fargs);
-        report(open(mode, query, None));
-    })?;
+    ui::user_command(
+        "AbstractSeek",
+        &opts("Seek: [files|grep|buffers|lines|recent|commands|keymaps|help|projects] [query]"),
+        |args| {
+            let (mode, query) = parse_args(&args.fargs);
+            report(open(mode, query, None));
+        },
+    )?;
     ui::user_command("AbstractSeekToggle", &opts("Seek, open or close: [mode] [query]"), |args| {
         let (mode, query) = parse_args(&args.fargs);
         report(toggle(mode, query, None));

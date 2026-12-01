@@ -11,8 +11,8 @@ wl_utils = { workspace = true }
 #
 memmap2  = { workspace = true }
 nvim-oxi = { workspace = true }
-rayon    = { workspace = true }
 serde    = { workspace = true }
+tracing  = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

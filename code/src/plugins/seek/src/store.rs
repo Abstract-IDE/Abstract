@@ -172,6 +172,11 @@ pub fn history(mode: Mode) -> Vec<String> {
     db().and_then(|db| queries(db, mode).ok()).unwrap_or_default()
 }
 
+/// Every file entered, most used (by frecency) first, as `(absolute path, score)`.
+pub fn visits() -> Vec<(String, f64)> {
+    db().and_then(|db| visited(db, now_ms()).ok()).unwrap_or_default()
+}
+
 /// What ranks `root`'s files.
 pub fn memory(root: &Path, frecency: bool, learn: bool) -> Memory {
     db().and_then(|db| load_memory(db, root, frecency, learn, now_ms()).ok()).unwrap_or_default()
@@ -238,6 +243,15 @@ fn queries(db: &Db, mode: Mode) -> wl_db::Result<Vec<String>> {
     db.with(|c| {
         c.prepare_cached("SELECT query FROM seek_history WHERE mode = ?1 ORDER BY last DESC LIMIT ?2")?
             .query_map(params![mode.name(), HISTORY_SIZE], |r| r.get(0))?
+            .collect()
+    })
+}
+
+fn visited(db: &Db, now: i64) -> wl_db::Result<Vec<(String, f64)>> {
+    let decay = weight_at(now);
+    db.with(|c| {
+        c.prepare_cached("SELECT path, weight FROM seek_visits ORDER BY weight DESC")?
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)? / decay)))?
             .collect()
     })
 }
@@ -327,6 +341,17 @@ mod tests {
         let db = Db::open_in_memory().unwrap();
         db.migrate(NAMESPACE, MIGRATIONS).unwrap();
         db
+    }
+
+    #[test]
+    fn visited_ranks_by_frecency() {
+        let db = db();
+        visit(&db, "/p/a", T).unwrap();
+        visit(&db, "/p/b", T).unwrap();
+        visit(&db, "/p/b", T + 1).unwrap();
+        let v = visited(&db, T + 2).unwrap();
+        assert_eq!(v.iter().map(|(p, _)| p.as_str()).collect::<Vec<_>>(), vec!["/p/b", "/p/a"]);
+        assert!(v[0].1 > v[1].1);
     }
 
     #[test]

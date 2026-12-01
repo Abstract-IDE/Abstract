@@ -3,7 +3,8 @@
 //!
 //! Nothing is stored in the buffer: a decoration provider overlays the glyphs
 //! while Neovim redraws, so they follow the selection as it moves and cost
-//! nothing off screen. Leading and trailing spaces get their own glyphs, and
+//! nothing off screen. It runs on every redraw, so it calls Neovim through
+//! nvim-oxi (the C API), not through Lua. Leading and trailing spaces get their own glyphs, and
 //! the line end follows `fileformat`. Drawn with `AbstractWhitespace` (linked
 //! to `Whitespace`).
 //!
@@ -22,10 +23,10 @@ use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use mlua::{Table, Value};
-use wp_ui::nvim::{
-    self, Buffer, CommandOpts, DecorWin, ExtmarkOpts, HlMode, Namespace, VirtTextPos, Window, decoration_provider,
-};
-use wp_ui::text::{Line, Span as TextSpan};
+use nvim_oxi::api::opts::{DecorationProviderOpts, OnLineArgs, OnWinArgs, OptionOpts, SetExtmarkOpts};
+use nvim_oxi::api::types::{ExtmarkHlMode, ExtmarkVirtTextPosition};
+use nvim_oxi::{self as oxi, Array, Dictionary, Object, api};
+use wp_ui::nvim::{self, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::{Error, Result, lua, theme};
 
@@ -39,13 +40,13 @@ enum Selection {
     /// Every line, whole.
     All,
     /// These rows (0-based), these columns.
-    Rows(HashMap<i64, Span>),
+    Rows(HashMap<usize, Span>),
 }
 
 struct State {
     config: Config,
     enabled: bool,
-    ns: Namespace,
+    ns: u32,
     /// Set by `on_win` for the current window, read by `on_line`.
     selection: Selection,
 }
@@ -94,7 +95,7 @@ pub fn set_enabled(switch: Switch) -> Result<()> {
         s.enabled
     })
     .ok_or_else(|| Error::invalid("setup() was not called"))?;
-    lua::cmd("redraw!")?;
+    api::command("redraw!").map_err(|e| Error::invalid(e.to_string()))?;
     let msg = format!("Whitespace {}", if enabled { "enabled" } else { "disabled" });
     notify(msg, NotifyOptions { title: Some("Whitespace".into()), ..Default::default() })?;
     Ok(())
@@ -109,7 +110,7 @@ fn try_setup(opts: Value) -> Result<()> {
         Config::store(opts)?;
     }
     let config = Config::load()?;
-    let ns = Namespace::create("AbstractWsp")?;
+    let ns = api::create_namespace("AbstractWsp");
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         match s.as_mut() {
@@ -125,7 +126,7 @@ fn try_setup(opts: Value) -> Result<()> {
         let _ = theme::link(HL, "Whitespace");
     })?;
 
-    decoration_provider(ns, on_win, on_line)?;
+    install_provider(ns)?;
 
     nvim::user_command(
         "AbstractWhiteSpace",
@@ -192,15 +193,29 @@ fn export_api() -> Result<()> {
 // ============================================================================
 // Drawing
 // ============================================================================
+//
+// Runs on every redraw, so it calls Neovim through nvim-oxi (the C API),
+// not through Lua.
 
-/// Decide whether `w` is drawn, and what of it. Only the current window is.
-fn on_win(w: &DecorWin) -> bool {
+fn install_provider(ns: u32) -> Result<()> {
+    let opts = DecorationProviderOpts::builder()
+        .on_win(|(_, win, buf, _, _): OnWinArgs| Ok::<_, oxi::Error>(on_win(win, buf)))
+        .on_line(|(_, _, buf, row): OnLineArgs| {
+            on_line(buf, row);
+            Ok::<_, oxi::Error>(())
+        })
+        .build();
+    api::set_decoration_provider(ns, &opts).map_err(|e| Error::invalid(e.to_string()))
+}
+
+/// Decide whether `win` is drawn, and what of it. Only the current window is.
+fn on_win(win: oxi::api::Window, buf: oxi::api::Buffer) -> bool {
     with_state(|s| {
-        if !s.enabled || Window::current().ok() != Some(w.win) {
+        if !s.enabled || api::get_current_win() != win {
             return false;
         }
-        let Ok(mode) = nvim::mode() else { return false };
-        if !s.config.modes.contains(&mode) || !allowed(&s.config, w.buf) {
+        let mode = api::get_mode().mode.to_string_lossy().into_owned();
+        if !s.config.modes.contains(&mode) || !allowed(&s.config, &buf) {
             return false;
         }
         s.selection = match mode.as_str() {
@@ -216,8 +231,8 @@ fn on_win(w: &DecorWin) -> bool {
 }
 
 /// Overlay the glyphs on `row` (0-based), for this redraw only.
-fn on_line(_: Window, buf: Buffer, row: i64) {
-    let _ = with_state(|s| -> Result<()> {
+fn on_line(mut buf: oxi::api::Buffer, row: usize) {
+    let _ = with_state(|s| -> oxi::Result<()> {
         let span = match &s.selection {
             Selection::All => Span::WHOLE,
             Selection::Rows(rows) => match rows.get(&row) {
@@ -225,45 +240,49 @@ fn on_line(_: Window, buf: Buffer, row: i64) {
                 None => return Ok(()),
             },
         };
-        let Some(line) = buf.get_lines(row, row + 1)?.into_iter().next() else { return Ok(()) };
-        let fileformat: String = buf.get_option("fileformat").unwrap_or_default();
+        let Some(line) = buf.get_lines(row..row + 1, false)?.next() else { return Ok(()) };
+        let line = line.to_string_lossy();
+        let fileformat: String = api::get_option_value("fileformat", &buf_opts(&buf)).unwrap_or_default();
         for (col, glyph) in marks::marks(&line, span, &fileformat, &s.config.glyphs) {
-            let opts = ExtmarkOpts {
-                virt_text: Some(Line::from_spans([TextSpan::hl(glyph, HL)])),
-                virt_text_pos: Some(VirtTextPos::Overlay),
-                hl_mode: Some(HlMode::Combine),
-                ephemeral: true,
-                ..Default::default()
-            };
-            s.ns.set_extmark(buf, row, col as i64, &opts)?;
+            let opts = SetExtmarkOpts::builder()
+                .virt_text([(glyph, HL)])
+                .virt_text_pos(ExtmarkVirtTextPosition::Overlay)
+                .hl_mode(ExtmarkHlMode::Combine)
+                .ephemeral(true)
+                .build();
+            buf.set_extmark(s.ns, row, col, &opts)?;
         }
         Ok(())
     });
 }
 
+fn buf_opts(buf: &oxi::api::Buffer) -> OptionOpts {
+    OptionOpts::builder().buf(buf.clone()).build()
+}
+
 /// Not a buffer to decorate: an ignored type, or binary.
-fn allowed(config: &Config, buf: Buffer) -> bool {
-    let opt = |name| buf.get_option::<String>(name).unwrap_or_default();
+fn allowed(config: &Config, buf: &oxi::api::Buffer) -> bool {
+    let opts = buf_opts(buf);
+    let opt = |name| api::get_option_value::<String>(name, &opts).unwrap_or_default();
     !config.ignore_buftypes.contains(&opt("buftype"))
         && !config.ignore_filetypes.contains(&opt("filetype"))
-        && !buf.get_option::<bool>("binary").unwrap_or(false)
+        && !api::get_option_value::<bool>("binary", &opts).unwrap_or(false)
 }
 
 /// The visual selection, row by row: `getregionpos()` from `v` to the cursor.
-fn selected_rows(mode: &str) -> Result<HashMap<i64, Span>> {
-    let start: Value = lua::call_fn("getpos", ("v",))?;
-    let end: Value = lua::call_fn("getpos", (".",))?;
-    let opts = lua::table()?;
-    opts.set("type", mode)?;
-    opts.set("eol", true)?;
+fn selected_rows(mode: &str) -> oxi::Result<HashMap<usize, Span>> {
+    let start: Array = api::call_function("getpos", Array::from_iter(["v"]))?;
+    let end: Array = api::call_function("getpos", Array::from_iter(["."]))?;
+    let opts = Dictionary::from_iter([("type", Object::from(mode)), ("eol", Object::from(true))]);
     // Each region: {{buf, lnum, col, off}, {buf, lnum, col, off}}, 1-based.
-    let regions: Vec<Vec<Vec<i64>>> = lua::call_fn("getregionpos", (start, end, opts))?;
+    let args = Array::from_iter([Object::from(start), Object::from(end), Object::from(opts)]);
+    let regions: Vec<Vec<Vec<i64>>> = api::call_function("getregionpos", args)?;
     let mut rows = HashMap::new();
     for region in regions {
         let (Some(from), Some(to)) = (region.first(), region.get(1)) else { continue };
         let (Some(&lnum), Some(&c1), Some(&c2)) = (from.get(1), from.get(2), to.get(2)) else { continue };
         let col = |c: i64| (c.max(1) - 1) as usize;
-        rows.insert(lnum - 1, Span { start: col(c1), end: col(c2) });
+        rows.insert((lnum - 1) as usize, Span { start: col(c1), end: col(c2) });
     }
     Ok(rows)
 }

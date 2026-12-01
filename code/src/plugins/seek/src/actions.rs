@@ -64,6 +64,9 @@ pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> 
             }
             nvim::call("jump", (*lnum, *indent))
         },
+        Target::Command { .. } | Target::Keymap { .. } | Target::Help { .. } | Target::Project { .. } => {
+            crate::sources::choose(&entry.target, how)
+        },
     }
 }
 
@@ -71,7 +74,11 @@ pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> 
 pub fn quickfix(entries: &[Rc<Entry>], title: &str, root: &Path, lines_buf: Option<Buffer>) -> Result<()> {
     let l = lua::lua()?;
     let items = l.create_table()?;
-    for (i, e) in entries.iter().enumerate() {
+    // Only results that are places: files, matches, buffers and lines.
+    let places = entries.iter().filter(|e| {
+        matches!(e.target, Target::File { .. } | Target::Match { .. } | Target::Buffer { .. } | Target::Line { .. })
+    });
+    for (i, e) in places.enumerate() {
         let item = l.create_table()?;
         match &e.target {
             Target::File { path } => {
@@ -95,6 +102,7 @@ pub fn quickfix(entries: &[Rc<Entry>], title: &str, root: &Path, lines_buf: Opti
                 item.set("lnum", *lnum)?;
                 item.set("text", e.text.as_str())?;
             },
+            _ => continue,
         }
         items.set(i + 1, item)?;
     }

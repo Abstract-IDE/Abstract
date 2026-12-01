@@ -81,7 +81,7 @@ impl Action {
         }
     }
 
-    const ALL: [Action; 20] = [
+    const ALL: [Action; 25] = [
         Action::Next,
         Action::Prev,
         Action::First,
@@ -102,6 +102,11 @@ impl Action {
         Action::Mode(Mode::Grep),
         Action::Mode(Mode::Buffers),
         Action::Mode(Mode::Lines),
+        Action::Mode(Mode::Recent),
+        Action::Mode(Mode::Commands),
+        Action::Mode(Mode::Keymaps),
+        Action::Mode(Mode::Help),
+        Action::Mode(Mode::Projects),
     ];
 
     /// Keys bound in both insert and normal mode.
@@ -126,6 +131,7 @@ impl Action {
             Action::Mode(Mode::Grep) => &["<C-g>"],
             Action::Mode(Mode::Buffers) => &["<C-b>"],
             Action::Mode(Mode::Lines) => &["<C-l>"],
+            Action::Mode(_) => &[],
         }
     }
 
@@ -261,7 +267,7 @@ impl Default for Config {
             preview: true,
             modes: Mode::ALL.to_vec(),
             default_mode: Mode::Files,
-            prefixes: vec![(Mode::Grep, '>'), (Mode::Buffers, '#'), (Mode::Lines, '/')],
+            prefixes: vec![(Mode::Grep, '>'), (Mode::Buffers, '#'), (Mode::Lines, '/'), (Mode::Commands, ':')],
             page_size: 200,
             files: Walk::default(),
             cache_files: true,

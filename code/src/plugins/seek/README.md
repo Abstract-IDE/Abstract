@@ -1,8 +1,8 @@
 # Seek
 
 A search hub for Abstract, built on ab-nui (`wp_ui`): project files, file
-contents, open buffers and the lines of the current buffer — in one window,
-one mode at a time.
+contents, open buffers, the lines of the current buffer, recent files,
+commands, keymaps, help tags and projects — in one window, one mode at a time.
 
 Searching runs on background threads (ripgrep's `.gitignore`-aware directory
 walker, fzf-style scoring in parallel), so typing stays responsive in large
@@ -19,8 +19,14 @@ syntax highlighting.
 | `<M-g>g` / `<M-g><M-g>` | grep                          |
 | `<M-g>w` / `<M-g><M-w>` | grep the selection / word under the cursor |
 | `<M-g>l`      | lines of the current buffer             |
+| `<M-g>r`      | recent files                            |
+| `<M-g>c`      | commands                                |
+| `<M-g>m`      | keymaps                                 |
+| `<M-g>h`      | help tags                               |
+| `<Leader>mp`  | projects                                |
 
-Or `:AbstractSeek [files|grep|buffers|lines] [query]`, or from Lua:
+Or `:AbstractSeek [files|grep|buffers|lines|recent|commands|keymaps|help|projects] [query]`,
+or from Lua:
 
 ```lua
 require("seek").open({ mode = "grep", query = "TODO", cwd = "~/src/project" })
@@ -97,13 +103,26 @@ Normal mode only:
 So `<Esc>` twice closes from insert mode, `<C-c>` closes at once.
 
 Typing a **prefix** as the first character switches mode: `>` grep, `#`
-buffers, `/` lines; **Backspace on the empty prompt goes back** to the default
+buffers, `/` lines, `:` commands; **Backspace on the empty prompt goes back** to the default
 mode (files). The prompt shows the mode's icon, and its placeholder shows the
-way in (`> grep · # buffers · / lines`) or back (`⌫ files`). The query is kept
+way in (`> grep · # buffers · / lines · : commands`) or back (`⌫ files`). The query is kept
 when switching.
 
 Grep and line results open at the exact line and column; buffers switch to
 the buffer.
+
+The list modes are read when first shown, then searched like files:
+
+| Mode       | Lists                                              | Preview                                        | `<CR>` |
+| ---------- | -------------------------------------------------- | ---------------------------------------------- | ------ |
+| `recent`   | files used before, anywhere: Seek's frecency, then `v:oldfiles` | the file                          | opens it (also split / vsplit / tab) |
+| `commands` | user commands (with what they run), then built-ins | where it was defined, or its `:help`           | runs it; one that takes arguments waits in the cmdline |
+| `keymaps`  | every mode's mappings, the buffer's own first      | where it was defined, or `:verbose map`        | types its keys (normal mode; visual ones reselect first) |
+| `help`     | every `doc/tags` on the runtimepath                | the help file, at the tag                      | `:help` (split / vsplit / tab) |
+| `projects` | the roots (by abstract-root) of the files used, most used first | the root's entries                 | `:tcd` there and search its files (`<C-t>`: in a new tab) |
+
+Neovim is read through nvim-oxi (its C API) wherever it has the call;
+keymaps come through Lua, which keeps their descriptions.
 
 **Lines** searches the current buffer when it holds a file (or a help page).
 From a special buffer — a dashboard, a terminal, a file tree — it searches

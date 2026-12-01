@@ -30,6 +30,7 @@ use crate::engine::{self, EmptyOrder, Event, Matcher, Remember};
 use crate::entry::{Entry, Mode, Target};
 use crate::nvim as helpers;
 use crate::preview::{self, Preview};
+use crate::sources;
 use crate::store;
 
 /// How often finished search results are pulled into the UI.
@@ -473,6 +474,13 @@ impl Session {
                 m.complete();
                 m
             },
+            // Lists read once, then searched like the others.
+            Mode::Recent | Mode::Commands | Mode::Keymaps | Mode::Help | Mode::Projects => {
+                let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
+                m.extend(sources::list(mode, self.origin_buf.id()));
+                m.complete();
+                m
+            },
             // Grep searches files directly and never asks for a matcher.
             Mode::Lines | Mode::Grep => {
                 let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
@@ -877,20 +885,30 @@ impl Session {
 
     fn preview_title(&self) -> Element {
         let items = self.results.get();
-        let title = match items.get(self.list.selected.get()).map(|e| e.as_ref()) {
-            Some(Entry { target: Target::File { path } | Target::Match { path, .. }, .. }) => path.clone(),
-            Some(Entry { target: Target::Buffer { .. }, text, .. }) => text.clone(),
-            Some(Entry { target: Target::Line { .. }, .. }) => self.origin_name(),
-            None => String::new(),
+        // (title, whether it is a file's path)
+        let (title, is_path) = match items.get(self.list.selected.get()).map(|e| e.as_ref()) {
+            Some(Entry {
+                target: Target::File { .. } | Target::Buffer { .. } | Target::Project { .. }, text, ..
+            }) => (text.clone(), true),
+            Some(Entry { target: Target::Match { path, .. }, .. }) => (path.clone(), true),
+            Some(Entry { target: Target::Line { .. }, .. }) => (self.origin_name(), true),
+            Some(Entry { target: Target::Command { name, .. }, .. }) => (format!(":{name}"), false),
+            Some(Entry { target: Target::Keymap { lhs, .. }, .. }) => (lhs.clone(), false),
+            Some(Entry { target: Target::Help { tag, .. }, .. }) => (tag.clone(), false),
+            None => (String::new(), false),
         };
         // Styled like the results: icon, a dim directory, the plain file
         // name. Right-aligned, and cut from the left when long so the name
         // stays visible.
         let mut name = Line::empty();
-        if !title.is_empty() {
-            push_icon(&mut name, &title);
+        if is_path {
+            if !title.is_empty() {
+                push_icon(&mut name, &title);
+            }
+            push_path(&mut name, &title);
+        } else {
+            name.spans.push(Span::raw(title));
         }
-        push_path(&mut name, &title);
         name.spans.push(Span::raw(" "));
         let name = Text::from_line(name).align(TextAlign::Right).ellipsis_start();
         Box::new(row![self.counts(), Expanded::new(name)])
@@ -917,10 +935,15 @@ fn row(e: &Entry, cx: &ItemCx) -> Line {
     // One space of padding, like the prompt (` ❯`) and the count below.
     let mut line = Line::from_spans([Span::raw(" ")]);
     match &e.target {
-        Target::File { path } => {
-            push_icon(&mut line, path);
-            let base = path.rfind('/').map(|i| i + 1).unwrap_or(0);
-            let dir_chars = path[..base].chars().count();
+        // The text is the path (relative, or with `~` for recent files).
+        Target::File { .. } | Target::Project { .. } => {
+            if matches!(e.target, Target::Project { .. }) {
+                line.spans.push(Span::hl("\u{f07b} ", "Directory"));
+            } else {
+                push_icon(&mut line, &e.text);
+            }
+            let base = e.text.rfind('/').map(|i| i + 1).unwrap_or(0);
+            let dir_chars = e.text[..base].chars().count();
             let mut body = Line::empty();
             push_highlighted(&mut body, &e.text, &e.hl, |i| if i < dir_chars { dim("SeekDir") } else { None });
             let room = cx.width.saturating_sub(line.width());
@@ -952,6 +975,30 @@ fn row(e: &Entry, cx: &ItemCx) -> Line {
             line.spans.push(Span { text: format!("{lnum:>5} "), hl: dim("SeekLnum").map(str::to_string) });
             push_highlighted(&mut line, &e.text, &e.hl, |_| None);
         },
+        // `Name  what it runs`: the name plain, the rest dim.
+        Target::Command { name, .. } => {
+            let name_chars = name.chars().count();
+            push_highlighted(&mut line, &e.text, &e.hl, |i| if i >= name_chars { dim("SeekDir") } else { None });
+        },
+        // `mode lhs  what it does`: the mode like a line number, the rest dim.
+        Target::Keymap { lhs, .. } => {
+            let mode_chars = 4;
+            let lhs_end = mode_chars + lhs.chars().count();
+            push_highlighted(&mut line, &e.text, &e.hl, |i| {
+                if i < mode_chars {
+                    dim("SeekLnum")
+                } else if i >= lhs_end {
+                    dim("SeekDir")
+                } else {
+                    None
+                }
+            });
+        },
+        Target::Help { file, .. } => {
+            push_highlighted(&mut line, &e.text, &e.hl, |_| None);
+            let name = file.rsplit('/').next().unwrap_or(file);
+            line.spans.push(Span { text: format!("  {name}"), hl: dim("SeekDir").map(str::to_string) });
+        },
     }
     line
 }
@@ -977,6 +1024,11 @@ fn placeholder(mode: Mode) -> &'static str {
         Mode::Grep => "Search in files…",
         Mode::Buffers => "Search buffers…",
         Mode::Lines => "Search lines…",
+        Mode::Recent => "Search recent files…",
+        Mode::Commands => "Search commands…",
+        Mode::Keymaps => "Search keymaps…",
+        Mode::Help => "Search help…",
+        Mode::Projects => "Search projects…",
     }
 }
 

@@ -8,8 +8,13 @@ rust-version = { workspace = true }
 
 [dependencies]
 # All UI goes through our UI library.
-wp_ui  = { workspace = true }
-mlua   = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }
+# The list modes (commands, help, recent, projects) read Neovim's state
+# through its C API.
+nvim-oxi = { workspace = true }
+# Projects are the roots (by abstract-root) of the files used.
+wp_root  = { workspace = true }
 # Search engine: ripgrep's directory walker (.gitignore aware), regex for
 # grep, rayon for parallel fuzzy scoring.
 ignore = { workspace = true }

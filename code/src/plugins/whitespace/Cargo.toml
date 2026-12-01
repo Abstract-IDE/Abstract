@@ -8,7 +8,9 @@ license      = { workspace = true }
 rust-version = { workspace = true }
 
 [dependencies]
-# The decoration provider, extmarks, commands and notifications go through
-# our UI library; mlua is only for the Lua values the plugin hands around.
-wp_ui = { workspace = true }
-mlua  = { workspace = true }
+# The redraw path (decoration provider, extmarks) calls Neovim's C API
+# through nvim-oxi; commands and notifications come from our UI library;
+# mlua is only for the Lua values the plugin hands around.
+nvim-oxi = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

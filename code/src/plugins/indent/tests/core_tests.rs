@@ -145,3 +145,40 @@ fn test_sampling_first_percent() {
     assert_ne!(style_file, IndentStyle::Mixed);
     assert_eq!(style_file, style_bytes);
 }
+
+fn detect(content: &[u8]) -> IndentStyle {
+    Indent::new(IndentConfig::default()).detect_from_bytes(content).unwrap()
+}
+
+#[test]
+fn test_block_comment_gutter_is_not_a_width() {
+    // ` * ` gutters indent by one space; the code indents by four.
+    let content = b"/**\n * Docs.\n * More.\n */\nfunction f() {\n    if (x) {\n        y();\n    }\n}\n";
+    assert_eq!(detect(content), IndentStyle::Space(4));
+}
+
+#[test]
+fn test_width_is_the_common_step_not_the_smallest_indent() {
+    // Two-space steps, one line aligned by three.
+    let content = b"a:\n  b:\n    c: 1\n    d: [1,\n       2]\n  e: 2\n";
+    assert_eq!(detect(content), IndentStyle::Space(2));
+}
+
+#[test]
+fn test_a_stray_line_does_not_make_it_mixed() {
+    let content = b"fn f() {\n    a();\n    if x {\n        b();\n    }\n\tc();\n}\n";
+    assert_eq!(detect(content), IndentStyle::Space(4));
+}
+
+#[test]
+fn test_tabs_aligned_with_spaces_are_tabs() {
+    // Go and C: tabs to indent, then spaces to align.
+    let content = b"func f() {\n\tx := g(a,\n\t       b)\n\tif x {\n\t\treturn\n\t}\n}\n";
+    assert_eq!(detect(content), IndentStyle::Tab);
+}
+
+#[test]
+fn test_only_one_space_steps_detects_nothing() {
+    let content = b"a\n b\n  c\n";
+    assert_eq!(detect(content), IndentStyle::None);
+}

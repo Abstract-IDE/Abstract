@@ -4,7 +4,7 @@
 
 - **Indentation Style Detection:** Distinguishes between space indentation (and the typical indent width), tab indentation, mixed indentation, no indentation, or binary content.
 - **Memory Mapping:** Uses `memmap2` to efficiently memory-map files for fast reading of large files (with a fallback to normal I/O if mapping is not possible).
-- **Parallel Analysis:** Utilizes `rayon` to speed up analysis of large files by parallelizing line inspection.
+- **Voting Analysis:** Each indented line votes for tabs or spaces, and the space width is the most common step between consecutive indented lines, so a stray line or a ` * ` comment gutter doesn't skew the result.
 - **Robust Encoding Handling:** Gracefully handles UTF-8 files and falls back to byte-based analysis for files with invalid UTF-8 or other encodings (including detection of UTF-16 via BOM).
 - **Binary Detection:** Defensively detects binary or non-text files using null-byte presence and entropy analysis to avoid misclassifying binary content as text:contentReference[oaicite:0]{index=0}.
 - **Configurable Sampling:** Supports analyzing the entire file or only a sample (first N lines or first N% of the file) for performance.

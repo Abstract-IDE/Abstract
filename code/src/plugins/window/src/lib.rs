@@ -6,23 +6,23 @@
 //!
 //! Replaces abstract-plugs.nvim's `window` module.
 
-use std::cell::Cell;
+use std::cell::RefCell;
 
 use mlua::Table;
-use wp_ui::nvim::{self, CommandOpts, Window};
+use nvim_oxi::api::{self, Window};
+use wp_ui::nvim::{self, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::{Error, Result, lua};
 
 /// The window last maximized, and the size to give back to it.
-#[derive(Clone, Copy)]
 struct Saved {
     win: Window,
-    width: i64,
-    height: i64,
+    width: u32,
+    height: u32,
 }
 
 thread_local! {
-    static SAVED: Cell<Option<Saved>> = const { Cell::new(None) };
+    static SAVED: RefCell<Option<Saved>> = const { RefCell::new(None) };
 }
 
 // ============================================================================
@@ -36,17 +36,23 @@ pub fn setup() {
 
 /// Maximize the current window, or restore it if it is the one maximized.
 pub fn toggle_maximize() -> Result<()> {
-    let win = Window::current()?;
-    match SAVED.get() {
+    toggle().map_err(|e| Error::invalid(e.to_string()))
+}
+
+/// Window calls go through nvim-oxi (Neovim's C API).
+fn toggle() -> nvim_oxi::Result<()> {
+    let mut win = api::get_current_win();
+    let saved = SAVED.with(|s| s.borrow_mut().take());
+    match saved {
         Some(saved) if saved.win == win => {
-            SAVED.set(None);
             win.set_height(saved.height)?;
             win.set_width(saved.width)?;
         },
         _ => {
-            SAVED.set(Some(Saved { win, width: win.width()?, height: win.height()? }));
-            lua::cmd("silent! wincmd _")?;
-            lua::cmd("silent! wincmd |")?;
+            let (width, height) = (win.get_width()?, win.get_height()?);
+            SAVED.with(|s| *s.borrow_mut() = Some(Saved { win, width, height }));
+            api::command("silent! wincmd _")?;
+            api::command("silent! wincmd |")?;
         },
     }
     Ok(())

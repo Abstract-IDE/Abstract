@@ -28,6 +28,7 @@ use wp_ui::view::{CodeView, Embed};
 use crate::engine::is_binary;
 use crate::entry::{Entry, Target};
 use crate::nvim;
+use crate::sources::{self, Show};
 
 /// Lines loaded past the last one in view.
 pub const MARGIN: usize = 5;
@@ -50,6 +51,8 @@ enum Source {
     /// An image/video/PDF shown as media.
     Media(PathBuf),
     Buffer(i64),
+    /// Lines made for a list-mode result (see [`sources::Show`]), by key.
+    Text(String),
     Empty,
 }
 
@@ -123,6 +126,11 @@ impl Preview {
             return self.view.highlight(None, &[]);
         };
 
+        // Commands, keymaps, help and projects show what sources makes.
+        if let Some(show) = sources::preview(&entry.target) {
+            return self.show_made(show);
+        }
+
         let source = match &entry.target {
             Target::File { path } if ctx.media && CodeView::supports_media(&ctx.root.join(path).to_string_lossy()) => {
                 Source::Media(ctx.root.join(path))
@@ -133,6 +141,7 @@ impl Preview {
                 Some(b) => Source::Buffer(b.id()),
                 None => Source::Empty,
             },
+            _ => Source::Empty,
         };
         if let Source::Media(path) = &source {
             if *self.source.borrow() != source {
@@ -144,7 +153,7 @@ impl Preview {
         let line = match &entry.target {
             Target::Match { lnum, .. } | Target::Line { lnum, .. } => Some(*lnum),
             Target::Buffer { bufnr, .. } => Some(nvim::call::<usize>("last_line", *bufnr)?),
-            Target::File { .. } => None,
+            _ => None,
         };
         // Enough to show the target line centred, plus the margin.
         let need = line.unwrap_or(0) + self.height() + MARGIN;
@@ -163,6 +172,32 @@ impl Preview {
             _ => Vec::new(),
         };
         self.view.highlight(line, &ranges)
+    }
+
+    /// Show a list-mode result's preview: made lines, or a file at a line.
+    fn show_made(&self, show: Show) -> Result<()> {
+        match show {
+            Show::Text { key, lines, ft, line } => {
+                let source = Source::Text(key);
+                if *self.source.borrow() != source {
+                    let lines: Vec<String> = lines.into_iter().take(self.max_lines.get()).collect();
+                    self.view.set_content(&lines, &ft)?;
+                    self.reset(source);
+                    self.loaded.set(lines.len());
+                }
+                self.view.highlight(line, &[])
+            },
+            Show::File { path, line } => {
+                let source = Source::File(path);
+                let need = line + self.height() + MARGIN;
+                if *self.source.borrow() != source {
+                    self.open(&source, need)?;
+                } else {
+                    self.extend_to(need)?;
+                }
+                self.view.highlight(Some(line), &[])
+            },
+        }
     }
 
     /// Scroll by half a page (negative: up).
@@ -203,7 +238,7 @@ impl Preview {
         self.reset(source.clone());
         let need = need.min(self.max_lines.get());
         let (feed, lines, ft) = match source {
-            Source::Empty | Source::Media(_) => (Feed::Done, Vec::new(), String::new()),
+            Source::Empty | Source::Media(_) | Source::Text(_) => (Feed::Done, Vec::new(), String::new()),
             Source::Buffer(b) => buffer_feed(*b, need)?,
             Source::File(path) => {
                 // An open buffer shows its current (possibly unsaved) content.
