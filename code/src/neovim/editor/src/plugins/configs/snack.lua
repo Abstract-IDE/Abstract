@@ -459,7 +459,7 @@ configs.dashboard = {
                 indent = 0,
                 padding = 4,
                 { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
-                { icon = " ", key = "r", desc = "Recent Files", action = ":lua Snacks.dashboard.pick('oldfiles')" },
+                { icon = " ", key = "r", desc = "Recent Files", action = function() require("seek").open({ mode = "recent" }) end },
                 { icon = " ", key = "s", desc = "Sessions", action = session },
                 { icon = " ", key = "f", desc = "Find File", action = function() require("seek").open({ mode = "files" }) end },
                 { icon = " ", key = "g", desc = "Find Text", action = function() require("seek").open({ mode = "grep" }) end },

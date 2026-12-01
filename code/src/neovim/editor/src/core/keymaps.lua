@@ -209,17 +209,11 @@ M.snacks_gitbrowse = --@snacks_gitbrowse
 
 M.snacks_picker = --@snacks_picker
 {
-    -- Files, buffers, grep and buffer lines are Seek's (M.abstract_seek).
+    -- Files, buffers, grep, lines, recent files, commands, keymaps, help and
+    -- projects are Seek's (M.abstract_seek).
     {
         { "<M-g>",  group = _G.ABSTRACT_PLUGIN_GROUP.find },
-        { "<M-g>c", "<CMD>lua Snacks.picker.commands()<CR>",  desc = "Commands" },
-        { "<M-g>m", "<CMD>lua Snacks.picker.keymaps()<CR>",   desc = "Mappings" },
-        { "<M-g>h", "<CMD>lua Snacks.picker.help()<CR>",      desc = "Help" },
         { "<M-g>p", "<CMD>lua Snacks.picker.pick()<CR>",      desc = "Snacks builtin cmds" },
-    },
-    {
-        { "<Leader>m",  group = _G.ABSTRACT_PLUGIN_GROUP.manager },
-        { "<Leader>mp", "<CMD>lua Snacks.picker.projects()<CR>", desc = "Projects" },
     },
 }
 --@end
@@ -238,6 +232,15 @@ M.abstract_seek = --@abstract_seek
     { "<M-g><M-w>", function() require("seek").grep_word() end,                                            desc = "Find under Visual selection or word", mode = { "n", "x", "i" } },
     { "<M-g>w",     function() require("seek").grep_word() end,                                            desc = "Find under Visual selection or word", mode = { "n", "x", "i" } },
     { "<M-g>l",     function() require("seek").open({ mode = "lines" }) end,                               desc = "Search Buffer Lines" },
+    { "<M-g>r",     function() require("seek").open({ mode = "recent" }) end,                              desc = "Recent Files" },
+    { "<M-g>c",     function() require("seek").open({ mode = "commands" }) end,                            desc = "Commands" },
+    { "<M-g>m",     function() require("seek").open({ mode = "keymaps" }) end,                             desc = "Mappings" },
+    { "<M-g>h",     function() require("seek").open({ mode = "help" }) end,                                desc = "Help" },
+    {
+        mode = { "n" },
+        { "<Leader>m",  group = _G.ABSTRACT_PLUGIN_GROUP.manager },
+        { "<Leader>mp", function() require("seek").open({ mode = "projects" }) end,                       desc = "Projects" },
+    },
 }
 --@end
 
