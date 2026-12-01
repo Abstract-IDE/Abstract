@@ -251,7 +251,5 @@ fn restack() {
 
 fn on_this_tab(surface: &Surface) -> bool {
     let Some(win) = surface.popup().window() else { return false };
-    let tab = lua::call_api::<i64>("nvim_win_get_tabpage", (win.id(),));
-    let current = lua::call_api::<i64>("nvim_get_current_tabpage", ());
-    matches!((tab, current), (Ok(a), Ok(b)) if a == b)
+    crate::nvim::oxi::on_current_tab(win.id())
 }

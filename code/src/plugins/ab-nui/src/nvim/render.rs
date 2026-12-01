@@ -2,9 +2,8 @@
 //!
 //! A frame is a list of [`Row`]s: the row's text plus the byte ranges to
 //! highlight. A [`Renderer`] remembers the last frame it painted into its
-//! buffer and, for the next one, sends Neovim only the rows that changed —
-//! in a single call into Lua (see [`crate::lua`]'s driver), however many rows
-//! and highlights are involved.
+//! buffer and, for the next one, sends Neovim only the rows that changed,
+//! straight through its C API (nvim-oxi): no Lua in between.
 //!
 //! For a typical interaction (moving a selection, ticking a spinner, typing a
 //! character) that is one or two rows instead of the whole buffer, which also
@@ -14,12 +13,12 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use mlua::{Table, Value};
+use nvim_oxi::api::{self, opts::SetExtmarkOpts};
 
 use crate::error::{Error, Result};
-use crate::lua;
 use crate::nvim::buffer::Buffer;
 use crate::nvim::extmark::Namespace;
+use crate::nvim::oxi;
 use crate::text::Line;
 
 /// A highlighted byte range `[start, end)` of a row.
@@ -140,32 +139,19 @@ impl Renderer {
             && prev.len() == rows.len()
         {
             let runs = changed_runs(&prev, &rows);
-            if runs.is_empty() {
-                painted = Some(tick);
+            painted = if runs.is_empty() {
+                Some(tick)
             } else {
-                let encoded = encode_runs(&rows, &runs)?;
-                let new_tick: i64 =
-                    lua::driver_fn("render")?.call((self.buf.id(), self.ns.id(), tick, rows.len(), false, encoded))?;
-                match new_tick {
-                    -2 => return Err(Error::invalid("buffer is no longer valid")),
-                    // -1: the buffer is not what we diffed against → repaint.
-                    t if t >= 0 => painted = Some(t),
-                    _ => {},
-                }
-            }
+                // None: the buffer is not what we diffed against → repaint.
+                self.paint(&rows, &runs, Some(tick))?
+            };
         }
 
         let tick = match painted {
             Some(tick) => tick,
             None => {
                 let whole = Run { start: 0, len: rows.len(), text_changed: true };
-                let encoded = encode_runs(&rows, &[whole])?;
-                let tick: i64 =
-                    lua::driver_fn("render")?.call((self.buf.id(), self.ns.id(), -1, rows.len(), true, encoded))?;
-                if tick < 0 {
-                    return Err(Error::invalid("buffer is no longer valid"));
-                }
-                tick
+                self.paint(&rows, &[whole], None)?.ok_or_else(|| Error::invalid("buffer is no longer valid"))?
             },
         };
 
@@ -181,6 +167,81 @@ impl Renderer {
             }
         }
         Ok(())
+    }
+}
+
+impl Renderer {
+    /// Paint `runs` of `rows` into the buffer; `expect` is the changedtick of
+    /// the frame they were diffed against, `None` to replace the whole buffer.
+    /// Returns the changedtick afterwards, or `None` without touching anything
+    /// when the buffer is not in the state the diff expected (someone else
+    /// edited it).
+    fn paint(&self, rows: &[Row], runs: &[Run], expect: Option<i64>) -> Result<Option<i64>> {
+        let mut buf = oxi::buf(self.buf.id());
+        if !buf.is_valid() {
+            return Err(Error::invalid("buffer is no longer valid"));
+        }
+        if let Some(tick) = expect
+            && (buf.get_changedtick()? as i64 != tick || buf.line_count()? != rows.len())
+        {
+            return Ok(None);
+        }
+
+        let scope = oxi::buf_scope(self.buf.id());
+        let modifiable: bool = api::get_option_value("modifiable", &scope)?;
+        let readonly: bool = api::get_option_value("readonly", &scope)?;
+        if !modifiable {
+            api::set_option_value("modifiable", true, &scope)?;
+        }
+        if readonly {
+            api::set_option_value("readonly", false, &scope)?;
+        }
+
+        let ns = self.ns.id() as u32;
+        let result = (|| -> Result<()> {
+            for run in runs {
+                let slice = &rows[run.start..run.start + run.len];
+                let range = if expect.is_none() { 0..usize::MAX } else { run.start..run.start + run.len };
+                if run.text_changed {
+                    // A line break would make Neovim reject the whole frame.
+                    // Rows from `Row::from_line` never have one; for hand-built
+                    // rows, blank it (byte-for-byte, so the marks stay valid).
+                    let lines = slice.iter().map(|r| {
+                        if r.text.contains(['\n', '\r']) {
+                            Cow::Owned(r.text.replace(['\n', '\r'], " "))
+                        } else {
+                            Cow::Borrowed(r.text.as_str())
+                        }
+                    });
+                    if expect.is_none() {
+                        buf.set_lines(.., false, lines)?;
+                    } else {
+                        buf.set_lines(range.clone(), false, lines)?;
+                    }
+                }
+                if expect.is_none() {
+                    buf.clear_namespace(ns, ..)?;
+                } else {
+                    buf.clear_namespace(ns, range)?;
+                }
+                for (offset, row) in slice.iter().enumerate() {
+                    for mark in &row.marks {
+                        let opts = SetExtmarkOpts::builder().end_col(mark.end as usize).hl_group(&*mark.hl).build();
+                        buf.set_extmark(ns, run.start + offset, mark.start as usize, &opts)?;
+                    }
+                }
+            }
+            Ok(())
+        })();
+
+        if !modifiable {
+            api::set_option_value("modifiable", false, &scope)?;
+        }
+        if readonly {
+            api::set_option_value("readonly", true, &scope)?;
+        }
+        result?;
+        Ok(Some(buf.get_changedtick()? as i64))
     }
 }
 
@@ -208,46 +269,6 @@ fn changed_runs(prev: &[Row], next: &[Row]) -> Vec<Run> {
         }
     }
     runs
-}
-
-/// Encode runs for the driver: a flat list of
-/// `start_row, row_count, lines | false, marks` quads, where `marks` is a flat
-/// list of `row, start_col, end_col, hl_group` quads.
-fn encode_runs(rows: &[Row], runs: &[Run]) -> Result<Table> {
-    let l = lua::lua()?;
-    let out = l.create_table_with_capacity(runs.len() * 4, 0)?;
-    for run in runs {
-        let slice = &rows[run.start..run.start + run.len];
-        out.raw_push(run.start)?;
-        out.raw_push(run.len)?;
-        if run.text_changed {
-            // A line break would make Neovim reject the whole frame. Rows from
-            // `Row::from_line` never have one; for hand-built rows, blank it
-            // (byte-for-byte, so the marks stay valid).
-            let lines = slice.iter().map(|r| {
-                if r.text.contains(['\n', '\r']) {
-                    Cow::Owned(r.text.replace(['\n', '\r'], " "))
-                } else {
-                    Cow::Borrowed(r.text.as_str())
-                }
-            });
-            out.raw_push(l.create_sequence_from(lines)?)?;
-        } else {
-            out.raw_push(false)?;
-        }
-        let mark_count: usize = slice.iter().map(|r| r.marks.len()).sum();
-        let marks = l.create_table_with_capacity(mark_count * 4, 0)?;
-        for (offset, row) in slice.iter().enumerate() {
-            for mark in &row.marks {
-                marks.raw_push(run.start + offset)?;
-                marks.raw_push(mark.start)?;
-                marks.raw_push(mark.end)?;
-                marks.raw_push(Value::String(l.create_string(&*mark.hl)?))?;
-            }
-        }
-        out.raw_push(marks)?;
-    }
-    Ok(out)
 }
 
 /// Render styled [`Line`]s into `buf`, painting span highlights via `ns`.

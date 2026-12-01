@@ -1,20 +1,28 @@
-//! Buffer handle and operations.
+//! Buffer handle and operations, through Neovim's C API (nvim-oxi).
 
-use mlua::{FromLua, IntoLua};
+use nvim_oxi::api::{self, opts::BufDeleteOpts};
+use nvim_oxi::conversion::{FromObject, ToObject};
 
 use crate::error::Result;
-use crate::lua;
+use crate::nvim::oxi;
 
 /// A Neovim buffer, identified by its number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Buffer(pub i64);
 
+/// `[start, end)` with Neovim's negative indexing (`-1` = past the last line)
+/// as the usize range nvim-oxi takes.
+fn line_range(buf: &api::Buffer, start: i64, end: i64) -> Result<std::ops::Range<usize>> {
+    let count = buf.line_count()? as i64;
+    let at = |i: i64| if i < 0 { (count + 1 + i).max(0) } else { i.min(count) } as usize;
+    Ok(at(start)..at(end).max(at(start)))
+}
+
 impl Buffer {
     /// Create a scratch buffer (`nvim_create_buf(false, true)`): unlisted and
     /// throwaway — the right kind for UI.
     pub fn scratch() -> Result<Self> {
-        let id: i64 = lua::call_api("nvim_create_buf", (false, true))?;
-        Ok(Buffer(id))
+        Ok(Buffer(api::create_buf(false, true)?.handle() as i64))
     }
 
     /// The raw buffer number.
@@ -22,20 +30,29 @@ impl Buffer {
         self.0
     }
 
+    fn oxi(self) -> api::Buffer {
+        oxi::buf(self.0)
+    }
+
     /// Whether the buffer still exists.
     pub fn is_valid(self) -> bool {
-        lua::call_api::<bool>("nvim_buf_is_valid", (self.0,)).unwrap_or(false)
+        self.oxi().is_valid()
     }
 
     /// Number of lines in the buffer.
     pub fn line_count(self) -> Result<i64> {
-        lua::call_api("nvim_buf_line_count", (self.0,))
+        Ok(self.oxi().line_count()? as i64)
     }
 
     /// Replace lines in `[start, end)` (end-exclusive; `-1` means last).
     pub fn set_lines<S: Into<String>>(self, start: i64, end: i64, lines: impl IntoIterator<Item = S>) -> Result<()> {
         let lines: Vec<String> = lines.into_iter().map(Into::into).collect();
-        self.with_modifiable(|| lua::call_api::<()>("nvim_buf_set_lines", (self.0, start, end, false, lines)))
+        self.with_modifiable(|| {
+            let mut b = self.oxi();
+            let range = line_range(&b, start, end)?;
+            b.set_lines(range, false, lines)?;
+            Ok(())
+        })
     }
 
     /// Replace the entire buffer contents.
@@ -45,7 +62,9 @@ impl Buffer {
 
     /// Read lines in `[start, end)` (end-exclusive; `-1` means last).
     pub fn get_lines(self, start: i64, end: i64) -> Result<Vec<String>> {
-        lua::call_api("nvim_buf_get_lines", (self.0, start, end, false))
+        let b = self.oxi();
+        let range = line_range(&b, start, end)?;
+        Ok(b.get_lines(range, false)?.map(|l| l.to_string_lossy().into_owned()).collect())
     }
 
     /// The first line, or empty string if none.
@@ -65,32 +84,30 @@ impl Buffer {
     ) -> Result<()> {
         let lines: Vec<String> = lines.into_iter().map(Into::into).collect();
         self.with_modifiable(|| {
-            lua::call_api::<()>("nvim_buf_set_text", (self.0, start_row, start_col, end_row, end_col, lines))
+            let mut b = self.oxi();
+            b.set_text(start_row as usize..end_row as usize, start_col as usize, end_col as usize, lines)?;
+            Ok(())
         })
     }
 
     /// The buffer's full name (path).
     pub fn name(self) -> Result<String> {
-        lua::call_api("nvim_buf_get_name", (self.0,))
+        Ok(self.oxi().get_name()?.to_string_lossy().into_owned())
     }
 
     /// Set the buffer's name.
     pub fn set_name(self, name: &str) -> Result<()> {
-        lua::call_api("nvim_buf_set_name", (self.0, name.to_string()))
+        Ok(self.oxi().set_name(name)?)
     }
 
     /// Set a buffer-local option (e.g. `"modifiable"`, `"filetype"`).
-    pub fn set_option(self, name: &str, value: impl IntoLua) -> Result<()> {
-        let scope = lua::table()?;
-        scope.set("buf", self.0)?;
-        lua::set_option_scoped(name, value, scope)
+    pub fn set_option(self, name: &str, value: impl ToObject) -> Result<()> {
+        Ok(api::set_option_value(name, value, &oxi::buf_scope(self.0))?)
     }
 
     /// Read a buffer-local option.
-    pub fn get_option<R: FromLua>(self, name: &str) -> Result<R> {
-        let scope = lua::table()?;
-        scope.set("buf", self.0)?;
-        lua::get_option_scoped(name, scope)
+    pub fn get_option<R: FromObject>(self, name: &str) -> Result<R> {
+        Ok(api::get_option_value(name, &oxi::buf_scope(self.0))?)
     }
 
     /// Run `f` with the buffer temporarily writable, restoring `modifiable` and
@@ -123,8 +140,6 @@ impl Buffer {
 
     /// Delete the buffer (`force = true`).
     pub fn delete(self) -> Result<()> {
-        let opts = lua::table()?;
-        opts.set("force", true)?;
-        lua::call_api::<()>("nvim_buf_delete", (self.0, opts))
+        Ok(self.oxi().delete(&BufDeleteOpts::builder().force(true).build())?)
     }
 }

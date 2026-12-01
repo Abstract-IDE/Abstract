@@ -9,43 +9,62 @@ use wp_ui::prelude::*;
 
 use crate::support::*;
 
-/// Count calls to the buffer-painting API functions. Must run before
-/// [`setup`], so the library's cached handles are the counting wrappers.
-fn count_api_calls() {
-    lua_run_raw(
+/// Watch what painting does to `buf`, as Neovim sees it (the library calls
+/// its C API directly, so wrapping `vim.api.*` would see nothing): the line
+/// ranges rewritten (`nvim_buf_attach`), the changedtick, and the extmarks
+/// that exist (new ones have higher ids).
+fn watch(buf: Buffer) {
+    lua_run(&format!(
         r#"
-        _G.calls = { nvim_buf_set_lines = 0, nvim_buf_set_extmark = 0, nvim_buf_clear_namespace = 0 }
-        _G.line_ranges = {}
-        for name in pairs(_G.calls) do
-          local real = vim.api[name]
-          vim.api[name] = function(...)
-            _G.calls[name] = _G.calls[name] + 1
-            if name == "nvim_buf_set_lines" then
-              local args = { ... }
-              table.insert(_G.line_ranges, args[2] .. ":" .. args[3])
-            end
-            return real(...)
-          end
+        _G.line_ranges = {{}}
+        vim.api.nvim_buf_attach({b}, false, {{
+          on_lines = function(_, _, _, first, last_old)
+            table.insert(_G.line_ranges, first .. ":" .. last_old)
+          end,
+        }})
+        "#,
+        b = buf.id()
+    ));
+    reset_watch(buf);
+}
+
+/// Forget what was seen so far: the next frame is measured from here.
+fn reset_watch(buf: Buffer) {
+    lua_run(&format!(
+        r#"
+        _G.line_ranges = {{}}
+        _G.tick = vim.api.nvim_buf_get_changedtick({b})
+        _G.max_mark = 0
+        for _, m in ipairs(vim.api.nvim_buf_get_extmarks({b}, -1, 0, -1, {{}})) do
+          _G.max_mark = math.max(_G.max_mark, m[1])
         end
         "#,
-    );
+        b = buf.id()
+    ));
 }
 
-/// Like `lua_run`, but usable before the library is initialised.
-fn lua_run_raw(code: &str) {
-    nvim_oxi::mlua::lua().load(code).exec().expect("lua");
-}
-
-fn calls(name: &str) -> i64 {
-    lua_eval(&format!("return _G.calls.{name}"))
-}
-
+/// Line ranges rewritten since the last reset, as `first:last` (end-exclusive).
 fn line_ranges() -> String {
     lua_eval("return table.concat(_G.line_ranges, ' ')")
 }
 
-fn reset_calls() {
-    lua_run("for k in pairs(_G.calls) do _G.calls[k] = 0 end _G.line_ranges = {}");
+/// Extmarks placed since the last reset.
+fn new_marks(buf: Buffer) -> i64 {
+    lua_eval(&format!(
+        r#"
+        local n = 0
+        for _, m in ipairs(vim.api.nvim_buf_get_extmarks({b}, -1, 0, -1, {{}})) do
+          if m[1] > _G.max_mark then n = n + 1 end
+        end
+        return n
+        "#,
+        b = buf.id()
+    ))
+}
+
+/// Whether the buffer changed at all since the last reset.
+fn buffer_changed(buf: Buffer) -> bool {
+    lua_eval(&format!("return vim.api.nvim_buf_get_changedtick({}) ~= _G.tick", buf.id()))
 }
 
 fn five_lines(third: &str) -> Vec<Line> {
@@ -60,33 +79,31 @@ fn five_lines(third: &str) -> Vec<Line> {
 
 #[nvim_oxi::test]
 fn an_unchanged_frame_sends_nothing() {
-    count_api_calls();
     setup();
     let popup = Popup::new(PopupOptions { size: Size::cells(20, 5), ..Default::default() }).unwrap();
     popup.open().unwrap();
     popup.set_content(&five_lines("three")).unwrap();
-    reset_calls();
+    watch(popup.buffer());
 
     popup.set_content(&five_lines("three")).unwrap();
 
-    assert_eq!(calls("nvim_buf_set_lines"), 0);
-    assert_eq!(calls("nvim_buf_set_extmark"), 0);
-    assert_eq!(calls("nvim_buf_clear_namespace"), 0);
+    assert_eq!(line_ranges(), "");
+    assert_eq!(new_marks(popup.buffer()), 0);
+    assert!(!buffer_changed(popup.buffer()));
 }
 
 #[nvim_oxi::test]
 fn a_changed_row_is_the_only_row_sent() {
-    count_api_calls();
     setup();
     let popup = Popup::new(PopupOptions { size: Size::cells(20, 5), ..Default::default() }).unwrap();
     popup.open().unwrap();
     popup.set_content(&five_lines("three")).unwrap();
-    reset_calls();
+    watch(popup.buffer());
 
     popup.set_content(&five_lines("THREE")).unwrap();
 
     assert_eq!(line_ranges(), "2:3", "only row 2 is rewritten");
-    assert_eq!(calls("nvim_buf_set_extmark"), 0, "row 2 has no highlights to re-apply");
+    assert_eq!(new_marks(popup.buffer()), 0, "row 2 has no highlights to re-apply");
     assert_eq!(lines(popup.buffer()), vec!["one", "two", "THREE", "four", "five"]);
     // The highlights of the untouched rows are still in place.
     assert_eq!(highlights(popup.buffer()), vec![(1, 0, 3, "Title".to_string()), (3, 2, 4, "ErrorMsg".to_string())]);
@@ -94,19 +111,18 @@ fn a_changed_row_is_the_only_row_sent() {
 
 #[nvim_oxi::test]
 fn a_highlight_only_change_does_not_resend_text() {
-    count_api_calls();
     setup();
     let popup = Popup::new(PopupOptions { size: Size::cells(20, 5), ..Default::default() }).unwrap();
     popup.open().unwrap();
     popup.set_content(&five_lines("three")).unwrap();
-    reset_calls();
+    watch(popup.buffer());
 
     let mut next = five_lines("three");
     next[1] = Line::from_spans([Span::hl("two", "WarningMsg")]);
     popup.set_content(&next).unwrap();
 
-    assert_eq!(calls("nvim_buf_set_lines"), 0);
-    assert_eq!(calls("nvim_buf_set_extmark"), 1);
+    assert_eq!(line_ranges(), "", "no text is rewritten");
+    assert_eq!(new_marks(popup.buffer()), 1);
     assert_eq!(
         highlights(popup.buffer()),
         vec![(1, 0, 3, "WarningMsg".to_string()), (3, 2, 4, "ErrorMsg".to_string())]

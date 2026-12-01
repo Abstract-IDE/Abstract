@@ -96,7 +96,7 @@ impl CodeView {
                 let _ = w.set_option(name, false);
             }
             let _ = w.set_option("signcolumn", "no");
-            let _ = call("view_line", (w.id(), inner.line.get()));
+            let _ = w.view_line(inner.line.get());
             CodeView(inner).render_media();
         });
         let weak: Weak<Inner> = Rc::downgrade(&this.0);
@@ -314,7 +314,7 @@ impl CodeView {
         }
         self.0.line.set(line);
         if let Some(win) = self.0.win.window() {
-            call("view_line", (win.id(), line))?;
+            win.view_line(line)?;
         }
         Ok(())
     }
@@ -331,7 +331,7 @@ impl CodeView {
     /// The last line in view (1-based); 0 while hidden.
     pub fn bottom_line(&self) -> usize {
         let Some(win) = self.0.win.window() else { return 0 };
-        lua::call_fn::<i64>("line", ("w$", win.id())).map_or(0, |l| l.max(0) as usize)
+        win.bottom_line().unwrap_or(0)
     }
 
     /// Call `f` whenever the view scrolls: the wheel, [`scroll_by`](Self::scroll_by),
@@ -357,7 +357,7 @@ impl CodeView {
     /// Scroll by `lines` (negative: up).
     pub fn scroll_by(&self, lines: i64) -> Result<()> {
         match self.0.win.window() {
-            Some(win) => call("scroll_by", (win.id(), lines)),
+            Some(win) => win.scroll_lines(lines),
             None => Ok(()),
         }
     }

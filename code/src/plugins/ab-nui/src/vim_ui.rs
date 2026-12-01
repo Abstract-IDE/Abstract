@@ -84,9 +84,9 @@ fn answer(what: &str, callback: &Function, args: impl mlua::IntoLuaMulti) {
             Ok(())
         };
         let echo = || -> Result<()> {
-            let l = lua::lua()?;
-            let chunks = l.create_sequence_from([l.create_sequence_from([msg.as_str(), "ErrorMsg"])?])?;
-            lua::call_api::<()>("nvim_echo", (chunks, true, l.create_table()?))
+            let opts = nvim_oxi::api::opts::EchoOpts::default();
+            nvim_oxi::api::echo([(msg.as_str(), Some("ErrorMsg"))], true, &opts)?;
+            Ok(())
         };
         if notify().is_err() {
             let _ = echo();

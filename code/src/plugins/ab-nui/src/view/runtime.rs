@@ -173,7 +173,7 @@ impl Extras {
         for buf in bufs.into_iter().map(crate::nvim::Buffer).filter(|b| b.is_valid()) {
             for lhs in WHEEL_KEYS.iter().map(|(lhs, ..)| lhs) {
                 for mode in ["n", "i"] {
-                    let _ = lua::call_api::<()>("nvim_buf_del_keymap", (buf.id(), mode, *lhs));
+                    let _ = nvim::del_keymap(Some(buf), mode, lhs);
                 }
             }
         }
@@ -216,17 +216,18 @@ fn can_close(win: Window) -> bool {
     if win.config().map(|c| !c.relative.is_empty()).unwrap_or(true) {
         return true; // floats (or a window we can't inspect) — just try
     }
-    let Ok(tab) = lua::call_api::<i64>("nvim_win_get_tabpage", (win.id(),)) else { return true };
-    let wins: Vec<i64> = lua::call_api("nvim_tabpage_list_wins", (tab,)).unwrap_or_default();
-    let normal = wins
-        .into_iter()
-        .filter(|&w| Window(w).config().map(|c| c.relative.is_empty()).unwrap_or(false))
-        .count();
+    let Ok(tab) = crate::nvim::oxi::win(win.id()).get_tabpage() else { return true };
+    let normal = tab
+        .list_wins()
+        .map(|wins| {
+            wins.filter(|w| Window(w.handle() as i64).config().map(|c| c.relative.is_empty()).unwrap_or(false))
+                .count()
+        })
+        .unwrap_or(0);
     if normal > 1 {
         return true;
     }
-    let tabs: Vec<i64> = lua::call_api("nvim_list_tabpages", ()).unwrap_or_default();
-    tabs.len() > 1
+    nvim_oxi::api::list_tabpages().count() > 1
 }
 
 impl SurfaceInner {
@@ -489,8 +490,8 @@ impl Surface {
             // Closing failed anyway, but the popup forgot the window: make
             // the window stop showing the surface so "hidden" is true and a
             // reopen doesn't leave two windows on the same buffer.
-            if let Ok(empty) = lua::call_api::<i64>("nvim_create_buf", (true, false)) {
-                let _ = lua::call_api::<()>("nvim_win_set_buf", (win.id(), empty));
+            if let Ok(empty) = nvim_oxi::api::create_buf(true, false) {
+                let _ = win.set_buffer(crate::nvim::Buffer(empty.handle() as i64));
             }
         }
     }
@@ -702,7 +703,7 @@ impl Surface {
                     let above = cur
                         .config()
                         .is_ok_and(|c| !c.relative.is_empty() && c.zindex.unwrap_or(50) >= extras.zindex as i64);
-                    let cmdwin = lua::call_fn::<String>("getcmdwintype", ()).is_ok_and(|t| !t.is_empty());
+                    let cmdwin = crate::nvim::oxi::call::<String>("getcmdwintype", []).is_ok_and(|t| !t.is_empty());
                     if above || cmdwin {
                         return;
                     }
@@ -858,28 +859,26 @@ fn wheel_steps() -> (i32, i32) {
 /// (natively) — or, outside the surface, do what Neovim would (nothing at
 /// all when the surface is modal).
 fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
-    let Ok(pos) = lua::call_fn::<mlua::Table>("getmousepos", ()) else { return };
-    let winid: i64 = pos.get("winid").unwrap_or(0);
+    let Ok(pos) = crate::nvim::oxi::call::<nvim_oxi::Dictionary>("getmousepos", []) else { return };
+    let int = |k: &str| pos.get(k).and_then(|o| i64::try_from(o.clone()).ok()).unwrap_or(0);
+    let winid = int("winid");
     let (ver, hor) = wheel_steps();
     if popup.window().map(Window::id) == Some(winid) {
         if rows == 0 {
             return;
         }
         let inset = popup.border_inset();
-        let y = pos.get::<i64>("winrow").unwrap_or(0) - 1 - inset;
-        let x = pos.get::<i64>("wincol").unwrap_or(0) - 1 - inset;
+        let y = int("winrow") - 1 - inset;
+        let x = int("wincol") - 1 - inset;
         if x < 0 || y < 0 {
             return;
         }
         extras.scroll_at(y as u16, x as u16, rows * ver);
     } else if extras.embeds.borrow().contains(Window(winid)) {
-        if let Ok(f) = lua::driver_fn("scroll_win") {
-            let _ = f.call::<()>((winid, rows * ver, cols * hor));
-        }
-    } else if !extras.modal.get()
-        && let Ok(keys) = lua::call_api::<String>("nvim_replace_termcodes", (key, true, false, true))
-    {
+        let _ = Window(winid).scroll_wheel((rows * ver) as i64, (cols * hor) as i64);
+    } else if !extras.modal.get() {
         // Not ours: let Neovim scroll whatever is there.
-        let _ = lua::call_api::<()>("nvim_feedkeys", (keys, "n", false));
+        let keys = nvim_oxi::api::replace_termcodes(key, true, false, true);
+        nvim_oxi::api::feedkeys(&keys, c"n", false);
     }
 }

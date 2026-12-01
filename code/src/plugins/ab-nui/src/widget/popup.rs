@@ -226,7 +226,7 @@ impl Popup {
         let win = self.window().filter(|w| w.is_valid())?;
         let opts = self.opts.borrow();
         if let Host::Split(_) = opts.host {
-            let pos: Vec<i64> = crate::lua::call_fn("win_screenpos", (win.id(),)).ok()?;
+            let pos: Vec<i64> = crate::nvim::oxi::call("win_screenpos", [win.id().into()]).ok()?;
             return Some((pos.first()? - 1, pos.get(1)? - 1));
         }
         let cfg = win.config().ok()?;

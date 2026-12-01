@@ -2,11 +2,15 @@
 //! text, virtual lines, signs, and conceal — everything `nvim_buf_set_extmark`
 //! offers that a UI needs.
 
-use mlua::Table;
+use nvim_oxi::api::{
+    self,
+    opts::{GetExtmarksOpts, SetExtmarkOpts},
+    types::{ExtmarkHlMode, ExtmarkVirtTextPosition},
+};
 
 use crate::error::Result;
-use crate::lua;
 use crate::nvim::buffer::Buffer;
+use crate::nvim::oxi;
 use crate::text::Line;
 
 /// Where inline virtual text is placed.
@@ -24,12 +28,12 @@ pub enum VirtTextPos {
 }
 
 impl VirtTextPos {
-    fn as_str(self) -> &'static str {
+    fn to_oxi(self) -> ExtmarkVirtTextPosition {
         match self {
-            VirtTextPos::Eol => "eol",
-            VirtTextPos::Overlay => "overlay",
-            VirtTextPos::RightAlign => "right_align",
-            VirtTextPos::Inline => "inline",
+            VirtTextPos::Eol => ExtmarkVirtTextPosition::Eol,
+            VirtTextPos::Overlay => ExtmarkVirtTextPosition::Overlay,
+            VirtTextPos::RightAlign => ExtmarkVirtTextPosition::RightAlign,
+            VirtTextPos::Inline => ExtmarkVirtTextPosition::Inline,
         }
     }
 }
@@ -47,11 +51,11 @@ pub enum HlMode {
 }
 
 impl HlMode {
-    fn as_str(self) -> &'static str {
+    fn to_oxi(self) -> ExtmarkHlMode {
         match self {
-            HlMode::Replace => "replace",
-            HlMode::Combine => "combine",
-            HlMode::Blend => "blend",
+            HlMode::Replace => ExtmarkHlMode::Replace,
+            HlMode::Combine => ExtmarkHlMode::Combine,
+            HlMode::Blend => ExtmarkHlMode::Blend,
         }
     }
 }
@@ -89,74 +93,65 @@ pub struct ExtmarkOpts {
     pub ephemeral: bool,
 }
 
-/// Convert a [`Line`] to a virt-text chunk array: `{{text, hl?}, ...}`.
-fn line_to_chunks(line: &Line) -> Result<Table> {
-    let chunks = lua::table()?;
-    for (i, span) in line.spans.iter().enumerate() {
-        let chunk = lua::table()?;
-        chunk.set(1, span.text.clone())?;
-        if let Some(hl) = &span.hl {
-            chunk.set(2, hl.clone())?;
-        }
-        chunks.set(i + 1, chunk)?;
-    }
-    Ok(chunks)
+/// A [`Line`] as virt-text chunks: `(text, highlight groups)`, no group
+/// being an empty list.
+fn chunks(line: &Line) -> Vec<(&str, Vec<&str>)> {
+    line.spans
+        .iter()
+        .map(|span| (span.text.as_str(), span.hl.as_deref().into_iter().collect()))
+        .collect()
 }
 
 impl ExtmarkOpts {
-    fn to_table(&self) -> Result<Table> {
-        let t = lua::table()?;
+    fn to_oxi(&self) -> SetExtmarkOpts {
+        let mut b = SetExtmarkOpts::builder();
         if let Some(id) = self.id {
-            t.set("id", id)?;
+            b.id(id as u32);
         }
         if let Some(end_row) = self.end_row {
-            t.set("end_row", end_row)?;
+            b.end_row(end_row.max(0) as usize);
         }
         if let Some(end_col) = self.end_col {
-            t.set("end_col", end_col)?;
+            b.end_col(end_col.max(0) as usize);
         }
         if let Some(group) = &self.hl_group {
-            t.set("hl_group", group.clone())?;
+            b.hl_group(group.as_str());
         }
         if self.hl_eol {
-            t.set("hl_eol", true)?;
+            b.hl_eol(true);
         }
         if let Some(group) = &self.line_hl_group {
-            t.set("line_hl_group", group.clone())?;
+            b.line_hl_group(group.as_str());
         }
         if let Some(line) = &self.virt_text {
-            t.set("virt_text", line_to_chunks(line)?)?;
-            t.set("virt_text_pos", self.virt_text_pos.unwrap_or_default().as_str())?;
+            b.virt_text(chunks(line));
+            b.virt_text_pos(self.virt_text_pos.unwrap_or_default().to_oxi());
             if let Some(mode) = self.hl_mode {
-                t.set("hl_mode", mode.as_str())?;
+                b.hl_mode(mode.to_oxi());
             }
         }
         if let Some(lines) = &self.virt_lines {
-            let arr = lua::table()?;
-            for (i, line) in lines.iter().enumerate() {
-                arr.set(i + 1, line_to_chunks(line)?)?;
-            }
-            t.set("virt_lines", arr)?;
+            b.virt_lines(lines.iter().map(chunks));
             if self.virt_lines_above {
-                t.set("virt_lines_above", true)?;
+                b.virt_lines_above(true);
             }
         }
         if let Some(sign) = &self.sign_text {
-            t.set("sign_text", sign.clone())?;
+            b.sign_text(sign);
             if let Some(group) = &self.sign_hl_group {
-                t.set("sign_hl_group", group.clone())?;
+                b.sign_hl_group(group.as_str());
             }
         }
         if let Some(conceal) = &self.conceal {
-            t.set("conceal", conceal.clone())?;
+            b.conceal(conceal.chars().next());
         }
         if let Some(priority) = self.priority {
-            t.set("priority", priority)?;
+            b.priority(priority.max(0) as u32);
         }
         if self.ephemeral {
-            t.set("ephemeral", true)?;
+            b.ephemeral(true);
         }
-        Ok(t)
+        b.build()
     }
 }
 
@@ -175,8 +170,7 @@ pub struct Namespace(pub i64);
 impl Namespace {
     /// Create (or fetch) a named namespace.
     pub fn create(name: &str) -> Result<Self> {
-        let id: i64 = lua::call_api("nvim_create_namespace", (name.to_string(),))?;
-        Ok(Namespace(id))
+        Ok(Namespace(api::create_namespace(name) as i64))
     }
 
     pub fn id(self) -> i64 {
@@ -185,35 +179,36 @@ impl Namespace {
 
     /// Remove all extmarks this namespace owns in `buf`.
     pub fn clear(self, buf: Buffer) -> Result<()> {
-        lua::call_api::<()>("nvim_buf_clear_namespace", (buf.id(), self.0, 0i64, -1i64))
+        Ok(oxi::buf(buf.id()).clear_namespace(self.0 as u32, 0..)?)
     }
 
     /// Place an extmark at `(row, col)` (0-based) with the given decorations.
     /// Returns the mark id.
     pub fn set_extmark(self, buf: Buffer, row: i64, col: i64, opts: &ExtmarkOpts) -> Result<i64> {
-        lua::call_api("nvim_buf_set_extmark", (buf.id(), self.0, row, col, opts.to_table()?))
+        let id =
+            oxi::buf(buf.id()).set_extmark(self.0 as u32, row.max(0) as usize, col.max(0) as usize, &opts.to_oxi())?;
+        Ok(id as i64)
     }
 
     /// Delete one extmark by id.
     pub fn del_extmark(self, buf: Buffer, id: i64) -> Result<()> {
-        lua::call_api::<bool>("nvim_buf_del_extmark", (buf.id(), self.0, id))?;
-        Ok(())
+        Ok(oxi::buf(buf.id()).del_extmark(self.0 as u32, id as u32)?)
     }
 
     /// List this namespace's extmarks in `buf` between two `(row, col)`
     /// positions (inclusive; use `(0, 0)` and `(-1, -1)` for all).
     pub fn get_extmarks(self, buf: Buffer, start: (i64, i64), end: (i64, i64)) -> Result<Vec<ExtmarkInfo>> {
-        let s = lua::table()?;
-        s.set(1, start.0)?;
-        s.set(2, start.1)?;
-        let e = lua::table()?;
-        e.set(1, end.0)?;
-        e.set(2, end.1)?;
-        let marks: Vec<Vec<i64>> = lua::call_api("nvim_buf_get_extmarks", (buf.id(), self.0, s, e, lua::table()?))?;
+        use nvim_oxi::api::types::ExtmarkPosition;
+        // A negative position is the end of the buffer.
+        const END: usize = i32::MAX as usize;
+        let pos = |(row, col): (i64, i64)| {
+            let at = |v: i64| if v < 0 { END } else { v as usize };
+            ExtmarkPosition::ByTuple((at(row), at(col)))
+        };
+        let marks =
+            oxi::buf(buf.id()).get_extmarks(self.0 as u32, pos(start), pos(end), &GetExtmarksOpts::default())?;
         Ok(marks
-            .into_iter()
-            .filter(|m| m.len() >= 3)
-            .map(|m| ExtmarkInfo { id: m[0], row: m[1], col: m[2] })
+            .map(|(id, row, col, _)| ExtmarkInfo { id: id as i64, row: row as i64, col: col as i64 })
             .collect())
     }
 

@@ -39,7 +39,7 @@ impl BufferInput {
         let win = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, zindex: 60 })?;
         let buf = win.buffer();
         // No completion menus while typing (blink.cmp and others honour this).
-        lua::call_api::<()>("nvim_buf_set_var", (buf.id(), "completion", false))?;
+        crate::nvim::oxi::buf(buf.id()).set_var("completion", false)?;
         buf.set_option("textwidth", 0)?;
         buf.set_option("undolevels", 200)?;
 

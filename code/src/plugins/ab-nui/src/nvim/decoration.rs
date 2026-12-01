@@ -8,10 +8,12 @@
 //!
 //! [`ExtmarkOpts::ephemeral`]: crate::nvim::ExtmarkOpts::ephemeral
 
-use mlua::Value;
+use nvim_oxi::api::{
+    self,
+    opts::{DecorationProviderOpts, OnLineArgs, OnWinArgs},
+};
 
 use crate::error::Result;
-use crate::lua;
 use crate::nvim::{Buffer, Namespace, Window};
 
 /// A window about to be redrawn, as the provider's `on_win` sees it.
@@ -38,17 +40,21 @@ pub fn decoration_provider(
     on_win: impl Fn(&DecorWin) -> bool + 'static,
     on_line: impl Fn(Window, Buffer, i64) + 'static,
 ) -> Result<()> {
-    let l = lua::lua()?;
-    let on_win = l.create_function(move |_, (_, win, buf, toprow, botrow): (Value, i64, i64, i64, i64)| {
-        Ok(on_win(&DecorWin { win: Window(win), buf: Buffer(buf), toprow, botrow }))
-    })?;
-    let on_line = l.create_function(move |_, (_, win, buf, row): (Value, i64, i64, i64)| {
-        on_line(Window(win), Buffer(buf), row);
-        Ok(())
-    })?;
-
-    let opts = l.create_table()?;
-    opts.set("on_win", on_win)?;
-    opts.set("on_line", on_line)?;
-    lua::call_api::<()>("nvim_set_decoration_provider", (ns.id(), opts))
+    let opts = DecorationProviderOpts::builder()
+        .on_win(move |(_, win, buf, toprow, botrow): OnWinArgs| {
+            let w = DecorWin {
+                win: Window(win.handle() as i64),
+                buf: Buffer(buf.handle() as i64),
+                toprow: toprow as i64,
+                botrow: botrow as i64,
+            };
+            Ok::<_, nvim_oxi::Error>(on_win(&w))
+        })
+        .on_line(move |(_, win, buf, row): OnLineArgs| {
+            on_line(Window(win.handle() as i64), Buffer(buf.handle() as i64), row as i64);
+            Ok::<_, nvim_oxi::Error>(())
+        })
+        .build();
+    api::set_decoration_provider(ns.id() as u32, &opts)?;
+    Ok(())
 }

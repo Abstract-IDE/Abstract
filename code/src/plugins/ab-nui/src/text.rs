@@ -54,6 +54,8 @@ pub fn cluster_width(g: &str) -> u16 {
         return w;
     }
     let measured = crate::lua::is_initialized()
+        // Through Lua, not the C API: this is the only Neovim call the
+        // library's pure unit tests reach, and it is cached and rare.
         .then(|| crate::lua::call_fn::<i64>("strdisplaywidth", (g,)).ok())
         .flatten();
     match measured {

@@ -740,3 +740,38 @@ fn user_command_complete_spec_wins_over_choices() {
     assert!(got.contains(&"tabstop".to_string()), "option completion used: {got:?}");
     assert!(!got.contains(&"toggle".to_string()));
 }
+
+#[nvim_oxi::test]
+fn user_command_customlist_spec_calls_a_lua_function() {
+    setup();
+    lua_run(
+        "_G.AbNuiCompleteSeen = {} function _G.AbNuiComplete(lead, line, pos) _G.AbNuiCompleteSeen = { lead, line, pos } return vim.tbl_filter(function(w) return vim.startswith(w, lead) end, { 'alpha', 'beta', 'alto' }) end",
+    );
+    nvim::user_command(
+        "AbNuiCustomList",
+        &CommandOpts { complete: Some("customlist,v:lua.AbNuiComplete".into()), ..Default::default() },
+        |_| {},
+    )
+    .unwrap();
+    let got: Vec<String> = lua_eval("return vim.fn.getcompletion('AbNuiCustomList al', 'cmdline')");
+    assert_eq!(got, v(&["alpha", "alto"]));
+    // Neovim's three arguments reach the function.
+    let lead: String = lua_eval("return _G.AbNuiCompleteSeen[1]");
+    let line: String = lua_eval("return _G.AbNuiCompleteSeen[2]");
+    assert_eq!(lead, "al");
+    assert_eq!(line, "AbNuiCustomList al");
+}
+
+#[nvim_oxi::test]
+fn user_command_custom_spec_filters_a_vimscript_functions_words() {
+    setup();
+    lua_run("vim.cmd([[function! AbNuiWords(lead, line, pos)\n return \"red\\ngreen\\nruby\"\nendfunction]])");
+    nvim::user_command(
+        "AbNuiCustom",
+        &CommandOpts { complete: Some("custom,AbNuiWords".into()), ..Default::default() },
+        |_| {},
+    )
+    .unwrap();
+    let got: Vec<String> = lua_eval("return vim.fn.getcompletion('AbNuiCustom r', 'cmdline')");
+    assert_eq!(got, v(&["red", "ruby"]));
+}

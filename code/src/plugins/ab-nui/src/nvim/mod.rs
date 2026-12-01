@@ -6,6 +6,7 @@ pub mod buffer;
 pub mod decoration;
 pub mod event;
 pub mod extmark;
+pub(crate) mod oxi;
 pub mod render;
 pub mod timer;
 pub mod window;
@@ -25,8 +26,7 @@ pub use window::{Anchor, Border, FloatConfig, Relative, SplitConfig, SplitDir, T
 /// The current mode, as `nvim_get_mode().mode` reports it (`"n"`, `"i"`,
 /// `"no"`, ...).
 pub fn mode() -> crate::Result<String> {
-    let info: mlua::Table = crate::lua::call_api("nvim_get_mode", ())?;
-    Ok(info.get("mode")?)
+    Ok(nvim_oxi::api::get_mode().mode.to_string_lossy().into_owned())
 }
 
 /// `v:count1`: the count typed before the key being handled (1 without one).

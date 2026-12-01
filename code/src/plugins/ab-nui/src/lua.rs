@@ -15,17 +15,20 @@
 //! * Function handles (`vim.api.nvim_*`, `vim.fn.*`, `vim.keymap.set`, ...) are
 //!   resolved once and cached, instead of walking `vim` → `api` → `name` on
 //!   every call.
-//! * Hot, multi-step operations (painting a frame, installing a surface's key
-//!   table, timers) live in a small Lua module — the *driver* — compiled once.
-//!   Rust hands it the data and it performs all the API calls on the Lua side,
-//!   so a whole frame costs one crossing rather than one per extmark.
+//! * What only Lua can do (installing a surface's key table with one shared
+//!   callback, libuv timers, Lua plugins' icons) lives in a small Lua module —
+//!   the *driver* — compiled once.
+//!
+//! Everything Neovim's C API can do directly (buffers, windows, extmarks,
+//! options, painting frames) goes through nvim-oxi instead, with no Lua in
+//! between: see [`crate::nvim`].
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
-use mlua::{Function, IntoLua, IntoLuaMulti, Lua, Table};
+use mlua::{Function, IntoLuaMulti, Lua, Table};
 
 use crate::error::{Error, Result};
 
@@ -34,81 +37,8 @@ use crate::error::{Error, Result};
 const DRIVER: &str = r#"
 local api = vim.api
 local uv = vim.uv or vim.loop
-local set_lines = api.nvim_buf_set_lines
-local clear_ns = api.nvim_buf_clear_namespace
-local set_extmark = api.nvim_buf_set_extmark
-local get_opt = api.nvim_get_option_value
-local set_opt = api.nvim_set_option_value
 
 local M = {}
-
--- Paint a frame (or the changed part of one) into `buf`.
---
---   tick   changedtick the caller last left the buffer at, or -1 for "unknown"
---   nrows  number of rows the caller believes the buffer has (diff frames)
---   full   true: `runs` describes the whole buffer and replaces it
---   runs   flat list of quads { start_row, row_count, lines | false, marks }
---            lines  the run's new text, or `false` if only highlights changed
---            marks  flat list of quads { row, start_col, end_col, hl_group }
---
--- Returns the buffer's changedtick afterwards, or -1 without touching
--- anything when the buffer is not in the state the caller diffed against
--- (someone else edited it) — the caller then repaints in full.
-function M.render(buf, ns, tick, nrows, full, runs)
-  if not api.nvim_buf_is_valid(buf) then
-    return -2
-  end
-  if not full then
-    if api.nvim_buf_get_changedtick(buf) ~= tick or api.nvim_buf_line_count(buf) ~= nrows then
-      return -1
-    end
-  end
-
-  local scope = { buf = buf }
-  local modifiable = get_opt("modifiable", scope)
-  local readonly = get_opt("readonly", scope)
-  if not modifiable then set_opt("modifiable", true, scope) end
-  if readonly then set_opt("readonly", false, scope) end
-
-  local ok, err = pcall(function()
-    for i = 1, #runs, 4 do
-      local start, lines, marks = runs[i], runs[i + 2], runs[i + 3]
-      if full then
-        set_lines(buf, 0, -1, false, lines)
-        clear_ns(buf, ns, 0, -1)
-      else
-        local stop = start + runs[i + 1]
-        if lines then
-          set_lines(buf, start, stop, false, lines)
-        end
-        clear_ns(buf, ns, start, stop)
-      end
-      for j = 1, #marks, 4 do
-        set_extmark(buf, ns, marks[j], marks[j + 1], { end_col = marks[j + 2], hl_group = marks[j + 3] })
-      end
-    end
-  end)
-
-  if not modifiable then set_opt("modifiable", false, scope) end
-  if readonly then set_opt("readonly", true, scope) end
-  if not ok then error(err, 0) end
-  return api.nvim_buf_get_changedtick(buf)
-end
-
--- Bind many keys of `buf` to one dispatcher. `keys` is a flat list of
--- { lhs, code } pairs; pressing `lhs` calls `dispatch(code)`.
-function M.map_keys(buf, mode, keys, dispatch)
-  local set = api.nvim_buf_set_keymap
-  for i = 1, #keys, 2 do
-    local code = keys[i + 1]
-    set(buf, mode, keys[i], "", {
-      noremap = true,
-      silent = true,
-      nowait = true,
-      callback = function() dispatch(code) end,
-    })
-  end
-end
 
 -- libuv timers. Callbacks hop to the main loop (`vim.schedule_wrap`), since
 -- uv callbacks run in a fast-event context where most of the API is off-limits.
@@ -141,48 +71,6 @@ function M.set_syntax(buf, ft)
     if not pcall(vim.treesitter.start, buf, lang) then
       vim.bo[buf].syntax = ft
     end
-  end
-end
-
--- Put the cursor on line `lnum` of `win` and centre it (or show the top).
-function M.view_line(win, lnum)
-  if not api.nvim_win_is_valid(win) then return end
-  local count = api.nvim_buf_line_count(api.nvim_win_get_buf(win))
-  local target = math.max(1, math.min(lnum or 1, count))
-  api.nvim_win_call(win, function()
-    api.nvim_win_set_cursor(win, { target, 0 })
-    if lnum and lnum > 1 then
-      vim.cmd("normal! zz")
-    else
-      vim.fn.winrestview({ topline = 1, leftcol = 0 })
-    end
-  end)
-end
-
--- Scroll `win` by `delta` lines.
-function M.scroll_by(win, delta)
-  if not api.nvim_win_is_valid(win) then return end
-  api.nvim_win_call(win, function()
-    local view = vim.fn.winsaveview()
-    view.topline = math.max(1, math.min(vim.fn.line("$"), view.topline + delta))
-    view.lnum = math.max(view.lnum, view.topline)
-    vim.fn.winrestview(view)
-  end)
-end
-
--- Scroll `win` like the mouse wheel would: `rows` down (negative: up),
--- `cols` right (negative: left).
-function M.scroll_win(win, rows, cols)
-  if not api.nvim_win_is_valid(win) then return end
-  api.nvim_win_call(win, function()
-    if rows > 0 then vim.cmd("normal! " .. rows .. "\5") elseif rows < 0 then vim.cmd("normal! " .. -rows .. "\25") end
-    if cols > 0 then vim.cmd("normal! " .. cols .. "zl") elseif cols < 0 then vim.cmd("normal! " .. -cols .. "zh") end
-  end)
-end
-
-function M.set_mouse(win, on)
-  if api.nvim_win_is_valid(win) then
-    pcall(api.nvim_win_set_config, win, { mouse = on })
   end
 end
 
@@ -390,28 +278,14 @@ pub(crate) fn driver_fn(name: &'static str) -> Result<Function> {
     Ok(f)
 }
 
-/// Run Ex command(s) — what `vim.cmd(string)` does.
+/// Run Ex command(s) — what `vim.cmd(string)` does (`nvim_exec2`, through
+/// the C API).
 pub fn cmd(command: &str) -> Result<()> {
-    // `vim.cmd` is a callable *table* on current Neovim, not a function, so
-    // this calls what it calls for a string argument: `nvim_exec2`.
-    call_api::<mlua::Value>("nvim_exec2", (command, table()?))?;
+    nvim_oxi::api::exec2(command, &nvim_oxi::api::opts::ExecOpts::default())?;
     Ok(())
 }
 
-/// Read a global option via `nvim_get_option_value(name, {})`.
-pub fn get_option<R: mlua::FromLua>(name: &str) -> Result<R> {
-    let opts = table()?;
-    call_api("nvim_get_option_value", (name, opts))
-}
-
-/// Read an option with an explicit scope table (`{ buf = .. }`, `{ win = .. }`)
-/// via `nvim_get_option_value`.
-pub fn get_option_scoped<R: mlua::FromLua>(name: &str, scope: Table) -> Result<R> {
-    call_api("nvim_get_option_value", (name, scope))
-}
-
-/// Set an option with an explicit scope table (`{ buf = .. }`, `{ win = .. }`,
-/// or empty for global) via `nvim_set_option_value`.
-pub fn set_option_scoped(name: &str, value: impl IntoLua, scope: Table) -> Result<()> {
-    call_api::<()>("nvim_set_option_value", (name, value, scope))
+/// Read a global option (`nvim_get_option_value`, through the C API).
+pub fn get_option<R: nvim_oxi::conversion::FromObject>(name: &str) -> Result<R> {
+    Ok(nvim_oxi::api::get_option_value(name, &nvim_oxi::api::opts::OptionOpts::default())?)
 }

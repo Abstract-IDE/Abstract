@@ -5,10 +5,9 @@
 //! AB_NUI_BENCH_OUT=/tmp/ab-nui-bench.txt cargo test -p ab-nui-tests --release bench
 //! ```
 //!
-//! Besides wall time they count the Neovim API calls that repainting makes,
-//! which is the number that matters and does not depend on the machine.
+//! They measure wall time. (ab-nui calls Neovim's C API directly, so there is
+//! no `vim.api.*` call to count; `rendering.rs` checks how much is repainted.)
 
-use std::fmt::Write as _;
 use std::time::Instant;
 
 use wp_ui::prelude::*;
@@ -19,42 +18,6 @@ fn out_path() -> Option<String> {
     std::env::var("AB_NUI_BENCH_OUT").ok().filter(|p| !p.is_empty())
 }
 
-/// Wrap the buffer-painting API functions with counters. Must run before
-/// [`setup`], so that anything caching `vim.api.*` picks up the wrappers.
-fn install_counters() {
-    nvim_oxi::mlua::lua()
-        .load(
-            r#"
-            _G.ab_bench = { nvim_buf_set_lines = 0, nvim_buf_set_extmark = 0, nvim_buf_clear_namespace = 0,
-                            nvim_get_option_value = 0, nvim_set_option_value = 0, nvim_buf_set_keymap = 0 }
-            for name in pairs(_G.ab_bench) do
-              local real = vim.api[name]
-              vim.api[name] = function(...)
-                _G.ab_bench[name] = _G.ab_bench[name] + 1
-                return real(...)
-              end
-            end
-            -- vim.keymap.set goes through nvim_buf_set_keymap / nvim_set_keymap.
-            "#,
-        )
-        .exec()
-        .expect("install counters");
-}
-
-fn counters() -> Vec<(String, i64)> {
-    let table: mlua::Table = nvim_oxi::mlua::lua().globals().get("ab_bench").expect("counters");
-    let mut all: Vec<(String, i64)> = table.pairs::<String, i64>().map(|p| p.expect("pair")).collect();
-    all.sort();
-    all
-}
-
-fn reset_counters() {
-    nvim_oxi::mlua::lua()
-        .load("for k in pairs(_G.ab_bench) do _G.ab_bench[k] = 0 end")
-        .exec()
-        .expect("reset");
-}
-
 fn report(name: &str, iterations: u32, elapsed: std::time::Duration) {
     let Some(path) = out_path() else { return };
     let mut line = format!(
@@ -62,9 +25,6 @@ fn report(name: &str, iterations: u32, elapsed: std::time::Duration) {
         elapsed.as_secs_f64() * 1e3,
         elapsed.as_secs_f64() * 1e6 / iterations as f64
     );
-    for (api, count) in counters() {
-        let _ = write!(line, " {}={:.1}/iter", api.trim_start_matches("nvim_"), count as f64 / iterations as f64);
-    }
     line.push('\n');
     use std::io::Write as _;
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("open bench output");
@@ -77,7 +37,6 @@ fn bench_list_navigation() {
     if out_path().is_none() {
         return;
     }
-    install_counters();
     setup();
     let state = ListState::new();
     let st = state.clone();
@@ -95,7 +54,6 @@ fn bench_list_navigation() {
         .unwrap();
 
     let iterations = 400;
-    reset_counters();
     let start = Instant::now();
     for _ in 0..iterations {
         feed("j");
@@ -112,7 +70,6 @@ fn bench_three_signals_per_key() {
     if out_path().is_none() {
         return;
     }
-    install_counters();
     setup();
     let (a, b, c) = (Signal::new(0u32), Signal::new(0u32), Signal::new(0u32));
     let builds = Signal::new(0u32);
@@ -136,7 +93,6 @@ fn bench_three_signals_per_key() {
         .unwrap();
 
     let iterations = 400;
-    reset_counters();
     let before = builds.get_untracked();
     let start = Instant::now();
     for _ in 0..iterations {
@@ -160,10 +116,8 @@ fn bench_surface_open_close() {
     if out_path().is_none() {
         return;
     }
-    install_counters();
     setup();
     let iterations = 100;
-    reset_counters();
     let start = Instant::now();
     for i in 0..iterations {
         let surface = Surface::float(PopupOptions { size: Size::cells(30, 5), ..Default::default() })
@@ -181,10 +135,8 @@ fn bench_notify() {
     if out_path().is_none() {
         return;
     }
-    install_counters();
     setup();
     let iterations = 100;
-    reset_counters();
     let start = Instant::now();
     for i in 0..iterations {
         let handle =
