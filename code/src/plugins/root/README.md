@@ -80,7 +80,10 @@ require("root").setup({
 })
 ```
 
-Options live in `vim.g.abstract_root_opts`.
+`setup()` applies the table over the current options: fields you give
+replace, the rest stay. From Rust, `wp_root::setup(Config)` takes the
+whole config (Abstract passes its own there; `require("root").setup{}`
+adds yours on top).
 
 - **Starting Neovim** roots the session: `nvim` in `code/` (dashboard, no
   file) moves to the repository, like opening a file there would.

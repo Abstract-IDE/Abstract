@@ -1,6 +1,6 @@
-//! Options: `require("root").setup({ .. })`, stored in
-//! `vim.g.abstract_root_opts`. Every field is optional; anything missing or
-//! mistyped keeps its default.
+//! Options: [`Config`], given to [`crate::setup`]. From Lua,
+//! `require("root").setup({ .. })` applies a table over the current one:
+//! every field is optional; anything missing or mistyped keeps its value.
 //!
 //! ```lua
 //! require("root").setup({
@@ -15,12 +15,10 @@
 //! })
 //! ```
 
-use mlua::{Table, Value};
-use wp_ui::{Result, lua};
+use mlua::Table;
+use wl_utils::opts::{Opts, set};
 
 use crate::detect::Scope;
-
-const OPTS_VAR: &str = "abstract_root_opts";
 
 /// Which `:cd` follows the project.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,55 +80,37 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Save the user's options table (or `nil`).
-    pub fn store(opts: Value) -> Result<()> {
-        let g: Table = lua::vim()?.get("g")?;
-        g.set(OPTS_VAR, opts)?;
-        Ok(())
-    }
-
-    /// Load from `vim.g.abstract_root_opts`.
-    pub fn load() -> Result<Self> {
-        let g: Table = lua::vim()?.get("g")?;
-        let mut c = Self::default();
-        if let Value::Table(opts) = g.get::<Value>(OPTS_VAR)? {
-            c.apply(&opts);
+    /// Apply `require("root").setup({ .. })`'s table over this.
+    pub fn apply(&mut self, t: &Table) {
+        set(&mut self.auto_cd, t.bool("auto_cd"));
+        set(&mut self.notify, t.bool("notify"));
+        set(&mut self.scope, t.string("scope").as_deref().and_then(Scope::parse));
+        set(
+            &mut self.cd,
+            match t.string("cd").as_deref() {
+                Some("global") => Some(Cd::Global),
+                Some("tab") => Some(Cd::Tab),
+                Some("window") => Some(Cd::Window),
+                _ => None,
+            },
+        );
+        set(
+            &mut self.fallback,
+            match t.string("fallback").as_deref() {
+                Some("keep") => Some(Fallback::Keep),
+                Some("file_dir") => Some(Fallback::FileDir),
+                _ => None,
+            },
+        );
+        if let Some(m) = t.table("markers") {
+            set(&mut self.explicit, m.words("explicit"));
+            set(&mut self.workspace, m.words("workspace"));
+            set(&mut self.package, m.words("package"));
         }
-        Ok(c)
-    }
-
-    fn apply(&mut self, t: &Table) {
-        set_bool(t, "auto_cd", &mut self.auto_cd);
-        set_bool(t, "notify", &mut self.notify);
-        if let Some(s) = string(t, "scope").as_deref().and_then(Scope::parse) {
-            self.scope = s;
-        }
-        match string(t, "cd").as_deref() {
-            Some("global") => self.cd = Cd::Global,
-            Some("tab") => self.cd = Cd::Tab,
-            Some("window") => self.cd = Cd::Window,
-            _ => {},
-        }
-        match string(t, "fallback").as_deref() {
-            Some("keep") => self.fallback = Fallback::Keep,
-            Some("file_dir") => self.fallback = Fallback::FileDir,
-            _ => {},
-        }
-        if let Some(m) = table(t, "markers") {
-            for (key, out) in
-                [("explicit", &mut self.explicit), ("workspace", &mut self.workspace), ("package", &mut self.package)]
-            {
-                if let Some(list) = strings(&m, key) {
-                    *out = list;
-                }
-            }
-        }
-        if let Some(list) = strings(t, "exclude") {
+        if let Some(list) = t.words("exclude") {
             self.exclude = list.iter().map(|d| expand(d)).collect();
         }
-        if let Some(list) = strings(t, "ignore_filetypes") {
-            self.ignore_filetypes = list;
-        }
+        set(&mut self.ignore_filetypes, t.words("ignore_filetypes"));
     }
 
     /// Whether `path` is inside an excluded directory.
@@ -145,26 +125,5 @@ fn expand(path: &str) -> String {
     match full.trim_end_matches('/') {
         "" => "/".into(),
         s => s.into(),
-    }
-}
-
-fn table(t: &Table, key: &str) -> Option<Table> {
-    match t.get::<Value>(key) {
-        Ok(Value::Table(t)) => Some(t),
-        _ => None,
-    }
-}
-
-fn string(t: &Table, key: &str) -> Option<String> {
-    t.get::<Option<String>>(key).ok().flatten()
-}
-
-fn strings(t: &Table, key: &str) -> Option<Vec<String>> {
-    table(t, key).map(|l| l.sequence_values::<String>().filter_map(|v| v.ok()).collect())
-}
-
-fn set_bool(t: &Table, key: &str, out: &mut bool) {
-    if let Ok(Some(v)) = t.get::<Option<bool>>(key) {
-        *out = v;
     }
 }

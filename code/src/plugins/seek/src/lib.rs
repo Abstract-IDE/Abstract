@@ -23,7 +23,9 @@
 //! - `require("seek").open({ mode = "grep", query = "TODO", cwd = "~/src" })`
 //! - `require("seek").grep_word()` — grep the visual selection or the word
 //!   under the cursor
-//! - `require("seek").setup({ .. })` — see `config.rs` for every option.
+//! - [`setup`] with a [`Config`]; from Lua, `require("seek").setup({ .. })`
+//!   applies the table over the current config (`config.rs` lists every
+//!   option).
 
 mod actions;
 mod config;
@@ -41,7 +43,7 @@ use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use mlua::{Table, Value};
+use mlua::Table;
 use wp_ui::nvim::{self as ui, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::{Error, Result, lua};
@@ -57,28 +59,29 @@ thread_local! {
     /// torn down from a thread-exit destructor — that would call into Lua
     /// after Neovim has shut it down (and crash on quit).
     static SEEK: ManuallyDrop<RefCell<Option<Rc<Session>>>> = const { ManuallyDrop::new(RefCell::new(None)) };
+
+    /// The config given to [`setup`].
+    static CONFIG: RefCell<Option<Config>> = const { RefCell::new(None) };
 }
 
 // ============================================================================
 // Public API
 // ============================================================================
 
-/// Register `:AbstractSeek` and `require("seek")`. ab-nui must already be
-/// initialised (`wp_ui::init`). Options already in `vim.g.abstract_seek_opts`
-/// are kept.
-pub fn setup() {
-    setup_with_opts(Value::Nil);
+/// Register `:AbstractSeek` and `require("seek")` with `config`. ab-nui
+/// must already be initialised (`wp_ui::init`). Called again, the new config
+/// is used from the next open.
+pub fn setup(config: Config) {
+    CONFIG.with(|c| *c.borrow_mut() = Some(config));
+    report(try_setup());
 }
 
-/// Like [`setup`], replacing the options with `opts` (a Lua table) unless it is `nil`.
-pub fn setup_with_opts(opts: Value) {
-    report(try_setup(opts));
+/// The config in use (the default before [`setup`]).
+pub fn config() -> Config {
+    CONFIG.with(|c| c.borrow().clone()).unwrap_or_default()
 }
 
-fn try_setup(opts: Value) -> Result<()> {
-    if !opts.is_nil() {
-        Config::store(opts)?;
-    }
+fn try_setup() -> Result<()> {
     nvim::call::<()>("highlights", ())?;
     // Colorschemes clear highlight links; put ours back.
     let group = ui::augroup("AbstractSeek")?;
@@ -112,7 +115,7 @@ fn try_setup(opts: Value) -> Result<()> {
 /// Record every file entered, for frecency. Entering the same file again
 /// right after (moving between its windows) is not another visit.
 fn track_visits(group: wl_nvim::Augroup) -> Result<()> {
-    if !Config::load()?.frecency {
+    if !config().frecency {
         return Ok(());
     }
     thread_local! {
@@ -153,7 +156,7 @@ pub fn open(mode: Option<Mode>, query: Option<String>, cwd: Option<PathBuf>) -> 
             }
             return session.focus();
         }
-        return match Config::load()?.on_reopen {
+        return match config().on_reopen {
             config::Reopen::Toggle => {
                 close();
                 Ok(())
@@ -162,7 +165,7 @@ pub fn open(mode: Option<Mode>, query: Option<String>, cwd: Option<PathBuf>) -> 
         };
     }
     close();
-    let session = Session::open(Config::load()?, OpenOpts { mode, query, cwd })?;
+    let session = Session::open(config(), OpenOpts { mode, query, cwd })?;
     SEEK.with(|s| *s.borrow_mut() = Some(session));
     Ok(())
 }
@@ -244,8 +247,12 @@ fn export_api() -> Result<()> {
     )?;
     api.set(
         "setup",
-        l.create_function(|_, opts: Value| {
-            setup_with_opts(opts);
+        l.create_function(|_, opts: Option<Table>| {
+            let mut config = config();
+            if let Some(opts) = &opts {
+                config.apply(opts);
+            }
+            setup(config);
             Ok(())
         })?,
     )?;

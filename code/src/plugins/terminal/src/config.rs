@@ -1,15 +1,12 @@
-use mlua::{Table, Value};
+use mlua::Table;
+use wl_utils::opts::{Opts, set};
 use wp_ui::geometry::{Position, Size};
 use wp_ui::nvim::{Border, TitlePos};
 use wp_ui::widget::PopupOptions;
-use wp_ui::{Result, lua};
 
 // -----------------------------------------------------------------------------
 // Configuration
 // -----------------------------------------------------------------------------
-
-/// The `vim.g` variable holding the user's options table.
-const OPTS_VAR: &str = "abstract_terminal_opts";
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -44,50 +41,22 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Save the user's options table (or `nil`) to `vim.g.abstract_terminal_opts`.
-    pub fn store(opts: Value) -> Result<()> {
-        let g: Table = lua::vim()?.get("g")?;
-        g.set(OPTS_VAR, opts)?;
-        Ok(())
-    }
-
-    /// Load from `vim.g.abstract_terminal_opts`. Missing or mistyped fields
-    /// keep their defaults.
-    pub fn load() -> Result<Self> {
-        let mut config = Self::default();
-        let g: Table = lua::vim()?.get("g")?;
-        let Value::Table(opts) = g.get::<Value>(OPTS_VAR)? else {
-            return Ok(config);
-        };
-
-        let num = |key: &str| opts.get::<Option<f64>>(key).ok().flatten();
-        let text = |key: &str| opts.get::<Option<String>>(key).ok().flatten();
-
-        if let Some(v) = num("width") {
-            config.width = v;
+    /// Apply `require("terminal").setup({ .. })`'s table over this.
+    pub fn apply(&mut self, opts: &Table) {
+        set(&mut self.width, opts.float("width"));
+        set(&mut self.height, opts.float("height"));
+        set(&mut self.offset_row, opts.float("offset_row"));
+        set(&mut self.offset_col, opts.float("offset_col"));
+        set(&mut self.border, opts.string("border").map(|b| parse_border(&b)));
+        set(&mut self.title, opts.string("title"));
+        set(&mut self.title_pos, opts.string("title_pos").map(|p| parse_title_pos(&p)));
+        if let Some(keymap) = opts.table("keymap") {
+            // `""` or `false`: no toggle key.
+            match keymap.get::<mlua::Value>("toggle") {
+                Ok(mlua::Value::Boolean(false)) => self.toggle_key = None,
+                _ => set(&mut self.toggle_key, keymap.string("toggle").map(|k| Some(k).filter(|k| !k.is_empty()))),
+            }
         }
-        if let Some(v) = num("height") {
-            config.height = v;
-        }
-        if let Some(v) = num("offset_row") {
-            config.offset_row = v;
-        }
-        if let Some(v) = num("offset_col") {
-            config.offset_col = v;
-        }
-        if let Some(v) = text("border") {
-            config.border = parse_border(&v);
-        }
-        if let Some(v) = text("title") {
-            config.title = v;
-        }
-        if let Some(v) = text("title_pos") {
-            config.title_pos = parse_title_pos(&v);
-        }
-        if let Ok(Value::Table(keymap)) = opts.get::<Value>("keymap") {
-            config.toggle_key = keymap.get::<Option<String>>("toggle").ok().flatten().filter(|k| !k.is_empty());
-        }
-        Ok(config)
     }
 
     /// The popup options every terminal float is created with.

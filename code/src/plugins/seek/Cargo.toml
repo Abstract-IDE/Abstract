@@ -10,6 +10,7 @@ rust-version = { workspace = true }
 # All UI goes through our UI library.
 wp_ui    = { workspace = true }
 mlua     = { workspace = true }
+wl_utils = { workspace = true }
 # The list modes (commands, help, recent, projects) read Neovim's state
 # through its C API.
 wl_nvim  = { workspace = true }

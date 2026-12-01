@@ -1,0 +1,19 @@
+[package]
+name         = "abstract-statusline"
+description  = "Abstract's status line: mode, file, git, LSP, search and position"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Rendered on (almost) every redraw: buffers, windows, options and
+# variables are read through neovim-rs (the C API). Lua is only for what
+# exists only there (LSP clients, diagnostics, grapple), and those are
+# cached per buffer. File icons come from our UI library.
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }
+tracing = { workspace = true }
+wl_utils = { workspace = true }

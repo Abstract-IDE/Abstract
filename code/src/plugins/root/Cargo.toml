@@ -13,6 +13,7 @@ rust-version = { workspace = true }
 wl_nvim    = { workspace = true }
 wp_ui      = { workspace = true }
 mlua       = { workspace = true }
+wl_utils   = { workspace = true }
 # `package.json` is parsed to tell a workspace root from a package.
 serde_json = { workspace = true }
 

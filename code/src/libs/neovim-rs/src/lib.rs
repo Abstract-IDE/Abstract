@@ -27,6 +27,7 @@
 //! | [`tabpage`]   | [`TabPage`]                                             |
 //! | [`option`]    | options, global or in a [`Scope`]                       |
 //! | [`extmark`]   | [`Namespace`], [`Extmark`], [`DecorationProvider`]      |
+//! | [`highlight`] | highlight groups: define, link, read ([`Highlight`])    |
 //! | [`autocmd`]   | [`Autocmd`], [`Augroup`]                                |
 //! | [`keymap`]    | mappings to keys or Rust callbacks                      |
 //! | [`command`]   | user [`Command`]s                                       |
@@ -45,6 +46,7 @@ pub mod command;
 pub mod editor;
 pub mod error;
 pub mod extmark;
+pub mod highlight;
 pub mod keymap;
 pub mod lua;
 pub mod option;
@@ -58,6 +60,7 @@ pub use buffer::Buffer;
 pub use command::{Command, CommandArgs, Complete, Nargs};
 pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};
+pub use highlight::Highlight;
 pub use keymap::{KeymapOpts, Mode};
 pub use option::Scope;
 pub use tabpage::TabPage;

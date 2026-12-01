@@ -109,9 +109,16 @@ fn as_style(value: &Value) -> Option<IndentStyle> {
     }
 }
 
-/// Detect on read and on `FileType` (so an ftplugin doesn't undo it), and on
-/// the first write of a buffer that had nothing to detect yet (a new file).
-pub fn setup_indent_autocmds() -> Result<(), wl_nvim::Error> {
+/// Detect each buffer's indentation and set its options: on read and on
+/// `FileType` (so an ftplugin doesn't undo it), and on the first write of a
+/// buffer that had nothing to detect yet (a new file).
+pub fn setup() {
+    if let Err(e) = autocmds() {
+        let _ = wl_nvim::lua::notify(&format!("indent: {e}"), wl_nvim::lua::Level::Error);
+    }
+}
+
+fn autocmds() -> Result<(), wl_nvim::Error> {
     let group_id = Augroup::create("ABSTRACT_INDENT", true)?;
 
     Autocmd::new([Events::BufReadPost.as_ref(), Events::FileType.as_ref()])

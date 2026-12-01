@@ -26,6 +26,7 @@ wp_terminal = { workspace = true }
 wp_whitespace = { workspace = true }
 wp_window   = { workspace = true }
 wp_seek     = { workspace = true }
+wp_statusline = { workspace = true }
 
 # 3rd parties libraries
 anyhow             = { workspace = true }

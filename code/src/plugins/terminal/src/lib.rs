@@ -12,4 +12,5 @@ mod init;
 mod state;
 mod terminal;
 
-pub use init::{setup, setup_with_opts};
+pub use config::Config;
+pub use init::{config, setup};

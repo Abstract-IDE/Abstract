@@ -265,8 +265,10 @@ require("seek").setup({
 })
 ```
 
-Options live in `vim.g.abstract_seek_opts`, so setting that before Abstract
-starts works too.
+`setup()` applies the table over the current options: fields you give
+replace, the rest stay. From Rust, `wp_seek::setup(Config)` takes the
+whole config (Abstract passes its own there; `require("seek").setup{}`
+adds yours on top).
 
 Keys are buffer-local mappings on the prompt, so any `lhs` works (`<M-x>`,
 `<leader>…` in normal mode). In most terminals `<C-m>`/`<C-i>`/`<C-[>` are the

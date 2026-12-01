@@ -10,7 +10,9 @@
 //!
 //! - `:AbstractWhiteSpace toggle | enable | disable`
 //! - `require("whitespace").toggle()` / `.enable()` / `.disable()`
-//! - `require("whitespace").setup({ modes, glyphs, ignore_filetypes, ignore_buftypes })`
+//! - [`setup`] with a [`Config`]; from Lua, `require("whitespace").setup({
+//!   modes, glyphs, ignore_filetypes, ignore_buftypes })` applies the table
+//!   over the current config
 //!
 //! Inspired by mcauley-penney/visual-whitespace.nvim. Replaces
 //! abstract-plugs.nvim's `whitespace` module.
@@ -22,7 +24,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
-use mlua::{Table, Value};
+use mlua::Table;
 use wl_nvim::{
     Buffer, Chunk, DecorationProvider, DrawWin, Extmark, HlMode, Namespace, VirtTextPos, Window, editor, vimscript,
 };
@@ -65,15 +67,15 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
 // ============================================================================
 
 /// Install the decoration provider, `:AbstractWhiteSpace` and
-/// `require("whitespace")`. Options already in `vim.g.abstract_whitespace_opts`
-/// are kept.
-pub fn setup() {
-    setup_with_opts(Value::Nil);
+/// `require("whitespace")` with `config`. Called again, the new config
+/// replaces the old.
+pub fn setup(config: Config) {
+    report(try_setup(config));
 }
 
-/// Like [`setup`], replacing the options with `opts` (a Lua table) unless it is `nil`.
-pub fn setup_with_opts(opts: Value) {
-    report(try_setup(opts));
+/// The config in use (the default before [`setup`]).
+pub fn config() -> Config {
+    with_state(|s| s.config.clone()).unwrap_or_default()
 }
 
 /// How [`set_enabled`] changes the state.
@@ -105,11 +107,7 @@ pub fn set_enabled(switch: Switch) -> Result<()> {
 // Setup
 // ============================================================================
 
-fn try_setup(opts: Value) -> Result<()> {
-    if !opts.is_nil() {
-        Config::store(opts)?;
-    }
-    let config = Config::load()?;
+fn try_setup(config: Config) -> Result<()> {
     let ns = Namespace::create("AbstractWsp");
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -162,8 +160,12 @@ fn export_api() -> Result<()> {
 
     api.set(
         "setup",
-        l.create_function(|_, opts: Value| {
-            setup_with_opts(opts);
+        l.create_function(|_, opts: Option<Table>| {
+            let mut config = config();
+            if let Some(opts) = &opts {
+                config.apply(opts);
+            }
+            setup(config);
             Ok(())
         })?,
     )?;

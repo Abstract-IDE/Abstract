@@ -1,4 +1,4 @@
-use mlua::{Table, Value};
+use mlua::Table;
 use wp_ui::nvim::{self, CommandOpts};
 use wp_ui::{Error, Result, lua};
 
@@ -13,22 +13,19 @@ type Action = fn() -> Result<()>;
 // Setup & Initialization
 // -----------------------------------------------------------------------------
 
-/// Setup with default options. ab-nui must already be initialised
-/// (`wp_ui::init`).
-pub fn setup() {
-    setup_with_opts(Value::Nil);
+/// Install `:AbstractTerminal` and `require("terminal")` with `config`.
+/// ab-nui must already be initialised (`wp_ui::init`). Calling it again
+/// applies the new config to terminals opened afterwards.
+pub fn setup(config: Config) {
+    report(try_setup(config));
 }
 
-/// Setup with a user-provided options table (or `nil`). Calling it again
-/// applies the new options to terminals opened afterwards.
-pub fn setup_with_opts(opts: Value) {
-    report(try_setup(opts));
+/// The config in use (the default before [`setup`]).
+pub fn config() -> Config {
+    state::with_state(|s| Ok(s.config.clone())).unwrap_or_default()
 }
 
-fn try_setup(opts: Value) -> Result<()> {
-    // Kept in vim.g so Lua-side code can read the options too.
-    Config::store(opts)?;
-    let config = Config::load()?;
+fn try_setup(config: Config) -> Result<()> {
     if let Some(key) = &config.toggle_key {
         map_toggle(key)?;
     }
@@ -71,8 +68,12 @@ fn export_api() -> Result<()> {
 
     api.set(
         "setup",
-        l.create_function(|_, opts: Value| {
-            setup_with_opts(opts);
+        l.create_function(|_, opts: Option<Table>| {
+            let mut config = config();
+            if let Some(opts) = &opts {
+                config.apply(opts);
+            }
+            setup(config);
             Ok(())
         })?,
     )?;

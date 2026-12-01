@@ -5,6 +5,7 @@ use wp_autogood::{self};
 use wp_indent::{self};
 use wp_root::{self};
 use wp_seek::{self};
+use wp_statusline::{self};
 use wp_terminal::{self};
 use wp_whitespace::{self};
 use wp_window::{self};
@@ -85,19 +86,18 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     wp_autogood::Init::new().keymaps().autocmds();
     lazy::PluginManager::new()?;
 
-    wp_indent::setup_indent_autocmds()?;
+    // Detects each buffer's indentation.
+    wp_indent::setup();
     // Keeps the cwd at the current file's project root.
-    wp_root::setup();
-    wp_terminal::setup();
+    wp_root::setup(Default::default());
+    wp_terminal::setup(Default::default());
     keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
     wp_window::setup();
     keymaps::MAPPING.signal(keymaps::Key::AbstractWindow);
-    wp_whitespace::setup();
-    // Abstract's defaults for Seek (options the user set win).
-    let _ = wl_nvim::lua::lua()
-        .load(r#"vim.g.abstract_seek_opts = vim.tbl_deep_extend("keep", vim.g.abstract_seek_opts or {}, { preview = { media = true } })"#)
-        .exec();
-    wp_seek::setup();
+    wp_whitespace::setup(Default::default());
+    wp_statusline::setup(Default::default());
+    // Abstract previews images and videos in Seek.
+    wp_seek::setup(wp_seek::Config { preview_media: true, ..Default::default() });
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
 
     // Registration for testing our panic handler

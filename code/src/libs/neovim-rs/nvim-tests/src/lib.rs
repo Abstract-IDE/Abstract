@@ -5,6 +5,7 @@ mod buffer;
 mod command;
 mod editor;
 mod extmark;
+mod highlight;
 mod keymap;
 mod lua;
 mod option;

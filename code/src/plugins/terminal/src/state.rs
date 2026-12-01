@@ -78,13 +78,13 @@ thread_local! {
     static STATE: ManuallyDrop<RefCell<Option<State>>> = const { ManuallyDrop::new(RefCell::new(None)) };
 }
 
-/// Run `f` with the plugin state.
 /// Whether `popup`'s window is open on the current tab page.
 pub fn on_this_tab(popup: &Popup) -> bool {
     let Some(win) = popup.window().filter(|w| w.is_valid()) else { return false };
     win.tabpage().is_ok_and(|tab| tab == wl_nvim::TabPage::current())
 }
 
+/// Run `f` with the plugin state.
 pub fn with_state<R>(f: impl FnOnce(&mut State) -> Result<R>) -> Result<R> {
     STATE.with(|cell| {
         let mut borrow = cell.try_borrow_mut().map_err(|_| Error::invalid("terminal state is already in use"))?;

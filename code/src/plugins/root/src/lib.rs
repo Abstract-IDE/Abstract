@@ -3,7 +3,7 @@
 //!
 //! At startup, and on every `BufEnter` of a file, the cwd moves to the
 //! project's root (a session started on no file roots from its cwd; see
-//! [`detect`] for how it is found, [`config`] for the options). The root is
+//! [`detect`] for how it is found, [`Config`] for the options). The root is
 //! also set as `b:project_root`, for statuslines and other plugins.
 //!
 //! - `:AbstractRoot` — what was found for the current file, and why
@@ -11,7 +11,8 @@
 //! - `:AbstractRoot refresh` — forget what is cached and look again
 //! - `require("root").get({ buf = 0, scope = "repo" })` — the root, or `nil`
 //! - `require("root").info(buf)` — every candidate: explicit, workspace, vcs, package
-//! - `require("root").setup({ .. })`
+//! - [`setup`] with a [`Config`]; from Lua, `require("root").setup({ .. })`
+//!   applies the table over the current config
 //!
 //! From Rust: [`root_of`].
 
@@ -54,15 +55,15 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
 // Public API
 // ============================================================================
 
-/// Register the autocmd, `:AbstractRoot` and `require("root")`. Options
-/// already in `vim.g.abstract_root_opts` are kept.
-pub fn setup() {
-    setup_with_opts(Value::Nil);
+/// Register the autocmd, `:AbstractRoot` and `require("root")` with
+/// `config`. Called again, the new config replaces the old.
+pub fn setup(config: Config) {
+    report(try_setup(config));
 }
 
-/// Like [`setup`], replacing the options with `opts` (a Lua table) unless it is `nil`.
-pub fn setup_with_opts(opts: Value) {
-    report(try_setup(opts));
+/// The config in use (the default before [`setup`]).
+pub fn config() -> Config {
+    with_state(|s| s.cfg.clone()).unwrap_or_default()
 }
 
 /// The project root for `path` (a file or directory), by the configured
@@ -75,11 +76,7 @@ pub fn root_of(path: &Path) -> Option<PathBuf> {
     .flatten()
 }
 
-fn try_setup(opts: Value) -> Result<()> {
-    if !opts.is_nil() {
-        Config::store(opts)?;
-    }
-    let cfg = Config::load()?;
+fn try_setup(cfg: Config) -> Result<()> {
     let markers = Markers::new(&cfg.explicit, &cfg.workspace, &cfg.package);
     STATE.with(|s| *s.borrow_mut() = Some(State { cfg, detector: Detector::new(markers, home()) }));
 
@@ -395,8 +392,12 @@ fn export_api() -> Result<()> {
     )?;
     api.set(
         "setup",
-        l.create_function(|_, opts: Value| {
-            setup_with_opts(opts);
+        l.create_function(|_, opts: Option<Table>| {
+            let mut config = config();
+            if let Some(opts) = &opts {
+                config.apply(opts);
+            }
+            setup(config);
             Ok(())
         })?,
     )?;

@@ -1,6 +1,6 @@
-//! Seek's configuration: `require("seek").setup({ .. })`, stored in
-//! `vim.g.abstract_seek_opts`. Every field is optional; anything missing or
-//! mistyped keeps its default.
+//! Seek's configuration: [`Config`], given to [`crate::setup`]. From Lua,
+//! `require("seek").setup({ .. })` applies a table over the current one:
+//! every field is optional; anything missing or mistyped keeps its value.
 //!
 //! ```lua
 //! require("seek").setup({
@@ -26,12 +26,9 @@
 //! ```
 
 use mlua::{Table, Value};
-use wp_ui::{Result, lua};
+use wl_utils::opts::{Opts, set};
 
 use crate::entry::Mode;
-
-/// The `vim.g` variable holding the user's options table.
-const OPTS_VAR: &str = "abstract_seek_opts";
 
 /// Something a key can do in the seek window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -291,52 +288,36 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Save the user's options table (or `nil`).
-    pub fn store(opts: Value) -> Result<()> {
-        let g: Table = lua::vim()?.get("g")?;
-        g.set(OPTS_VAR, opts)?;
-        Ok(())
-    }
-
-    /// Load from `vim.g.abstract_seek_opts`.
-    pub fn load() -> Result<Self> {
-        let g: Table = lua::vim()?.get("g")?;
-        let mut c = Self::default();
-        if let Value::Table(opts) = g.get::<Value>(OPTS_VAR)? {
-            c.apply(&opts);
-        }
-        Ok(c)
-    }
-
-    fn apply(&mut self, t: &Table) {
-        if let Some(l) = table(t, "layout") {
-            set_f64(&l, "width", &mut self.width);
-            set_f64(&l, "height", &mut self.height);
-            set_f64(&l, "preview_ratio", &mut self.preview_ratio);
-            if let Some(n) = int(&l, "min_width_for_preview") {
+    /// Apply `require("seek").setup({ .. })`'s table over this.
+    pub fn apply(&mut self, t: &Table) {
+        if let Some(l) = t.table("layout") {
+            set(&mut self.width, l.float("width"));
+            set(&mut self.height, l.float("height"));
+            set(&mut self.preview_ratio, l.float("preview_ratio"));
+            if let Some(n) = l.int("min_width_for_preview") {
                 self.min_width_for_preview = n.max(0) as u32;
             }
-            set_bool(&l, "preview", &mut self.preview);
+            set(&mut self.preview, l.bool("preview"));
         }
         self.width = self.width.clamp(0.1, 1.0);
         self.height = self.height.clamp(0.1, 1.0);
         self.preview_ratio = self.preview_ratio.clamp(0.1, 0.9);
 
-        if let Some(list) = strings(t, "modes") {
+        if let Some(list) = t.words("modes") {
             let modes: Vec<Mode> = list.iter().filter_map(|s| Mode::parse(s)).collect();
             if !modes.is_empty() {
                 self.modes = modes;
             }
         }
-        if let Some(m) = string(t, "default_mode").and_then(|s| Mode::parse(&s)) {
+        if let Some(m) = t.string("default_mode").and_then(|s| Mode::parse(&s)) {
             self.default_mode = m;
         }
         if !self.modes.contains(&self.default_mode) {
             self.default_mode = self.modes[0];
         }
-        if let Some(p) = table(t, "prefixes") {
+        if let Some(p) = t.table("prefixes") {
             for mode in Mode::ALL {
-                if let Some(s) = string(&p, mode.name()) {
+                if let Some(s) = p.string(mode.name()) {
                     self.prefixes.retain(|(m, _)| *m != mode);
                     if let Some(ch) = s.chars().next() {
                         self.prefixes.push((mode, ch));
@@ -345,58 +326,58 @@ impl Config {
             }
         }
         // `max_results` is the old name.
-        if let Some(n) = int(t, "page_size").or_else(|| int(t, "max_results")) {
+        if let Some(n) = t.int("page_size").or_else(|| t.int("max_results")) {
             self.page_size = n.clamp(10, 100_000) as usize;
         }
-        if let Some(f) = table(t, "files") {
+        if let Some(f) = t.table("files") {
             apply_walk(&f, &mut self.files);
-            set_bool(&f, "cache", &mut self.cache_files);
+            set(&mut self.cache_files, f.bool("cache"));
         }
-        if let Some(r) = table(t, "ranking") {
-            set_bool(&r, "frecency", &mut self.frecency);
-            set_bool(&r, "learn", &mut self.learn);
+        if let Some(r) = t.table("ranking") {
+            set(&mut self.frecency, r.bool("frecency"));
+            set(&mut self.learn, r.bool("learn"));
         }
-        set_bool(t, "history", &mut self.history);
-        if let Some(g) = table(t, "grep") {
+        set(&mut self.history, t.bool("history"));
+        if let Some(g) = t.table("grep") {
             apply_walk(&g, &mut self.grep.walk);
-            set_bool(&g, "regex", &mut self.grep.regex);
-            if let Some(n) = int(&g, "max_results") {
+            set(&mut self.grep.regex, g.bool("regex"));
+            if let Some(n) = g.int("max_results") {
                 self.grep.max_results = n.clamp(1, 1_000_000) as usize;
             }
-            if let Some(n) = int(&g, "max_filesize") {
+            if let Some(n) = g.int("max_filesize") {
                 self.grep.max_filesize = n.max(0) as u64;
             }
-            if let Some(n) = int(&g, "debounce_ms") {
+            if let Some(n) = g.int("debounce_ms") {
                 self.grep.debounce_ms = n.clamp(0, 5000) as u64;
             }
         }
-        if let Some(p) = table(t, "preview") {
-            if let Some(n) = int(&p, "debounce_ms") {
+        if let Some(p) = t.table("preview") {
+            if let Some(n) = p.int("debounce_ms") {
                 self.preview_debounce_ms = n.clamp(0, 2000) as u64;
             }
-            if let Some(n) = int(&p, "media_delay_ms") {
+            if let Some(n) = p.int("media_delay_ms") {
                 self.preview_media_delay_ms = n.clamp(0, 10_000) as u64;
             }
-            if let Some(n) = int(&p, "media_thumbnail_above") {
+            if let Some(n) = p.int("media_thumbnail_above") {
                 self.preview_media_thumbnail_above = n.max(0) as u64;
             }
-            if let Some(n) = int(&p, "max_lines") {
+            if let Some(n) = p.int("max_lines") {
                 self.preview_max_lines = n.max(1) as usize;
             }
-            set_bool(&p, "line_numbers", &mut self.preview_line_numbers);
-            set_bool(&p, "media", &mut self.preview_media);
+            set(&mut self.preview_line_numbers, p.bool("line_numbers"));
+            set(&mut self.preview_media, p.bool("media"));
         }
-        set_bool(t, "start_insert", &mut self.start_insert);
-        set_bool(t, "backspace_to_default", &mut self.backspace_to_default);
-        match string(t, "on_reopen").as_deref() {
+        set(&mut self.start_insert, t.bool("start_insert"));
+        set(&mut self.backspace_to_default, t.bool("backspace_to_default"));
+        match t.string("on_reopen").as_deref() {
             Some("toggle") => self.on_reopen = Reopen::Toggle,
             Some("keep") => self.on_reopen = Reopen::Keep,
             _ => {},
         }
-        if let Some(k) = table(t, "keys") {
+        if let Some(k) = t.table("keys") {
             apply_keys(&k, &mut self.keys);
         }
-        if let Some(k) = table(t, "normal_keys") {
+        if let Some(k) = t.table("normal_keys") {
             apply_keys(&k, &mut self.normal_keys);
         }
     }
@@ -423,41 +404,10 @@ fn apply_keys(t: &Table, keys: &mut [(Action, Vec<String>)]) {
 }
 
 fn apply_walk(t: &Table, w: &mut Walk) {
-    set_bool(t, "hidden", &mut w.hidden);
-    set_bool(t, "follow", &mut w.follow);
-    set_bool(t, "gitignore", &mut w.gitignore);
-    if let Some(list) = strings(t, "exclude") {
+    set(&mut w.hidden, t.bool("hidden"));
+    set(&mut w.follow, t.bool("follow"));
+    set(&mut w.gitignore, t.bool("gitignore"));
+    if let Some(list) = t.words("exclude") {
         w.exclude = list;
-    }
-}
-
-fn table(t: &Table, key: &str) -> Option<Table> {
-    match t.get::<Value>(key) {
-        Ok(Value::Table(t)) => Some(t),
-        _ => None,
-    }
-}
-
-fn string(t: &Table, key: &str) -> Option<String> {
-    t.get::<Option<String>>(key).ok().flatten()
-}
-
-fn strings(t: &Table, key: &str) -> Option<Vec<String>> {
-    table(t, key).map(|l| l.sequence_values::<String>().filter_map(|v| v.ok()).collect())
-}
-
-fn int(t: &Table, key: &str) -> Option<i64> {
-    t.get::<Option<i64>>(key).ok().flatten()
-}
-
-fn set_f64(t: &Table, key: &str, out: &mut f64) {
-    if let Ok(Some(v)) = t.get::<Option<f64>>(key) {
-        *out = v;
-    }
-}
-
-fn set_bool(t: &Table, key: &str, out: &mut bool) {
-    if let Ok(Some(v)) = t.get::<Option<bool>>(key) {
-        *out = v;
     }
 }

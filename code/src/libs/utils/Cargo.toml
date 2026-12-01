@@ -7,3 +7,4 @@ edition = { workspace = true }
 wl_nvim      = { workspace = true }
 strum        = { workspace = true }
 strum_macros = { workspace = true }
+mlua         = { workspace = true }

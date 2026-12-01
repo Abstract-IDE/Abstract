@@ -224,7 +224,6 @@ impl PluginManager {
             //
             ("configs/abstract-cs.lua"),
             ("configs/abstract-cursor.lua"),
-            ("configs/abstract-line.lua"),
             ("configs/autopairs.lua"),
             ("configs/blink.lua"),
             ("configs/bqf.lua"),

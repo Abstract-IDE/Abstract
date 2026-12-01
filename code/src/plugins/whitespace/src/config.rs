@@ -1,12 +1,9 @@
-use mlua::{Table, Value};
-use wp_ui::{Result, lua};
+use mlua::Table;
+use wl_utils::opts::{Opts, set};
 
 // -----------------------------------------------------------------------------
 // Configuration
 // -----------------------------------------------------------------------------
-
-/// The `vim.g` variable holding the user's options table.
-const OPTS_VAR: &str = "abstract_whitespace_opts";
 
 /// What each kind of whitespace is drawn as.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,33 +58,13 @@ impl Default for Config {
 }
 
 impl Config {
-    /// Save the user's options table to `vim.g.abstract_whitespace_opts`.
-    pub fn store(opts: Value) -> Result<()> {
-        let g: Table = lua::vim()?.get("g")?;
-        g.set(OPTS_VAR, opts)?;
-        Ok(())
-    }
-
-    /// Load from `vim.g.abstract_whitespace_opts`. Missing or mistyped fields
-    /// keep their defaults.
-    pub fn load() -> Result<Self> {
-        let mut config = Self::default();
-        let g: Table = lua::vim()?.get("g")?;
-        let Value::Table(opts) = g.get::<Value>(OPTS_VAR)? else {
-            return Ok(config);
-        };
-
-        if let Some(v) = words(&opts, "modes") {
-            config.modes = v;
-        }
-        if let Some(v) = words(&opts, "ignore_filetypes") {
-            config.ignore_filetypes = v;
-        }
-        if let Some(v) = words(&opts, "ignore_buftypes") {
-            config.ignore_buftypes = v;
-        }
-        if let Ok(Value::Table(t)) = opts.get::<Value>("glyphs") {
-            let g = &mut config.glyphs;
+    /// Apply `require("whitespace").setup({ .. })`'s table over this.
+    pub fn apply(&mut self, opts: &Table) {
+        set(&mut self.modes, opts.words("modes"));
+        set(&mut self.ignore_filetypes, opts.words("ignore_filetypes"));
+        set(&mut self.ignore_buftypes, opts.words("ignore_buftypes"));
+        if let Some(t) = opts.table("glyphs") {
+            let g = &mut self.glyphs;
             for (key, slot) in [
                 ("space", &mut g.space),
                 ("tab", &mut g.tab),
@@ -98,25 +75,8 @@ impl Config {
                 ("eol_dos", &mut g.eol_dos),
                 ("eol_mac", &mut g.eol_mac),
             ] {
-                if let Ok(Some(v)) = t.get::<Option<String>>(key) {
-                    *slot = v;
-                }
+                set(slot, t.string(key));
             }
         }
-        Ok(config)
     }
-}
-
-/// A list of words: `{ "a", "b" }`, or a set: `{ a = true, b = false }`.
-fn words(opts: &Table, key: &str) -> Option<Vec<String>> {
-    let Ok(Value::Table(t)) = opts.get::<Value>(key) else { return None };
-    let mut out = Vec::new();
-    for (k, v) in t.pairs::<Value, Value>().flatten() {
-        match (k, v) {
-            (Value::Integer(_), Value::String(s)) => out.push(s.to_string_lossy()),
-            (Value::String(s), Value::Boolean(true)) => out.push(s.to_string_lossy()),
-            _ => {},
-        }
-    }
-    Some(out)
 }
