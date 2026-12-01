@@ -6,6 +6,7 @@ use std::rc::Rc;
 
 use crate::error::Result;
 use crate::geometry::{Position, Size};
+use crate::nvim::BufferExt;
 use crate::nvim::{self, Border, TitlePos};
 use crate::reactive::Signal;
 use crate::text::{Line, Span};
@@ -94,7 +95,7 @@ impl<T: Clone + 'static> Menu<T> {
         // Opened from insert mode (an insert-mode mapping, an LSP reply while
         // typing), the cursor would land in the list still inserting: leave
         // insert mode so the normal-mode keys below work.
-        let mode = nvim::mode()?;
+        let mode = nvim::mode();
         self.popup.open()?;
         if mode.starts_with('i') || mode.starts_with('R') {
             crate::lua::cmd("stopinsert")?;
@@ -159,7 +160,7 @@ impl<T: Clone + 'static> Menu<T> {
                 if count == 0 {
                     return;
                 }
-                let step = nvim::count1().unwrap_or(1) % count;
+                let step = nvim::count1() % count;
                 sel.update(|s| *s = if forward { (*s + step) % count } else { (*s + count - step) % count });
             })?;
         }

@@ -1,0 +1,94 @@
+//! The editor as a whole: mode, input, messages, variables, paths.
+
+use std::path::PathBuf;
+
+use nvim_oxi::api::{self, opts::EchoOpts};
+
+use crate::backend::{self, Obj};
+use crate::error::Result;
+use crate::value::{FromValue, IntoValue};
+
+/// The current mode, as `mode(1)` names it (`"n"`, `"i"`, `"V"`, `"no"`, ...).
+pub fn mode() -> String {
+    api::get_mode().mode.to_string_lossy().into_owned()
+}
+
+/// Whether Neovim is waiting for input (a pending operator, a prompt).
+pub fn is_blocking() -> bool {
+    api::get_mode().blocking
+}
+
+/// Queue keys as if typed (`nvim_input`): `<>` notation is understood,
+/// mappings apply. Returns how many bytes were queued.
+pub fn input(keys: &str) -> Result<usize> {
+    Ok(api::input(keys)?)
+}
+
+/// Feed keys into the typeahead (`nvim_feedkeys`); `mode` as `feedkeys()`'s
+/// flags (`"n"`: no remapping, `"x"`: execute now, ...). Raw keys: see
+/// [`replace_termcodes`].
+pub fn feedkeys(keys: &str, mode: &str, escape_special: bool) {
+    let keys = nvim_oxi::String::from(keys);
+    let mode = nvim_oxi::String::from(mode);
+    api::feedkeys(&keys, &mode, escape_special);
+}
+
+/// `<>` notation (`"<CR>"`) to the raw keys [`feedkeys`] takes.
+pub fn replace_termcodes(keys: &str) -> String {
+    api::replace_termcodes(keys, true, false, true).to_string_lossy().into_owned()
+}
+
+/// Echo highlighted chunks (`(text, highlight group)`); `history` keeps it
+/// in `:messages`.
+pub fn echo<'a>(chunks: impl IntoIterator<Item = (&'a str, Option<&'a str>)>, history: bool) -> Result<()> {
+    api::echo(chunks, history, &EchoOpts::default())?;
+    Ok(())
+}
+
+/// Write an error message line (`nvim_err_writeln`).
+pub fn err_writeln(msg: &str) {
+    api::err_writeln(msg);
+}
+
+/// The display width of `text` in cells (`nvim_strwidth`).
+pub fn strwidth(text: &str) -> Result<usize> {
+    // nvim-oxi passes an empty string badly (it measures garbage).
+    if text.is_empty() {
+        return Ok(0);
+    }
+    Ok(api::strwidth(text)?)
+}
+
+/// A global variable (`g:name`).
+pub fn var<T: FromValue>(name: &str) -> Result<T> {
+    let v: Obj = api::get_var(name)?;
+    T::from_value(backend::from_object(v.0))
+}
+
+pub fn set_var(name: &str, value: impl IntoValue) -> Result<()> {
+    Ok(api::set_var(name, Obj(backend::to_object(value.into_value())))?)
+}
+
+pub fn del_var(name: &str) -> Result<()> {
+    Ok(api::del_var(name)?)
+}
+
+/// A `v:` variable (`v:oldfiles`, `v:count1`, ...).
+pub fn vvar<T: FromValue>(name: &str) -> Result<T> {
+    let v: Obj = api::get_vvar(name)?;
+    T::from_value(backend::from_object(v.0))
+}
+
+pub fn set_vvar(name: &str, value: impl IntoValue) -> Result<()> {
+    Ok(api::set_vvar(name, Obj(backend::to_object(value.into_value())))?)
+}
+
+/// The directories of 'runtimepath', expanded.
+pub fn runtime_paths() -> Result<Vec<PathBuf>> {
+    Ok(api::list_runtime_paths()?.collect())
+}
+
+/// Change the current directory (`:cd`, for every window).
+pub fn set_current_dir(dir: &str) -> Result<()> {
+    Ok(api::set_current_dir(dir)?)
+}

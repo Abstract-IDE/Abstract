@@ -16,9 +16,10 @@ use std::rc::{Rc, Weak};
 
 use crate::error::Result;
 use crate::lua;
-use crate::nvim::{self, Buffer, ExtmarkOpts, KeymapOpts, Namespace, VirtTextPos, Window};
+use crate::nvim::BufferExt;
+use crate::nvim::{self, Buffer, Chunk, Extmark, KeymapOpts, Namespace, VirtTextPos, Window};
 use crate::reactive::Signal;
-use crate::text::{Line, Span};
+
 use crate::theme::groups;
 use crate::view::embed::{Embed, EmbedOptions, EmbeddedWindow};
 
@@ -39,13 +40,13 @@ impl BufferInput {
         let win = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, zindex: 60 })?;
         let buf = win.buffer();
         // No completion menus while typing (blink.cmp and others honour this).
-        crate::nvim::oxi::buf(buf.id()).set_var("completion", false)?;
+        buf.set_var("completion", false)?;
         buf.set_option("textwidth", 0)?;
         buf.set_option("undolevels", 200)?;
 
         let this = Self(Rc::new(Inner {
             win,
-            ns: Namespace::create("ab_nui_buffer_input")?,
+            ns: Namespace::create("ab_nui_buffer_input"),
             value: Signal::new(String::new()),
             placeholder: RefCell::new(None),
             start_insert: Cell::new(true),
@@ -66,9 +67,9 @@ impl BufferInput {
             }
             let _ = w.set_option("signcolumn", "no");
             let _ = w.set_option("sidescrolloff", 4);
-            let end = inner.value.get_untracked().len() as i64;
+            let end = inner.value.get_untracked().len();
             let _ = w.set_cursor(1, end);
-            if inner.start_insert.get() && Window::current().is_ok_and(|cur| cur == w) {
+            if inner.start_insert.get() && Some(Window::current()).is_some_and(|cur| cur == w) {
                 let _ = lua::cmd("startinsert!");
             }
         });
@@ -96,15 +97,15 @@ impl BufferInput {
     /// The text right now (read from the buffer, so it is current even
     /// before the edit has been reported to [`value`](Self::value)).
     pub fn text(&self) -> String {
-        self.buffer().get_lines(0, -1).map(|l| l.join(" ")).unwrap_or_else(|_| self.0.value.get_untracked())
+        self.buffer().lines(..).map(|l| l.join(" ")).unwrap_or_else(|_| self.0.value.get_untracked())
     }
 
     /// Replace the text (the cursor goes to its end).
     pub fn set_text(&self, text: &str) -> Result<()> {
         let one_line = text.replace(['\n', '\r'], " ");
-        self.buffer().set_all([one_line.as_str()])?;
+        self.buffer().write_all([one_line.as_str()])?;
         if let Some(win) = self.0.win.window() {
-            win.set_cursor(1, one_line.len() as i64)?;
+            win.set_cursor(1, one_line.len())?;
         }
         self.0.value.set_if_changed(one_line);
         self.refresh_placeholder();
@@ -165,7 +166,7 @@ impl BufferInput {
 
     /// The buffer changed: keep it on one line and update the value.
     fn sync(&self) {
-        let lines = self.buffer().get_lines(0, -1).unwrap_or_default();
+        let lines = self.buffer().lines(..).unwrap_or_default();
         let text = lines.join(" ");
         if lines.len() > 1 {
             // A paste with line breaks: join it (after this autocmd).
@@ -183,15 +184,15 @@ impl BufferInput {
 
     fn refresh_placeholder(&self) {
         let buf = self.buffer();
-        let _ = self.0.ns.clear(buf);
+        let _ = buf.clear_namespace(self.0.ns, ..);
         let placeholder = self.0.placeholder.borrow().clone();
         if let Some(text) = placeholder.filter(|_| self.0.value.get_untracked().is_empty()) {
-            let opts = ExtmarkOpts {
-                virt_text: Some(Line::from_spans([Span::hl(text, groups::PLACEHOLDER)])),
-                virt_text_pos: Some(VirtTextPos::Overlay),
+            let opts = Extmark {
+                virt_text: vec![Chunk::new(text, Some(groups::PLACEHOLDER))],
+                virt_text_pos: VirtTextPos::Overlay,
                 ..Default::default()
             };
-            let _ = self.0.ns.set_extmark(buf, 0, 0, &opts);
+            let _ = buf.set_extmark(self.0.ns, 0, 0, &opts);
         }
     }
 }

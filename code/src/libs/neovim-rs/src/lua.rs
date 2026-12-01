@@ -1,0 +1,252 @@
+//! The Lua fallback: what Neovim offers only to Lua, or what the C path
+//! can't do yet.
+//!
+//! - [`schedule`] / [`defer`]: Neovim doesn't export `vim.schedule`'s C
+//!   function, so even nvim-oxi calls the Lua one.
+//! - [`Timer`]: libuv timers, through `vim.uv`.
+//! - [`notify`]: `vim.notify`, which plugins replace.
+//! - expr mappings and keymap listing with descriptions (see
+//!   [`crate::keymap`]).
+//! - [`lua`] / [`vim_fn`]: the host's Lua itself, for Lua-only APIs and
+//!   plugins (treesitter, `vim.filetype`, mini.icons, ...).
+//!
+//! Everything else in this crate is a C call.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::mem::ManuallyDrop;
+use std::rc::Rc;
+
+use mlua::{Function, Table};
+
+use crate::Buffer;
+use crate::error::{Error, Result};
+use crate::keymap::{KeymapInfo, KeymapOpts};
+
+thread_local! {
+    // `ManuallyDrop`: never release Lua values from a thread-exit destructor,
+    // after Neovim has shut Lua down.
+    static FNS: ManuallyDrop<RefCell<HashMap<&'static str, Function>>> = ManuallyDrop::new(RefCell::new(HashMap::new()));
+}
+
+/// The host's Lua (Neovim's own state).
+pub fn lua() -> mlua::Lua {
+    nvim_oxi::mlua::lua()
+}
+
+/// The global `vim` table.
+pub fn vim() -> Result<Table> {
+    Ok(lua().globals().get("vim")?)
+}
+
+/// The function at `path` under `vim` (`"schedule"`, `"keymap.set"`,
+/// `"treesitter.start"`), looked up once per path.
+pub fn vim_fn(path: &'static str) -> Result<Function> {
+    if let Some(f) = FNS.with(|m| m.borrow().get(path).cloned()) {
+        return Ok(f);
+    }
+    let mut table = vim()?;
+    let mut parts = path.split('.').peekable();
+    let f = loop {
+        let part = parts.next().ok_or_else(|| Error::invalid("empty vim function path"))?;
+        if parts.peek().is_none() {
+            break table.get::<Function>(part)?;
+        }
+        table = table.get::<Table>(part)?;
+    };
+    FNS.with(|m| m.borrow_mut().insert(path, f.clone()));
+    Ok(f)
+}
+
+/// A Lua function calling `f` once (later calls do nothing).
+fn once(f: impl FnOnce() + 'static) -> Result<Function> {
+    let slot = RefCell::new(Some(f));
+    Ok(lua().create_function(move |_, ()| {
+        if let Some(f) = slot.borrow_mut().take() {
+            f();
+        }
+        Ok(())
+    })?)
+}
+
+/// Run `f` soon, on the main loop, outside the current callback (and its
+/// text lock or fast-event context).
+pub fn schedule(f: impl FnOnce() + 'static) -> Result<()> {
+    vim_fn("schedule")?.call::<()>(once(f)?)?;
+    Ok(())
+}
+
+/// Run `f` on the main loop after `ms` milliseconds.
+pub fn defer(ms: u64, f: impl FnOnce() + 'static) -> Result<()> {
+    vim_fn("defer_fn")?.call::<()>((once(f)?, ms))?;
+    Ok(())
+}
+
+/// Notify through `vim.notify` (whatever plugin provides it).
+pub fn notify(msg: &str, level: Level) -> Result<()> {
+    vim_fn("notify")?.call::<()>((msg, level as i64))?;
+    Ok(())
+}
+
+/// `vim.log.levels`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Level {
+    Trace = 0,
+    Debug = 1,
+    #[default]
+    Info = 2,
+    Warn = 3,
+    Error = 4,
+    Off = 5,
+}
+
+// -----------------------------------------------------------------------------
+// Timers
+// -----------------------------------------------------------------------------
+
+const TIMER_LUA: &str = r#"
+local uv = vim.uv or vim.loop
+return {
+  start = function(delay, rep, cb)
+    local t = uv.new_timer()
+    -- uv callbacks run in a fast-event context: hop to the main loop.
+    t:start(delay, rep, vim.schedule_wrap(cb))
+    return t
+  end,
+  stop = function(t) t:stop() end,
+  close = function(t) if not t:is_closing() then t:stop() t:close() end end,
+}
+"#;
+
+fn timer_fn(name: &str) -> Result<Function> {
+    thread_local! {
+        static T: ManuallyDrop<RefCell<Option<Table>>> = const { ManuallyDrop::new(RefCell::new(None)) };
+    }
+    let table = match T.with(|t| t.borrow().clone()) {
+        Some(t) => t,
+        None => {
+            let t: Table = lua().load(TIMER_LUA).set_name("neovim-rs/timer").eval()?;
+            T.with(|slot| *slot.borrow_mut() = Some(t.clone()));
+            t
+        },
+    };
+    Ok(table.get(name)?)
+}
+
+/// A libuv timer whose callback runs on the main loop. Stopped and closed
+/// when dropped.
+pub struct Timer {
+    handle: mlua::Value,
+    active: Rc<Cell<bool>>,
+    closed: Cell<bool>,
+}
+
+impl Timer {
+    /// Call `f` after `delay_ms`, then every `repeat_ms` (0: once).
+    pub fn start(delay_ms: u64, repeat_ms: u64, f: impl Fn() + 'static) -> Result<Self> {
+        let active = Rc::new(Cell::new(true));
+        let alive = active.clone();
+        let once = repeat_ms == 0;
+        let cb = lua().create_function(move |_, ()| {
+            // A tick already queued when the timer was stopped is dropped.
+            if alive.get() {
+                if once {
+                    alive.set(false);
+                }
+                f();
+            }
+            Ok(())
+        })?;
+        let handle: mlua::Value = timer_fn("start")?.call((delay_ms, repeat_ms, cb))?;
+        Ok(Self { handle, active, closed: Cell::new(false) })
+    }
+
+    pub fn once(ms: u64, f: impl Fn() + 'static) -> Result<Self> {
+        Self::start(ms, 0, f)
+    }
+
+    pub fn interval(ms: u64, f: impl Fn() + 'static) -> Result<Self> {
+        Self::start(ms, ms, f)
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.active.get()
+    }
+
+    /// Stop it: no callback runs after this, even one already queued.
+    pub fn stop(&self) -> Result<()> {
+        self.active.set(false);
+        if !self.closed.get() {
+            timer_fn("stop")?.call::<()>(&self.handle)?;
+        }
+        Ok(())
+    }
+
+    /// Stop and release it.
+    pub fn close(&self) -> Result<()> {
+        self.active.set(false);
+        if !self.closed.replace(true) {
+            timer_fn("close")?.call::<()>(&self.handle)?;
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Timer {
+    fn drop(&mut self) {
+        let _ = self.close();
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Keymaps (see `crate::keymap`)
+// -----------------------------------------------------------------------------
+
+pub(crate) fn keymap_set_expr(
+    buf: Option<Buffer>,
+    mode: &str,
+    lhs: &str,
+    opts: &KeymapOpts,
+    f: impl Fn() -> String + 'static,
+) -> Result<()> {
+    let l = lua();
+    let func = l.create_function(move |_, ()| Ok(f()))?;
+    let o = l.create_table()?;
+    if let Some(b) = buf {
+        o.set("buffer", b.id())?;
+    }
+    o.set("remap", !opts.noremap)?;
+    o.set("silent", opts.silent)?;
+    o.set("nowait", opts.nowait)?;
+    o.set("unique", opts.unique)?;
+    if let Some(d) = &opts.desc {
+        o.set("desc", d.as_str())?;
+    }
+    o.set("expr", true)?;
+    o.set("replace_keycodes", true)?;
+    vim_fn("keymap.set")?.call::<()>((mode, lhs, func, o))?;
+    Ok(())
+}
+
+pub(crate) fn keymaps(buf: Option<Buffer>, mode: &str) -> Result<Vec<KeymapInfo>> {
+    let api: Table = vim()?.get("api")?;
+    let maps: Vec<Table> = match buf {
+        Some(b) => api.get::<Function>("nvim_buf_get_keymap")?.call((b.id(), mode))?,
+        None => api.get::<Function>("nvim_get_keymap")?.call(mode)?,
+    };
+    let flag = |t: &Table, k: &str| t.get::<i64>(k).map(|v| v != 0).unwrap_or(false);
+    Ok(maps
+        .into_iter()
+        .map(|m| KeymapInfo {
+            mode: m.get("mode").unwrap_or_default(),
+            lhs: m.get("lhs").unwrap_or_default(),
+            rhs: m.get::<Option<String>>("rhs").ok().flatten().filter(|r| !r.is_empty()),
+            desc: m.get::<Option<String>>("desc").ok().flatten(),
+            buffer: m.get::<i64>("buffer").ok().filter(|&b| b != 0).map(Buffer::from_id),
+            noremap: flag(&m, "noremap"),
+            silent: flag(&m, "silent"),
+            nowait: flag(&m, "nowait"),
+            expr: flag(&m, "expr"),
+        })
+        .collect())
+}

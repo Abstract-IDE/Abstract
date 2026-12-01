@@ -31,13 +31,16 @@ fn popup_set_position_and_size_change_window_config() {
     let p = popup_at(20, 5, 3.0, 7.0);
     let win = p.window().unwrap();
     let c = win.config().unwrap();
-    assert_eq!((c.relative.as_str(), c.width, c.height, c.row, c.col), ("editor", 20, 5, 3.0, 7.0));
+    assert_eq!(
+        (c.relative, c.width.unwrap(), c.height.unwrap(), c.row.unwrap(), c.col.unwrap()),
+        (Some(Relative::Editor), 20, 5, 3.0, 7.0)
+    );
     p.set_position(Position::At { row: 1.0, col: 2.0 }).unwrap();
     let c = win.config().unwrap();
-    assert_eq!((c.row, c.col, c.width, c.height), (1.0, 2.0, 20, 5));
+    assert_eq!((c.row.unwrap(), c.col.unwrap(), c.width.unwrap(), c.height.unwrap()), (1.0, 2.0, 20, 5));
     p.set_size(Size::cells(30, 6)).unwrap();
     let c = win.config().unwrap();
-    assert_eq!((c.row, c.col, c.width, c.height), (1.0, 2.0, 30, 6));
+    assert_eq!((c.row.unwrap(), c.col.unwrap(), c.width.unwrap(), c.height.unwrap()), (1.0, 2.0, 30, 6));
     assert_eq!(p.inner_size().unwrap(), (30, 6));
 }
 
@@ -51,12 +54,12 @@ fn popup_center_position_and_resize_reanchoring() {
     // (the editor minus the command line).
     let area = wp_ui::geometry::usable_area().unwrap();
     let c = win.config().unwrap();
-    assert_eq!(c.col, ((area.width - 22) / 2) as f64);
-    assert_eq!(c.row, ((area.height - 8) / 2) as f64);
+    assert_eq!(c.col.unwrap(), ((area.width - 22) / 2) as f64);
+    assert_eq!(c.row.unwrap(), ((area.height - 8) / 2) as f64);
     resize(100, 40);
     let c = win.config().unwrap();
-    assert_eq!(c.col, 39.0);
-    assert_eq!(c.row, 15.0);
+    assert_eq!(c.col.unwrap(), 39.0);
+    assert_eq!(c.row.unwrap(), 15.0);
 }
 
 #[nvim_oxi::test]
@@ -66,8 +69,8 @@ fn popup_ratio_size_resolves_against_editor() {
     p.open().unwrap();
     let area = wp_ui::geometry::usable_area().unwrap();
     let c = p.window().unwrap().config().unwrap();
-    assert_eq!(c.width, (area.width as f64 * 0.5).round() as i64);
-    assert_eq!(c.height, (area.height as f64 * 0.25).round() as i64);
+    assert_eq!(c.width.unwrap(), (area.width as f64 * 0.5).round() as u32);
+    assert_eq!(c.height.unwrap(), (area.height as f64 * 0.25).round() as u32);
 }
 
 #[nvim_oxi::test]
@@ -342,7 +345,7 @@ fn input_window_is_a_one_row_float_with_title() {
     let popup = input.popup().clone();
     let _ = input.open(|_| {});
     let c = popup.window().unwrap().config().unwrap();
-    assert_eq!((c.width, c.height), (30, 1));
+    assert_eq!((c.width.unwrap(), c.height.unwrap()), (30, 1));
     let title: String =
         lua_eval(&format!("return vim.api.nvim_win_get_config({}).title[1][1]", popup.window().unwrap().id()));
     assert_eq!(title, " Name ");
@@ -478,8 +481,8 @@ fn notify_shows_a_toast_float_without_stealing_focus() {
     assert_eq!(trimmed(toast.buffer().unwrap()), v(&["hello there"]));
     assert_eq!(title_of(toast), " Info ");
     let c = toast.config().unwrap();
-    assert_eq!(c.width, 40);
-    assert_eq!(c.height, 1);
+    assert_eq!(c.width.unwrap(), 40);
+    assert_eq!(c.height.unwrap(), 1);
     h.dismiss();
     assert_eq!(win_count(), 1);
 }
@@ -505,7 +508,7 @@ fn notify_wraps_long_messages() {
     let _h = notify("one two three four five", NotifyOptions { width: 20, ..sticky() }).unwrap();
     let toast = floats()[0];
     assert_eq!(trimmed(toast.buffer().unwrap()), v(&["one two three four", "five"]));
-    assert_eq!(toast.config().unwrap().height, 2);
+    assert_eq!(toast.config().unwrap().height.unwrap(), 2);
 }
 
 #[nvim_oxi::test]
@@ -515,7 +518,7 @@ fn notify_keeps_line_breaks() {
     let _h = notify("first line\nsecond one is longer than twenty", NotifyOptions { width: 20, ..sticky() }).unwrap();
     let toast = floats()[0];
     assert_eq!(trimmed(toast.buffer().unwrap()), v(&["first line", "second one is longer", "than twenty"]));
-    assert_eq!(toast.config().unwrap().height, 3);
+    assert_eq!(toast.config().unwrap().height.unwrap(), 3);
 }
 
 #[nvim_oxi::test]
@@ -527,7 +530,7 @@ fn notify_height_matches_the_wrapped_text() {
     let toast = floats()[0];
     let shown = trimmed(toast.buffer().unwrap());
     assert!(shown.iter().all(|l| !l.is_empty()), "no blank rows: {shown:?}");
-    assert_eq!(toast.config().unwrap().height as usize, shown.len());
+    assert_eq!(toast.config().unwrap().height.unwrap() as usize, shown.len());
 }
 
 #[nvim_oxi::test]
@@ -537,15 +540,15 @@ fn notify_stacks_newest_on_top_and_restacks_on_dismiss() {
     let second = notify("second", sticky()).unwrap();
     let by_text = |t: &str| -> Window { floats().into_iter().find(|w| trimmed(w.buffer().unwrap())[0] == t).unwrap() };
     let (rf, rs) = (by_text("first").config().unwrap(), by_text("second").config().unwrap());
-    assert_eq!(rs.row, 1.0);
-    assert_eq!(rf.row, 4.0, "older toast is pushed down by the newest one's height (1 row + border)");
+    assert_eq!(rs.row.unwrap(), 1.0);
+    assert_eq!(rf.row.unwrap(), 4.0, "older toast is pushed down by the newest one's height (1 row + border)");
     assert_eq!(rs.col, rf.col);
     let (cols, _) = wp_ui::geometry::editor_size().unwrap();
-    assert_eq!(rs.col, (cols - 40 - 3) as f64);
+    assert_eq!(rs.col.unwrap(), (cols - 40 - 3) as f64);
 
     second.dismiss();
     assert_eq!(win_count(), 2);
-    assert_eq!(by_text("first").config().unwrap().row, 1.0);
+    assert_eq!(by_text("first").config().unwrap().row.unwrap(), 1.0);
     first.dismiss();
     assert_eq!(win_count(), 1);
     first.dismiss(); // dismissing twice is harmless
@@ -574,7 +577,7 @@ fn notify_auto_dismisses_after_timeout() {
     assert_eq!(win_count(), 3);
     assert!(wait(2000, || win_count() == 2), "the timed toast disappears");
     // The sticky one survives and moves back to the top.
-    assert_eq!(floats()[0].config().unwrap().row, 1.0);
+    assert_eq!(floats()[0].config().unwrap().row.unwrap(), 1.0);
     assert_eq!(trimmed(floats()[0].buffer().unwrap()), v(&["sticky"]));
 }
 

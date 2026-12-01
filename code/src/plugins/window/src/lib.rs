@@ -9,7 +9,7 @@
 use std::cell::RefCell;
 
 use mlua::Table;
-use nvim_oxi::api::{self, Window};
+use wl_nvim::{Window, vimscript};
 use wp_ui::nvim::{self, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::{Error, Result, lua};
@@ -39,9 +39,9 @@ pub fn toggle_maximize() -> Result<()> {
     toggle().map_err(|e| Error::invalid(e.to_string()))
 }
 
-/// Window calls go through nvim-oxi (Neovim's C API).
-fn toggle() -> nvim_oxi::Result<()> {
-    let mut win = api::get_current_win();
+/// Window calls go to Neovim's C API through neovim-rs.
+fn toggle() -> wl_nvim::Result<()> {
+    let win = Window::current();
     let saved = SAVED.with(|s| s.borrow_mut().take());
     match saved {
         Some(saved) if saved.win == win => {
@@ -49,10 +49,10 @@ fn toggle() -> nvim_oxi::Result<()> {
             win.set_width(saved.width)?;
         },
         _ => {
-            let (width, height) = (win.get_width()?, win.get_height()?);
+            let (width, height) = (win.width()?, win.height()?);
             SAVED.with(|s| *s.borrow_mut() = Some(Saved { win, width, height }));
-            api::command("silent! wincmd _")?;
-            api::command("silent! wincmd |")?;
+            vimscript::command("silent! wincmd _")?;
+            vimscript::command("silent! wincmd |")?;
         },
     }
     Ok(())

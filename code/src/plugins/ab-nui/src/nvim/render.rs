@@ -3,7 +3,7 @@
 //! A frame is a list of [`Row`]s: the row's text plus the byte ranges to
 //! highlight. A [`Renderer`] remembers the last frame it painted into its
 //! buffer and, for the next one, sends Neovim only the rows that changed,
-//! straight through its C API (nvim-oxi): no Lua in between.
+//! straight through its C API (neovim-rs): no Lua in between.
 //!
 //! For a typical interaction (moving a selection, ticking a spinner, typing a
 //! character) that is one or two rows instead of the whole buffer, which also
@@ -13,12 +13,9 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use nvim_oxi::api::{self, opts::SetExtmarkOpts};
-
 use crate::error::{Error, Result};
-use crate::nvim::buffer::Buffer;
+use crate::nvim::buffer::{Buffer, unlocked};
 use crate::nvim::extmark::Namespace;
-use crate::nvim::oxi;
 use crate::text::Line;
 
 /// A highlighted byte range `[start, end)` of a row.
@@ -99,7 +96,7 @@ struct State {
     /// The buffer's `changedtick` after that frame was painted; `None` when
     /// the buffer's contents are unknown (nothing painted yet, or it was
     /// changed behind our back).
-    tick: Option<i64>,
+    tick: Option<u64>,
 }
 
 /// Paints frames into one buffer/namespace, diffing against the previous one.
@@ -176,32 +173,22 @@ impl Renderer {
     /// Returns the changedtick afterwards, or `None` without touching anything
     /// when the buffer is not in the state the diff expected (someone else
     /// edited it).
-    fn paint(&self, rows: &[Row], runs: &[Run], expect: Option<i64>) -> Result<Option<i64>> {
-        let mut buf = oxi::buf(self.buf.id());
+    fn paint(&self, rows: &[Row], runs: &[Run], expect: Option<u64>) -> Result<Option<u64>> {
+        let buf = self.buf;
         if !buf.is_valid() {
             return Err(Error::invalid("buffer is no longer valid"));
         }
         if let Some(tick) = expect
-            && (buf.get_changedtick()? as i64 != tick || buf.line_count()? != rows.len())
+            && (buf.changedtick()? != tick || buf.line_count()? != rows.len())
         {
             return Ok(None);
         }
 
-        let scope = oxi::buf_scope(self.buf.id());
-        let modifiable: bool = api::get_option_value("modifiable", &scope)?;
-        let readonly: bool = api::get_option_value("readonly", &scope)?;
-        if !modifiable {
-            api::set_option_value("modifiable", true, &scope)?;
-        }
-        if readonly {
-            api::set_option_value("readonly", false, &scope)?;
-        }
-
-        let ns = self.ns.id() as u32;
-        let result = (|| -> Result<()> {
+        let ns = self.ns;
+        unlocked(buf, || {
             for run in runs {
                 let slice = &rows[run.start..run.start + run.len];
-                let range = if expect.is_none() { 0..usize::MAX } else { run.start..run.start + run.len };
+                let range = run.start..run.start + run.len;
                 if run.text_changed {
                     // A line break would make Neovim reject the whole frame.
                     // Rows from `Row::from_line` never have one; for hand-built
@@ -214,9 +201,9 @@ impl Renderer {
                         }
                     });
                     if expect.is_none() {
-                        buf.set_lines(.., false, lines)?;
+                        buf.set_lines(.., lines)?;
                     } else {
-                        buf.set_lines(range.clone(), false, lines)?;
+                        buf.set_lines(range.clone(), lines)?;
                     }
                 }
                 if expect.is_none() {
@@ -226,22 +213,13 @@ impl Renderer {
                 }
                 for (offset, row) in slice.iter().enumerate() {
                     for mark in &row.marks {
-                        let opts = SetExtmarkOpts::builder().end_col(mark.end as usize).hl_group(&*mark.hl).build();
-                        buf.set_extmark(ns, run.start + offset, mark.start as usize, &opts)?;
+                        buf.highlight(ns, run.start + offset, mark.start as usize, mark.end as usize, &mark.hl)?;
                     }
                 }
             }
             Ok(())
-        })();
-
-        if !modifiable {
-            api::set_option_value("modifiable", false, &scope)?;
-        }
-        if readonly {
-            api::set_option_value("readonly", true, &scope)?;
-        }
-        result?;
-        Ok(Some(buf.get_changedtick()? as i64))
+        })?;
+        Ok(Some(buf.changedtick()?))
     }
 }
 

@@ -4,7 +4,8 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wp_ui::nvim::{self, CommandOpts, DecorWin, HlMode, KeymapOpts};
+use wl_nvim::{DecorationProvider, DrawWin};
+use wp_ui::nvim::{self, BufferExt, CommandOpts, HlMode, KeymapOpts};
 use wp_ui::prelude::*;
 
 use crate::support::*;
@@ -20,28 +21,28 @@ fn buffer_scratch_set_and_get_lines() {
     setup();
     let buf = Buffer::scratch().unwrap();
     assert!(buf.is_valid());
-    buf.set_all(["one", "two", "three"]).unwrap();
+    buf.write_all(["one", "two", "three"]).unwrap();
     assert_eq!(buf.line_count().unwrap(), 3);
-    assert_eq!(buf.get_lines(0, -1).unwrap(), v(&["one", "two", "three"]));
-    assert_eq!(buf.get_lines(1, 2).unwrap(), v(&["two"]));
+    assert_eq!(buf.lines(..).unwrap(), v(&["one", "two", "three"]));
+    assert_eq!(buf.lines(1..2).unwrap(), v(&["two"]));
     assert_eq!(buf.first_line().unwrap(), "one");
-    buf.set_lines(1, 2, ["TWO", "2b"]).unwrap();
+    buf.write_lines(1..2, ["TWO", "2b"]).unwrap();
     assert_eq!(lines(buf), v(&["one", "TWO", "2b", "three"]));
-    buf.set_lines(0, 0, ["top"]).unwrap();
+    buf.write_lines(0..0, ["top"]).unwrap();
     assert_eq!(lines(buf)[0], "top");
     // Scratch buffers are unlisted, unnamed and have no file type.
     assert_eq!(buf.name().unwrap(), "");
-    assert_eq!(buf.get_option::<String>("buftype").unwrap(), "nofile");
+    assert_eq!(buf.option::<String>("buftype").unwrap(), "nofile");
 }
 
 #[nvim_oxi::test]
 fn buffer_set_text_replaces_ranges() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["hello world", "second"]).unwrap();
-    buf.set_text(0, 6, 0, 11, ["there"]).unwrap();
+    buf.write_all(["hello world", "second"]).unwrap();
+    buf.write_text((0, 6), (0, 11), ["there"]).unwrap();
     assert_eq!(lines(buf), v(&["hello there", "second"]));
-    buf.set_text(0, 5, 1, 3, ["", "X"]).unwrap();
+    buf.write_text((0, 5), (1, 3), ["", "X"]).unwrap();
     assert_eq!(lines(buf), v(&["hello", "Xond"]));
 }
 
@@ -49,15 +50,15 @@ fn buffer_set_text_replaces_ranges() {
 fn buffer_lock_still_allows_wrapper_writes_and_restores_flags() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["a"]).unwrap();
+    buf.write_all(["a"]).unwrap();
     buf.lock().unwrap();
-    assert!(!buf.get_option::<bool>("modifiable").unwrap());
-    assert!(buf.get_option::<bool>("readonly").unwrap());
-    buf.set_all(["b", "c"]).unwrap();
-    buf.set_text(0, 0, 0, 1, ["B"]).unwrap();
+    assert!(!buf.option::<bool>("modifiable").unwrap());
+    assert!(buf.option::<bool>("readonly").unwrap());
+    buf.write_all(["b", "c"]).unwrap();
+    buf.write_text((0, 0), (0, 1), ["B"]).unwrap();
     assert_eq!(lines(buf), v(&["B", "c"]));
-    assert!(!buf.get_option::<bool>("modifiable").unwrap());
-    assert!(buf.get_option::<bool>("readonly").unwrap());
+    assert!(!buf.option::<bool>("modifiable").unwrap());
+    assert!(buf.option::<bool>("readonly").unwrap());
 }
 
 #[nvim_oxi::test]
@@ -65,11 +66,11 @@ fn buffer_options_name_and_delete() {
     setup();
     let buf = Buffer::scratch().unwrap();
     buf.set_option("filetype", "abtest").unwrap();
-    assert_eq!(buf.get_option::<String>("filetype").unwrap(), "abtest");
+    assert_eq!(buf.option::<String>("filetype").unwrap(), "abtest");
     buf.set_name("ab-nui-test-buffer").unwrap();
     assert!(buf.name().unwrap().ends_with("ab-nui-test-buffer"));
-    assert_eq!(Buffer(buf.id()), buf);
-    buf.delete().unwrap();
+    assert_eq!(Buffer::from_id(buf.id()), buf);
+    buf.delete(true).unwrap();
     assert!(!buf.is_valid());
 }
 
@@ -84,21 +85,24 @@ fn window_open_float_config_and_close() {
     let mut cfg = FloatConfig::new(rect);
     cfg.enter = false;
     cfg.zindex = 70;
-    let win = Window::open_float(buf, &cfg).unwrap();
+    let win = nvim::open_float(buf, &cfg).unwrap();
     assert_eq!(current_win(), main, "enter=false keeps focus");
     let c = win.config().unwrap();
-    assert_eq!((c.relative.as_str(), c.anchor.as_str()), ("editor", "NW"));
-    assert_eq!((c.width, c.height, c.row, c.col, c.zindex), (12, 4, 2.0, 3.0, Some(70)));
+    assert_eq!((c.relative, c.anchor), (Some(Relative::Editor), Some(Anchor::NW)));
+    assert_eq!(
+        (c.width.unwrap(), c.height.unwrap(), c.row.unwrap(), c.col.unwrap(), c.zindex),
+        (12, 4, 2.0, 3.0, Some(70))
+    );
     assert_eq!(win.buffer().unwrap(), buf);
     assert_eq!((win.width().unwrap(), win.height().unwrap()), (12, 4));
 
     cfg.rect = wp_ui::geometry::Rect { row: 5.0, col: 6.0, width: 20, height: 2 };
-    win.set_config(&cfg).unwrap();
+    win.reconfigure(&cfg).unwrap();
     let c = win.config().unwrap();
-    assert_eq!((c.width, c.height, c.row, c.col), (20, 2, 5.0, 6.0));
+    assert_eq!((c.width.unwrap(), c.height.unwrap(), c.row.unwrap(), c.col.unwrap()), (20, 2, 5.0, 6.0));
 
     assert_eq!(win_count(), 2);
-    win.close().unwrap();
+    win.close(true).unwrap();
     assert!(!win.is_valid());
     assert_eq!(win_count(), 1);
 }
@@ -107,24 +111,24 @@ fn window_open_float_config_and_close() {
 fn window_enter_focus_cursor_and_options() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["abc", "def", "ghi"]).unwrap();
+    buf.write_all(["abc", "def", "ghi"]).unwrap();
     let main = current_win();
     let win =
-        Window::open_float(buf, &FloatConfig::new(wp_ui::geometry::Rect { row: 1.0, col: 1.0, width: 10, height: 3 }))
+        nvim::open_float(buf, &FloatConfig::new(wp_ui::geometry::Rect { row: 1.0, col: 1.0, width: 10, height: 3 }))
             .unwrap();
     assert_eq!(current_win(), win, "enter defaults to true");
     win.set_cursor(2, 1).unwrap();
     assert_eq!(win.cursor().unwrap(), (2, 1));
     win.set_option("wrap", false).unwrap();
-    assert!(!win.get_option::<bool>("wrap").unwrap());
+    assert!(!win.option::<bool>("wrap").unwrap());
     win.set_option("cursorline", true).unwrap();
-    assert!(win.get_option::<bool>("cursorline").unwrap());
+    assert!(win.option::<bool>("cursorline").unwrap());
     main.focus().unwrap();
     assert_eq!(current_win(), main);
     win.focus().unwrap();
     assert_eq!(current_win(), win);
     win.apply_default_highlight().unwrap();
-    assert!(win.get_option::<String>("winhighlight").unwrap().contains("FloatBorder:AbNuiBorder"));
+    assert!(win.option::<String>("winhighlight").unwrap().contains("FloatBorder:AbNuiBorder"));
 }
 
 #[nvim_oxi::test]
@@ -132,19 +136,19 @@ fn window_open_split_is_not_a_float() {
     setup();
     let buf = Buffer::scratch().unwrap();
     let main = current_win();
-    let win = Window::open_split(buf, &SplitConfig::new(SplitDir::Below)).unwrap();
+    let win = nvim::open_split(buf, &SplitConfig::new(SplitDir::Below)).unwrap();
     assert_eq!(win_count(), 2);
-    assert_eq!(win.config().unwrap().relative, "");
+    assert_eq!(win.config().unwrap().relative, None);
     assert_eq!(current_win(), win);
     assert!(win.height().unwrap() > 0);
     let mut cfg = SplitConfig::new(SplitDir::Left);
     cfg.size = Some(15);
     cfg.enter = false;
-    let left = Window::open_split(buf, &cfg).unwrap();
+    let left = nvim::open_split(buf, &cfg).unwrap();
     assert_eq!(left.width().unwrap(), 15);
     assert_eq!(current_win(), win);
-    left.close().unwrap();
-    win.close().unwrap();
+    left.close(true).unwrap();
+    win.close(true).unwrap();
     assert_eq!(current_win(), main);
 }
 
@@ -152,20 +156,20 @@ fn window_open_split_is_not_a_float() {
 
 fn marked_buffer() -> (Buffer, Namespace) {
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["hello world", "second line", "third"]).unwrap();
-    (buf, Namespace::create("ab_nui_test").unwrap())
+    buf.write_all(["hello world", "second line", "third"]).unwrap();
+    (buf, Namespace::create("ab_nui_test"))
 }
 
 #[nvim_oxi::test]
 fn namespace_highlight_and_clear() {
     setup();
     let (buf, ns) = marked_buffer();
-    ns.highlight(buf, 0, 0, 5, "ErrorMsg").unwrap();
-    ns.highlight(buf, 1, 7, 11, "Title").unwrap();
+    buf.highlight(ns, 0, 0, 5, "ErrorMsg").unwrap();
+    buf.highlight(ns, 1, 7, 11, "Title").unwrap();
     assert_eq!(highlights(buf), vec![(0, 0, 5, "ErrorMsg".into()), (1, 7, 11, "Title".into())]);
     assert_eq!(hl_at(buf, 0, 4).as_deref(), Some("ErrorMsg"));
     assert_eq!(hl_at(buf, 0, 5), None);
-    ns.clear(buf).unwrap();
+    buf.clear_namespace(ns, ..).unwrap();
     assert!(highlights(buf).is_empty());
 }
 
@@ -173,48 +177,51 @@ fn namespace_highlight_and_clear() {
 fn namespace_get_and_delete_extmarks() {
     setup();
     let (buf, ns) = marked_buffer();
-    let a = ns.set_extmark(buf, 0, 2, &ExtmarkOpts::default()).unwrap();
-    let b = ns.set_extmark(buf, 2, 1, &ExtmarkOpts::default()).unwrap();
+    let a = buf.set_extmark(ns, 0, 2, &Extmark::default()).unwrap();
+    let b = buf.set_extmark(ns, 2, 1, &Extmark::default()).unwrap();
     assert_ne!(a, b);
-    let all = ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap();
+    let all = buf.extmarks(ns, None, None).unwrap();
     assert_eq!(all.iter().map(|m| (m.row, m.col)).collect::<Vec<_>>(), vec![(0, 2), (2, 1)]);
     assert_eq!(all[0].id, a);
-    let first_two_rows = ns.get_extmarks(buf, (0, 0), (1, -1)).unwrap();
+    let first_two_rows = buf.extmarks(ns, None, Some((1, usize::MAX))).unwrap();
     assert_eq!(first_two_rows.len(), 1);
-    ns.del_extmark(buf, a).unwrap();
-    let left = ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap();
+    buf.del_extmark(ns, a).unwrap();
+    let left = buf.extmarks(ns, None, None).unwrap();
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].id, b);
     // Re-using an id moves the mark instead of adding one.
-    let again = ns.set_extmark(buf, 1, 0, &ExtmarkOpts { id: Some(b), ..Default::default() }).unwrap();
+    let again = buf.set_extmark(ns, 1, 0, &Extmark { id: Some(b), ..Default::default() }).unwrap();
     assert_eq!(again, b);
-    let left = ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap();
+    let left = buf.extmarks(ns, None, None).unwrap();
     assert_eq!(left.iter().map(|m| (m.row, m.col)).collect::<Vec<_>>(), vec![(1, 0)]);
-    ns.clear(buf).unwrap();
-    assert!(ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap().is_empty());
+    buf.clear_namespace(ns, ..).unwrap();
+    assert!(buf.extmarks(ns, None, None).unwrap().is_empty());
 }
 
 #[nvim_oxi::test]
 fn extmark_virt_text_and_virt_lines() {
     setup();
     let (buf, ns) = marked_buffer();
-    ns.set_extmark(
-        buf,
+    buf.set_extmark(
+        ns,
         0,
         0,
-        &ExtmarkOpts {
-            virt_text: Some(Line::from_spans([Span::raw(" note"), Span::hl(" warn", "WarningMsg")])),
-            virt_text_pos: Some(VirtTextPos::Eol),
+        &Extmark {
+            virt_text: nvim::chunks(&Line::from_spans([Span::raw(" note"), Span::hl(" warn", "WarningMsg")])),
+            virt_text_pos: VirtTextPos::Eol,
             ..Default::default()
         },
     )
     .unwrap();
-    ns.set_extmark(
-        buf,
+    buf.set_extmark(
+        ns,
         1,
         0,
-        &ExtmarkOpts {
-            virt_lines: Some(vec![Line::raw("v1"), Line::from_spans([Span::hl("v2", "Title")])]),
+        &Extmark {
+            virt_lines: vec![
+                nvim::chunks(&Line::raw("v1")),
+                nvim::chunks(&Line::from_spans([Span::hl("v2", "Title")])),
+            ],
             virt_lines_above: true,
             ..Default::default()
         },
@@ -235,11 +242,11 @@ fn extmark_virt_text_and_virt_lines() {
 fn extmark_sign_text_conceal_and_line_hl() {
     setup();
     let (buf, ns) = marked_buffer();
-    ns.set_extmark(
-        buf,
+    buf.set_extmark(
+        ns,
         0,
         0,
-        &ExtmarkOpts {
+        &Extmark {
             sign_text: Some(">>".into()),
             sign_hl_group: Some("ErrorMsg".into()),
             line_hl_group: Some("Visual".into()),
@@ -247,11 +254,11 @@ fn extmark_sign_text_conceal_and_line_hl() {
         },
     )
     .unwrap();
-    ns.set_extmark(
-        buf,
+    buf.set_extmark(
+        ns,
         1,
         0,
-        &ExtmarkOpts { end_row: Some(1), end_col: Some(6), conceal: Some("*".into()), ..Default::default() },
+        &Extmark { end_row: Some(1), end_col: Some(6), conceal: Some(Some('*')), ..Default::default() },
     )
     .unwrap();
     let sign: String = lua_eval(&format!(
@@ -278,7 +285,7 @@ fn extmark_sign_text_conceal_and_line_hl() {
 fn render_writes_lines_and_byte_range_highlights() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    let ns = Namespace::create("ab_nui_render_test").unwrap();
+    let ns = Namespace::create("ab_nui_render_test");
     let ls = [Line::from_spans([Span::raw("é "), Span::hl("日本", "Title"), Span::raw("!")]), Line::raw("plain")];
     nvim::render(buf, ns, &ls).unwrap();
     assert_eq!(lines(buf), v(&["é 日本!", "plain"]));
@@ -472,14 +479,14 @@ fn user_command_receives_args_fargs_and_bang() {
 #[nvim_oxi::test]
 fn user_command_range_and_deletion() {
     setup();
-    let ranges = Rc::new(RefCell::new(Vec::<(i64, i64)>::new()));
+    let ranges = Rc::new(RefCell::new(Vec::<(usize, usize)>::new()));
     let r2 = ranges.clone();
     nvim::user_command("AbNuiRange", &CommandOpts { range: true, ..Default::default() }, move |a| {
         r2.borrow_mut().push((a.line1, a.line2));
     })
     .unwrap();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["a", "b", "c", "d"]).unwrap();
+    buf.write_all(["a", "b", "c", "d"]).unwrap();
     lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
     ex("2,3AbNuiRange");
     assert_eq!(*ranges.borrow(), vec![(2, 3)]);
@@ -537,12 +544,12 @@ fn extmark_hl_mode_is_passed_through() {
     for (row, mode, name) in
         [(0, HlMode::Replace, "replace"), (1, HlMode::Combine, "combine"), (2, HlMode::Blend, "blend")]
     {
-        ns.set_extmark(
-            buf,
+        buf.set_extmark(
+            ns,
             row,
             0,
-            &ExtmarkOpts {
-                virt_text: Some(Line::from_spans([Span::raw("x")])),
+            &Extmark {
+                virt_text: nvim::chunks(&Line::from_spans([Span::raw("x")])),
                 hl_mode: Some(mode),
                 ..Default::default()
             },
@@ -561,10 +568,10 @@ fn extmark_hl_mode_is_passed_through() {
 fn extmark_ephemeral_outside_provider_is_rejected() {
     setup();
     let (buf, ns) = marked_buffer();
-    let r = ns.set_extmark(buf, 0, 0, &ExtmarkOpts { ephemeral: true, ..Default::default() });
+    let r = buf.set_extmark(ns, 0, 0, &Extmark { ephemeral: true, ..Default::default() });
     // Ephemeral marks are only valid in decoration callbacks; nothing is stored either way.
     let _ = r;
-    assert!(ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap().is_empty());
+    assert!(buf.extmarks(ns, None, None).unwrap().is_empty());
 }
 
 // ---- decoration provider -----------------------------------------------------------
@@ -573,21 +580,20 @@ fn extmark_ephemeral_outside_provider_is_rejected() {
 fn decoration_provider_reports_window_and_rows() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["aaa", "bbb", "ccc"]).unwrap();
+    buf.write_all(["aaa", "bbb", "ccc"]).unwrap();
     lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
-    let ns = Namespace::create("ab_nui_decor").unwrap();
-    let wins = Rc::new(RefCell::new(Vec::<DecorWin>::new()));
-    let rows = Rc::new(RefCell::new(Vec::<(Window, Buffer, i64)>::new()));
+    let ns = Namespace::create("ab_nui_decor");
+    let wins = Rc::new(RefCell::new(Vec::<DrawWin>::new()));
+    let rows = Rc::new(RefCell::new(Vec::<(Window, Buffer, usize)>::new()));
     let (w2, r2) = (wins.clone(), rows.clone());
-    nvim::decoration_provider(
-        ns,
-        move |w| {
-            w2.borrow_mut().push(*w);
+    DecorationProvider::new()
+        .on_win(move |w| {
+            w2.borrow_mut().push(w);
             true
-        },
-        move |win, buf, row| r2.borrow_mut().push((win, buf, row)),
-    )
-    .unwrap();
+        })
+        .on_line(move |win, buf, row| r2.borrow_mut().push((win, buf, row)))
+        .attach(ns)
+        .unwrap();
     ex("redraw!");
     let cur = current_win();
     let wins = wins.borrow();
@@ -599,27 +605,25 @@ fn decoration_provider_reports_window_and_rows() {
     for r in 0..3 {
         assert!(rows.iter().any(|(w, b, row)| *w == cur && *b == buf && *row == r), "row {r} not seen");
     }
-    assert!(rows.iter().all(|(_, _, r)| *r >= 0), "rows are 0-based");
 }
 
 #[nvim_oxi::test]
 fn decoration_provider_on_win_false_skips_lines() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["aaa", "bbb"]).unwrap();
+    buf.write_all(["aaa", "bbb"]).unwrap();
     lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
-    let ns = Namespace::create("ab_nui_decor_skip").unwrap();
+    let ns = Namespace::create("ab_nui_decor_skip");
     let (win_calls, line_calls) = (counter(), counter());
     let (w2, l2) = (win_calls.clone(), line_calls.clone());
-    nvim::decoration_provider(
-        ns,
-        move |_| {
+    DecorationProvider::new()
+        .on_win(move |_| {
             w2.set(w2.get() + 1);
             false
-        },
-        move |_, _, _| l2.set(l2.get() + 1),
-    )
-    .unwrap();
+        })
+        .on_line(move |_, _, _| l2.set(l2.get() + 1))
+        .attach(ns)
+        .unwrap();
     ex("redraw!");
     assert!(win_calls.get() > 0, "on_win ran");
     assert_eq!(line_calls.get(), 0, "on_line is skipped when on_win returns false");
@@ -629,37 +633,36 @@ fn decoration_provider_on_win_false_skips_lines() {
 fn decoration_provider_ephemeral_overlay_is_drawn() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["aaaa", "bbbb"]).unwrap();
+    buf.write_all(["aaaa", "bbbb"]).unwrap();
     lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
-    let ns = Namespace::create("ab_nui_decor_draw").unwrap();
-    nvim::decoration_provider(
-        ns,
-        |_| true,
-        move |_, b, row| {
+    let ns = Namespace::create("ab_nui_decor_draw");
+    DecorationProvider::new()
+        .on_win(|_| true)
+        .on_line(move |_, b, row| {
             if row == 1 {
-                ns.set_extmark(
-                    b,
+                b.set_extmark(
+                    ns,
                     row,
                     1,
-                    &ExtmarkOpts {
-                        virt_text: Some(Line::from_spans([Span::raw("XY")])),
-                        virt_text_pos: Some(VirtTextPos::Overlay),
+                    &Extmark {
+                        virt_text: nvim::chunks(&Line::from_spans([Span::raw("XY")])),
+                        virt_text_pos: VirtTextPos::Overlay,
                         ephemeral: true,
                         ..Default::default()
                     },
                 )
                 .unwrap();
             }
-        },
-    )
-    .unwrap();
+        })
+        .attach(ns)
+        .unwrap();
     ex("redraw!");
     let screen = |r: i64, c: i64| -> String { lua_eval(&format!("return vim.fn.screenstring({r}, {c})")) };
     // Buffer row 1 is screen row 2 (1-based); the overlay covers columns 2-3.
     assert_eq!([screen(2, 1), screen(2, 2), screen(2, 3), screen(2, 4)], ["b", "X", "Y", "b"]);
     assert_eq!(screen(1, 2), "a", "row 0 is untouched");
     // Ephemeral: nothing was stored in the buffer.
-    assert!(ns.get_extmarks(buf, (0, 0), (-1, -1)).unwrap().is_empty());
+    assert!(buf.extmarks(ns, None, None).unwrap().is_empty());
 }
 
 // ---- Window sizes -------------------------------------------------------------------

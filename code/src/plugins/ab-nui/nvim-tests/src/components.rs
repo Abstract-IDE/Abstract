@@ -75,8 +75,8 @@ fn an_embedded_window_follows_its_area_and_the_surface() {
     let win = embedded.window().expect("shown with the surface");
     let cfg = win.config().unwrap();
     let origin = s.popup().content_origin().unwrap();
-    assert_eq!((cfg.row as i64, cfg.col as i64), (origin.0 + 1, origin.1 + 2));
-    assert_eq!((cfg.width, cfg.height), (18, 5));
+    assert_eq!((cfg.row.unwrap() as i64, cfg.col.unwrap() as i64), (origin.0 + 1, origin.1 + 2));
+    assert_eq!((cfg.width.unwrap(), cfg.height.unwrap()), (18, 5));
 
     // Not painted → hidden; painted again → back.
     show.set(false);
@@ -115,7 +115,7 @@ fn buffer_input_value_placeholder_and_one_line() {
 
     // An edit (as Neovim reports it) updates the value and hides the placeholder.
     let value = input.value();
-    buf.set_all(["hello"]).unwrap();
+    buf.write_all(["hello"]).unwrap();
     lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buffer = {} }})", buf.id()));
     assert_eq!(value.get_untracked(), "hello");
     assert_eq!(placeholder(), 0);
@@ -128,7 +128,7 @@ fn buffer_input_value_placeholder_and_one_line() {
     assert_eq!(win.cursor().unwrap(), (1, 2));
 
     // A multi-line paste is joined (on the next tick).
-    buf.set_all(["x", "y"]).unwrap();
+    buf.write_all(["x", "y"]).unwrap();
     lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buffer = {} }})", buf.id()));
     assert_eq!(value.get_untracked(), "x y");
     assert!(wait(500, move || lines(buf).len() == 1));
@@ -183,7 +183,7 @@ fn code_view_shows_highlights_and_scrolls_to_a_line() {
     };
     assert!(top <= 40 && 40 <= bot, "line 40 in view: {top}..{bot}");
     // Read-only and not focusable.
-    assert!(!buf.get_option::<bool>("modifiable").unwrap());
+    assert!(!buf.option::<bool>("modifiable").unwrap());
     assert!(
         !win.config()
             .map(|_| lua_eval::<bool>(&format!("return vim.api.nvim_win_get_config({}).focusable", win.id())))
@@ -298,9 +298,9 @@ fn code_view_line_numbers_are_optional() {
         .show(move || c.widget())
         .unwrap();
     let win = code.embedded().window().unwrap();
-    assert!(!win.get_option::<bool>("number").unwrap());
+    assert!(!win.option::<bool>("number").unwrap());
     code.set_line_numbers(true);
-    assert!(win.get_option::<bool>("number").unwrap());
+    assert!(win.option::<bool>("number").unwrap());
 }
 
 #[nvim_oxi::test]
@@ -447,14 +447,14 @@ fn code_view_shows_media_as_placeholder_cells() {
     let fg: i64 = lua_eval(&format!("return vim.api.nvim_get_hl(0, {{ name = '{group}' }}).fg"));
     assert_eq!(fg, id);
     let win = code.embedded().window().unwrap();
-    assert!(!win.get_option::<bool>("number").unwrap());
+    assert!(!win.option::<bool>("number").unwrap());
     assert!(code.is_media());
 
     // Text replaces it; numbers come back.
     code.set_content(&["fn main() {}"], "rust").unwrap();
     assert!(!code.is_media());
     assert_eq!(lines(buf), v(&["fn main() {}"]));
-    assert!(win.get_option::<bool>("number").unwrap());
+    assert!(win.option::<bool>("number").unwrap());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -15,6 +15,7 @@ crate-type = ["cdylib"]
 [dependencies]
 # local libraries
 wl_db       = { workspace = true }
+wl_nvim     = { workspace = true }
 wl_utils    = { workspace = true }
 wp_ui       = { workspace = true }
 wp_abspm    = { workspace = true }
@@ -30,6 +31,7 @@ wp_seek     = { workspace = true }
 anyhow             = { workspace = true }
 git2               = { workspace = true }
 nvim-oxi           = { workspace = true }
+mlua               = { workspace = true }
 once_cell          = { workspace = true }
 thiserror          = { workspace = true }
 tokio              = { workspace = true }

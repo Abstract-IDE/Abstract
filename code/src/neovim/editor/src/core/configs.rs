@@ -1,9 +1,6 @@
 use std::path::PathBuf;
 
-use nvim_oxi::{
-    self,
-    api, //
-};
+use wl_nvim::{editor, vimscript};
 
 use crate::utils::api::{
     append_opt,
@@ -17,14 +14,14 @@ use crate::utils::api::{
 pub struct Config {}
 
 impl Config {
-    pub fn init() -> nvim_oxi::Result<()> {
+    pub fn init() -> wl_nvim::Result<()> {
         // ----------------------------
         // Leader keys
         // ----------------------------
         // To see the current mapping for |<Leader>|, type :echo mapleader.
         // If it reports an undefined variable, it means the leader key is set to the default of '\'.
-        api::set_var("mapleader", " ")?;
-        api::set_var("maplocalleader", "|")?;
+        editor::set_var("mapleader", " ")?;
+        editor::set_var("maplocalleader", "|")?;
 
         // ----------------------------
         // UI options
@@ -58,7 +55,7 @@ impl Config {
 
         // Resolve stdpath("data") like Lua's `vim.fn.stdpath("data")`
         let backup_dir = {
-            let path: String = api::eval("stdpath('data')")?;
+            let path: String = vimscript::eval("stdpath('data')")?;
             PathBuf::from(path).join(".cache")
         };
 

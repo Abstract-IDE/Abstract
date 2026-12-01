@@ -8,9 +8,9 @@ license      = { workspace = true }
 rust-version = { workspace = true }
 
 [dependencies]
-# Window calls go to Neovim's C API through nvim-oxi; commands and
+# Window calls go to Neovim's C API through neovim-rs; commands and
 # notifications come from our UI library; mlua is only for the Lua values
 # the plugin hands around.
-nvim-oxi = { workspace = true }
-wp_ui    = { workspace = true }
-mlua     = { workspace = true }
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }

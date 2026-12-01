@@ -21,7 +21,7 @@
 //! Call [`init`] once, handing in the host's `Lua` (e.g. from nvim-oxi):
 //!
 //! ```ignore
-//! wp_ui::init(&nvim_oxi::mlua::lua());
+//! wp_ui::init(&wl_nvim::lua::lua());
 //! wp_ui::theme::setup().ok();
 //! ```
 //!
@@ -64,8 +64,8 @@ pub use lua::{init, is_initialized};
 pub mod prelude {
     pub use crate::geometry::{Dim, Position, Rect, Size};
     pub use crate::nvim::{
-        Anchor, Border, Buffer, ExtmarkOpts, FloatConfig, Namespace, Relative, SplitConfig, SplitDir, Timer, TitlePos,
-        VirtTextPos, Window,
+        Anchor, Border, Buffer, BufferExt, Extmark, FloatConfig, Namespace, Relative, SplitConfig, SplitDir, Timer,
+        TitlePos, VirtTextPos, Window, WindowExt,
     };
     pub use crate::reactive::{Memo, Signal, batch, effect, memo, unowned, untrack};
     pub use crate::text::{Line, Span, Wrap};

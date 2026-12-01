@@ -7,6 +7,7 @@ use std::rc::Rc;
 
 use crate::error::Result;
 use crate::geometry::{Position, Size};
+use crate::nvim::BufferExt;
 use crate::nvim::{self, Border, TitlePos};
 use crate::reactive::Signal;
 use crate::widget::popup::{Popup, PopupOptions};
@@ -98,7 +99,7 @@ impl Input {
         let buf = self.popup.buffer();
 
         // Seed initial text without locking the buffer (inputs are editable).
-        buf.set_all([self.value.get_untracked()])?;
+        buf.write_all([self.value.get_untracked()])?;
 
         self.popup.open()?;
         if let Some(win) = self.popup.window() {
@@ -131,8 +132,8 @@ impl Input {
                 // Leave insert mode, but only if it is the input's (when the
                 // window was closed from elsewhere, the mode belongs to
                 // whatever window the user is in now).
-                let here = popup.window().is_some_and(|w| nvim::Window::current().ok() == Some(w));
-                let stopped = here && nvim::mode().is_ok_and(|m| m.starts_with('i') || m.starts_with('R'));
+                let here = popup.window().is_some_and(|w| Some(nvim::Window::current()) == Some(w));
+                let stopped = here && Some(nvim::mode()).is_some_and(|m| m.starts_with('i') || m.starts_with('R'));
                 if stopped {
                     let _ = crate::lua::cmd("stopinsert");
                 }

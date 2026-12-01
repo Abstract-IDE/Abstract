@@ -1,10 +1,7 @@
 use std::path::PathBuf;
 
 use git2::build::RepoBuilder;
-use nvim_oxi::{
-    self,
-    mlua, //
-};
+use wl_nvim::lua::lua as host_lua;
 
 use super::{configs, spec::SpecInfo};
 use crate::{
@@ -19,15 +16,15 @@ use crate::{
 pub struct PluginManager;
 
 impl PluginManager {
-    pub fn new() -> nvim_oxi::Result<Self> {
+    pub fn new() -> wl_nvim::Result<Self> {
         Self::setup()?;
         Ok(Self)
     }
 
     // Setup lazy.nvim with plugins
-    fn setup() -> nvim_oxi::Result<()> {
+    fn setup() -> wl_nvim::Result<()> {
         //
-        let lua = mlua::lua();
+        let lua = host_lua();
         Self::bootstrap(lua.clone())?;
 
         let spec = Self::validated_spec(&lua);
@@ -50,7 +47,7 @@ impl PluginManager {
         Ok(())
     }
 
-    fn bootstrap(lua: mlua::Lua) -> nvim_oxi::Result<()> {
+    fn bootstrap(lua: mlua::Lua) -> wl_nvim::Result<()> {
         let lazypath: PathBuf = PathBuf::from(&*constants::NVIM_PM_INSTALL_HOME).join("lazy.nvim");
 
         if !lazypath.exists() {

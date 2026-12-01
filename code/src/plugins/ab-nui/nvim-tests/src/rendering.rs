@@ -152,7 +152,7 @@ fn an_edit_behind_the_renderers_back_is_repaired() {
     popup.set_content(&five_lines("three")).unwrap();
 
     // Something else rewrites a row the next frame does not change.
-    popup.buffer().set_lines(0, 1, ["CLOBBERED"]).unwrap();
+    popup.buffer().write_lines(0..1, ["CLOBBERED"]).unwrap();
     assert_eq!(lines(popup.buffer())[0], "CLOBBERED");
 
     // The next frame differs from the last one only in row 2, but the
@@ -172,8 +172,8 @@ fn a_locked_buffer_is_still_painted_and_stays_locked() {
     popup.set_content(&five_lines("THREE")).unwrap();
 
     assert_eq!(lines(popup.buffer())[2], "THREE");
-    assert!(!popup.buffer().get_option::<bool>("modifiable").unwrap());
-    assert!(popup.buffer().get_option::<bool>("readonly").unwrap());
+    assert!(!popup.buffer().option::<bool>("modifiable").unwrap());
+    assert!(popup.buffer().option::<bool>("readonly").unwrap());
 }
 
 #[nvim_oxi::test]

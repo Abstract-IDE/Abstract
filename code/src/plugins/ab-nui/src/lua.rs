@@ -19,9 +19,9 @@
 //!   callback, libuv timers, Lua plugins' icons) lives in a small Lua module —
 //!   the *driver* — compiled once.
 //!
-//! Everything Neovim's C API can do directly (buffers, windows, extmarks,
-//! options, painting frames) goes through nvim-oxi instead, with no Lua in
-//! between: see [`crate::nvim`].
+//! Everything Neovim's C API can do (buffers, windows, extmarks, options,
+//! painting frames) goes through neovim-rs instead, with no Lua in between:
+//! see [`crate::nvim`].
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -175,7 +175,7 @@ thread_local! {
 }
 
 /// Register the host's `Lua` handle. Call this exactly once during setup,
-/// e.g. `ui::init(&nvim_oxi::mlua::lua())`.
+/// e.g. `ui::init(&wl_nvim::lua::lua())`.
 pub fn init(lua: &Lua) {
     LUA.with(|cell| *cell.borrow_mut() = Some(lua.clone()));
     // Handles resolved for a previous state are meaningless for this one.
@@ -278,14 +278,13 @@ pub(crate) fn driver_fn(name: &'static str) -> Result<Function> {
     Ok(f)
 }
 
-/// Run Ex command(s) — what `vim.cmd(string)` does (`nvim_exec2`, through
-/// the C API).
+/// Run Ex command(s) — what `vim.cmd(string)` does (through neovim-rs: the
+/// C API).
 pub fn cmd(command: &str) -> Result<()> {
-    nvim_oxi::api::exec2(command, &nvim_oxi::api::opts::ExecOpts::default())?;
-    Ok(())
+    Ok(wl_nvim::vimscript::exec(command)?)
 }
 
-/// Read a global option (`nvim_get_option_value`, through the C API).
-pub fn get_option<R: nvim_oxi::conversion::FromObject>(name: &str) -> Result<R> {
-    Ok(nvim_oxi::api::get_option_value(name, &nvim_oxi::api::opts::OptionOpts::default())?)
+/// Read a global option (through neovim-rs: the C API).
+pub fn get_option<R: wl_nvim::FromValue>(name: &str) -> Result<R> {
+    Ok(wl_nvim::option::get(name)?)
 }

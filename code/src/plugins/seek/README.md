@@ -121,7 +121,7 @@ The list modes are read when first shown, then searched like files:
 | `help`     | every `doc/tags` on the runtimepath                | the help file, at the tag                      | `:help` (split / vsplit / tab) |
 | `projects` | the roots (by abstract-root) of the files used, most used first | the root's entries                 | `:tcd` there and search its files (`<C-t>`: in a new tab) |
 
-Neovim is read through nvim-oxi (its C API) wherever it has the call;
+Neovim is read through neovim-rs (its C API) wherever it has the call;
 keymaps come through Lua, which keeps their descriptions.
 
 **Lines** searches the current buffer when it holds a file (or a help page).

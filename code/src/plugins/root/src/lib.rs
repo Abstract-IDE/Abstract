@@ -23,6 +23,7 @@ use std::mem::ManuallyDrop;
 use std::path::{Path, PathBuf};
 
 use mlua::{Table, Value};
+use wl_nvim::{Autocmd, Buffer, editor, vimscript};
 use wp_ui::nvim::{self as ui, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::{Error, Result, lua};
@@ -85,35 +86,23 @@ fn try_setup(opts: Value) -> Result<()> {
     let group = ui::augroup("AbstractRoot")?;
     // `nested`: the `:cd` it runs must fire DirChanged (statuslines, LSP),
     // and autocmds don't fire from inside another one's callback otherwise.
-    let callback = lua::lua()?.create_function(|_, args: Table| {
-        if let Ok(buf) = args.get::<i64>("buf") {
-            report(on_enter(buf, false).map(|_| ()));
-        }
-        Ok(())
-    })?;
-    let opts = lua::table()?;
-    opts.set("group", group)?;
-    opts.set("nested", true)?;
-    opts.set("desc", "Follow the current file's project root")?;
-    opts.set("callback", callback)?;
-    lua::call_api::<i64>("nvim_create_autocmd", ("BufEnter", opts))?;
+    Autocmd::new(["BufEnter"])
+        .group(group)
+        .nested()
+        .desc("Follow the current file's project root")
+        .create(|args| report(on_enter(args.buf.id(), false).map(|_| ())))?;
 
     // Root the session once Neovim has started (now, if it already has).
-    let started: i64 = lua::vim()?.get::<Table>("v")?.get("vim_did_enter").unwrap_or(0);
+    let started: i64 = editor::vvar("vim_did_enter").unwrap_or(0);
     if started == 1 {
         report(on_startup());
     } else {
-        let callback = lua::lua()?.create_function(|_, ()| {
-            report(on_startup());
-            Ok(())
-        })?;
-        let opts = lua::table()?;
-        opts.set("group", group)?;
-        opts.set("nested", true)?;
-        opts.set("once", true)?;
-        opts.set("desc", "Root the session in the project Neovim started in")?;
-        opts.set("callback", callback)?;
-        lua::call_api::<i64>("nvim_create_autocmd", ("VimEnter", opts))?;
+        Autocmd::new(["VimEnter"])
+            .group(group)
+            .nested()
+            .once()
+            .desc("Root the session in the project Neovim started in")
+            .create(|_| report(on_startup()))?;
     }
 
     ui::user_command(
@@ -148,22 +137,20 @@ fn try_setup(opts: Value) -> Result<()> {
 // ============================================================================
 
 fn current_buf() -> i64 {
-    lua::call_api("nvim_get_current_buf", ()).unwrap_or(0)
+    Buffer::current().id()
 }
 
 fn buf_option(buf: i64, name: &str) -> Result<String> {
-    let opts = lua::table()?;
-    opts.set("buf", buf)?;
-    lua::call_api("nvim_get_option_value", (name, opts))
+    Ok(Buffer::from_id(buf).option(name)?)
 }
 
 /// The file `buf` holds, absolute; `None` for terminals, help, scratch and
 /// unnamed buffers.
 fn file_of(buf: i64) -> Result<Option<PathBuf>> {
-    if !lua::call_api::<bool>("nvim_buf_is_valid", buf)? || !buf_option(buf, "buftype")?.is_empty() {
+    if !Buffer::from_id(buf).is_valid() || !buf_option(buf, "buftype")?.is_empty() {
         return Ok(None);
     }
-    let name: String = lua::call_api("nvim_buf_get_name", buf)?;
+    let name = Buffer::from_id(buf).name()?;
     // `scheme://…` buffers (fugitive, oil, http) are not files on disk.
     if name.is_empty() || name.contains("://") {
         return Ok(None);
@@ -197,7 +184,7 @@ impl Origin {
 fn origin(buf: i64) -> Result<Origin> {
     Ok(match file_of(buf)? {
         Some(file) => Origin::File { dir: start_dir(&file), file },
-        None => Origin::Cwd(PathBuf::from(lua::call_fn::<String>("getcwd", ())?)),
+        None => Origin::Cwd(PathBuf::from(vimscript::call::<String>("getcwd", ())?)),
     })
 }
 
@@ -252,19 +239,25 @@ fn follow(dir: &Path, buf: Option<i64>, force: bool) -> Result<Option<PathBuf>> 
 
     if let Some(buf) = buf {
         let root = detection.pick(cfg.scope).map(|(_, f)| f.dir.to_string_lossy().into_owned());
-        let b: Table = lua::vim()?.get::<Table>("b")?.get(buf)?;
-        b.set("project_root", root)?;
+        let b = Buffer::from_id(buf);
+        match root {
+            Some(root) => b.set_var("project_root", root)?,
+            // `vim.b[buf].project_root = nil` deletes the variable.
+            None => {
+                let _ = b.del_var("project_root");
+            },
+        }
     }
 
     let Some(target) = target else { return Ok(None) };
     if !(cfg.auto_cd || force) {
         return Ok(Some(target));
     }
-    let cwd: String = lua::call_fn("getcwd", ())?;
+    let cwd: String = vimscript::call("getcwd", ())?;
     if Path::new(&cwd) != target {
-        let escaped: String = lua::call_fn("fnameescape", (target.to_string_lossy().into_owned(),))?;
+        let escaped: String = vimscript::call("fnameescape", (target.to_string_lossy().into_owned(),))?;
         // Fires DirChanged for statuslines, LSP and the like.
-        lua::cmd(&format!("{} {escaped}", cfg.cd.command()))?;
+        vimscript::command(&format!("{} {escaped}", cfg.cd.command()))?;
         if cfg.notify {
             let why =
                 detection.pick(cfg.scope).map(|(k, f)| format!(" ({}: {})", k.name(), f.marker)).unwrap_or_default();

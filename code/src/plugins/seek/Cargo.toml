@@ -12,7 +12,7 @@ wp_ui    = { workspace = true }
 mlua     = { workspace = true }
 # The list modes (commands, help, recent, projects) read Neovim's state
 # through its C API.
-nvim-oxi = { workspace = true }
+wl_nvim  = { workspace = true }
 # Projects are the roots (by abstract-root) of the files used.
 wp_root  = { workspace = true }
 # Search engine: ripgrep's directory walker (.gitignore aware), regex for

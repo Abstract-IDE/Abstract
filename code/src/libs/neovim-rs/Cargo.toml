@@ -1,0 +1,18 @@
+[package]
+name         = "neovim-rs"
+description  = "Abstract's gateway to Neovim: its C API first, Lua only where there is none"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# The backend for now: Neovim's C API through the vendored nvim-oxi fork.
+# Only `src/backend.rs` (and the modules' private bodies) touch it; no
+# nvim-oxi type is part of this crate's API, so it can be replaced by our own
+# FFI without changing a caller.
+nvim-oxi  = { workspace = true }
+# The Lua fallback (what has no C API: vim.schedule, libuv timers, ...).
+mlua      = { workspace = true }
+thiserror = { workspace = true }

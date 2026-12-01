@@ -1,15 +1,8 @@
-use nvim_oxi::{
-    self,
-    api, //
-};
+use wl_nvim::{IntoValue, option};
 
 /// Set an option value
-pub fn set_opt<Opt>(name: &str, value: Opt) -> nvim_oxi::Result<()>
-where
-    Opt: nvim_oxi::conversion::ToObject,
-{
-    api::set_option_value(name, value, &Default::default())?;
-    Ok(())
+pub fn set_opt(name: &str, value: impl IntoValue) -> wl_nvim::Result<()> {
+    option::set(name, value)
 }
 
 /// Build a `listchars` option value
@@ -18,9 +11,8 @@ pub fn listchars(pairs: &[(&str, &str)]) -> String {
 }
 
 /// Append to a comma-separated string option
-pub fn append_opt(name: &str, suffix: &str) -> nvim_oxi::Result<()> {
-    let current = api::get_option_value::<String>(name, &Default::default())?;
+pub fn append_opt(name: &str, suffix: &str) -> wl_nvim::Result<()> {
+    let current: String = option::get(name)?;
     let new = if current.is_empty() { suffix.to_string() } else { format!("{current},{suffix}") };
-    api::set_option_value(name, new, &Default::default())?;
-    Ok(())
+    option::set(name, new)
 }

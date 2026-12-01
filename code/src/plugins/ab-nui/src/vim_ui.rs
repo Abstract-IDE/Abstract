@@ -83,11 +83,7 @@ fn answer(what: &str, callback: &Function, args: impl mlua::IntoLuaMulti) {
             lua::vim()?.get::<Function>("notify")?.call::<()>((msg.as_str(), level))?;
             Ok(())
         };
-        let echo = || -> Result<()> {
-            let opts = nvim_oxi::api::opts::EchoOpts::default();
-            nvim_oxi::api::echo([(msg.as_str(), Some("ErrorMsg"))], true, &opts)?;
-            Ok(())
-        };
+        let echo = || -> Result<()> { Ok(wl_nvim::editor::echo([(msg.as_str(), Some("ErrorMsg"))], true)?) };
         if notify().is_err() {
             let _ = echo();
         }

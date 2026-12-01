@@ -10,7 +10,7 @@ dependencies = [
  "libc",
  "md-5",
  "mlua",
- "nvim-oxi",
+ "neovim-rs",
  "tempfile",
  "thiserror",
  "unicode-segmentation",
@@ -24,6 +24,7 @@ dependencies = [
  "ab-nui",
  "image",
  "mlua",
+ "neovim-rs",
  "nvim-oxi",
 ]
 
@@ -61,6 +62,8 @@ dependencies = [
  "abstract-window",
  "anyhow",
  "git2",
+ "mlua",
+ "neovim-rs",
  "nvim-oxi",
  "once_cell",
  "strum",
@@ -75,7 +78,7 @@ name = "abstract-autogood"
 version = "0.1.0"
 dependencies = [
  "abstract-utils",
- "nvim-oxi",
+ "neovim-rs",
  "once_cell",
 ]
 
@@ -95,7 +98,7 @@ version = "0.1.0"
 dependencies = [
  "abstract-utils",
  "memmap2",
- "nvim-oxi",
+ "neovim-rs",
  "serde",
  "serde_json",
  "tracing",
@@ -107,6 +110,7 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
+ "neovim-rs",
  "serde_json",
  "tempfile",
 ]
@@ -120,7 +124,7 @@ dependencies = [
  "abstract-root",
  "ignore",
  "mlua",
- "nvim-oxi",
+ "neovim-rs",
  "rayon",
  "regex",
  "tempfile",
@@ -132,13 +136,14 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
+ "neovim-rs",
 ]
 
 [[package]]
 name = "abstract-utils"
 version = "0.1.0"
 dependencies = [
- "nvim-oxi",
+ "neovim-rs",
  "strum",
  "strum_macros",
 ]
@@ -149,7 +154,7 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
- "nvim-oxi",
+ "neovim-rs",
 ]
 
 [[package]]
@@ -158,7 +163,7 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "mlua",
- "nvim-oxi",
+ "neovim-rs",
 ]
 
 [[package]]
@@ -1160,6 +1165,23 @@ checksum = "bb85c154ba489f01b25c0d36ae69a87e4a1c73a72631fc6c0eb6dde34a73e44b"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "neovim-rs"
+version = "0.1.0"
+dependencies = [
+ "mlua",
+ "nvim-oxi",
+ "thiserror",
+]
+
+[[package]]
+name = "neovim-rs-tests"
+version = "0.1.0"
+dependencies = [
+ "neovim-rs",
+ "nvim-oxi",
 ]
 
 [[package]]

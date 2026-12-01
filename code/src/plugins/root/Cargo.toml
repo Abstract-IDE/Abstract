@@ -10,6 +10,7 @@ rust-version = { workspace = true }
 [dependencies]
 # Autocmds, commands and notifications go through our UI library; mlua is
 # only for the Lua values the plugin hands around.
+wl_nvim    = { workspace = true }
 wp_ui      = { workspace = true }
 mlua       = { workspace = true }
 # `package.json` is parsed to tell a workspace root from a package.

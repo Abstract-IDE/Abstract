@@ -135,7 +135,7 @@ pub fn usable_area() -> Result<Rect> {
     let cmdheight: i64 = lua::get_option("cmdheight")?;
     let tabline = match lua::get_option::<i64>("showtabline")? {
         0 => false,
-        1 => nvim_oxi::api::list_tabpages().count() > 1,
+        1 => wl_nvim::TabPage::count() > 1,
         _ => true,
     };
     let top = u32::from(tabline);

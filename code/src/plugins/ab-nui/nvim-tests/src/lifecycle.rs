@@ -141,7 +141,7 @@ fn surface_buffer_wiped_externally_stops_effect() {
         *c2.borrow_mut() += 1;
         Text::new(format!("{}", n2.get()))
     });
-    buf.delete().unwrap();
+    buf.delete(true).unwrap();
     let before = *count.borrow();
     n.set(1);
     assert_eq!(*count.borrow(), before);
@@ -346,7 +346,7 @@ fn surface_split_opens_a_real_split() {
     let buf = s.popup().buffer();
     let win = s.popup().window().unwrap();
     assert_eq!(win_count(), base + 1);
-    assert_eq!(win.config().unwrap().relative, "");
+    assert_eq!(win.config().unwrap().relative, None);
     assert_eq!(win.width().unwrap(), 20);
     assert_eq!(trimmed(buf)[0], "hello");
     assert_eq!(trimmed(buf)[1], "[ b ]");
@@ -371,11 +371,11 @@ fn surface_relayouts_after_editor_resize() {
         .show(|| Center::new(Text::new("mid")))
         .unwrap();
     let win = s.popup().window().unwrap();
-    assert_eq!(win.config().unwrap().width, (cols0 as f64 * 0.5).round() as i64);
+    assert_eq!(win.config().unwrap().width.unwrap(), (cols0 as f64 * 0.5).round() as u32);
     resize(100, 40);
     let c = win.config().unwrap();
-    assert_eq!(c.width, 50);
-    assert_eq!(c.height, 20);
+    assert_eq!(c.width.unwrap(), 50);
+    assert_eq!(c.height.unwrap(), 20);
     // Centered text is re-measured at the new size: 50 wide -> col 23, row 9.
     let rows = trimmed(s.popup().buffer());
     assert_eq!(rows.len(), 20);
@@ -404,8 +404,8 @@ fn layout_row_of_two_surfaces_positions_and_sizes() {
     let ca = a.popup().window().unwrap().config().unwrap();
     let cb = b.popup().window().unwrap().config().unwrap();
     // Each pane is 30 wide including its border (text area 28 x 18).
-    assert_eq!((ca.width, ca.height, ca.row, ca.col), (28, 18, 2.0, 4.0));
-    assert_eq!((cb.width, cb.height, cb.row, cb.col), (28, 18, 2.0, 34.0));
+    assert_eq!((ca.width.unwrap(), ca.height.unwrap(), ca.row.unwrap(), ca.col.unwrap()), (28, 18, 2.0, 4.0));
+    assert_eq!((cb.width.unwrap(), cb.height.unwrap(), cb.row.unwrap(), cb.col.unwrap()), (28, 18, 2.0, 34.0));
     assert_eq!(trimmed(a.popup().buffer())[0], "left");
     assert_eq!(trimmed(b.popup().buffer())[0], "right");
 }
@@ -428,9 +428,9 @@ fn layout_nested_panes_and_close_toggle() {
     assert_eq!(win_count(), base + 3);
     let cfg = |s: &Surface| s.popup().window().unwrap().config().unwrap();
     let (ca, cb, cc) = (cfg(&a), cfg(&b), cfg(&c));
-    assert_eq!((ca.width, ca.height, ca.col), (22, 18, 0.0));
-    assert_eq!((cb.width, cb.height, cb.row, cb.col), (34, 8, 0.0, 24.0));
-    assert_eq!((cc.width, cc.height, cc.row, cc.col), (34, 8, 10.0, 24.0));
+    assert_eq!((ca.width.unwrap(), ca.height.unwrap(), ca.col.unwrap()), (22, 18, 0.0));
+    assert_eq!((cb.width.unwrap(), cb.height.unwrap(), cb.row.unwrap(), cb.col.unwrap()), (34, 8, 0.0, 24.0));
+    assert_eq!((cc.width.unwrap(), cc.height.unwrap(), cc.row.unwrap(), cc.col.unwrap()), (34, 8, 10.0, 24.0));
 
     layout.close();
     assert!(!layout.is_visible());
@@ -438,7 +438,7 @@ fn layout_nested_panes_and_close_toggle() {
     layout.toggle().unwrap();
     assert!(layout.is_visible());
     assert_eq!(win_count(), base + 3);
-    assert_eq!(cfg(&b).col, 24.0);
+    assert_eq!(cfg(&b).col.unwrap(), 24.0);
 }
 
 #[nvim_oxi::test]
@@ -455,8 +455,8 @@ fn layout_relayouts_after_editor_resize() {
     let ca = a.popup().window().unwrap().config().unwrap();
     let cb = b.popup().window().unwrap().config().unwrap();
     // 100x40 editor -> 50x20 layout -> two 25-wide panes (23 + border).
-    assert_eq!((ca.width, ca.height, ca.col), (23, 18, 0.0));
-    assert_eq!((cb.width, cb.height, cb.col), (23, 18, 25.0));
+    assert_eq!((ca.width.unwrap(), ca.height.unwrap(), ca.col.unwrap()), (23, 18, 0.0));
+    assert_eq!((cb.width.unwrap(), cb.height.unwrap(), cb.col.unwrap()), (23, 18, 25.0));
 }
 
 #[nvim_oxi::test]

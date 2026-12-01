@@ -1,8 +1,8 @@
-use mlua::{Table, Value};
+use wl_nvim::{Dict, KeymapOpts, Mode, keymap, vimscript};
 use wp_ui::nvim::{self, Buffer, Window};
 use wp_ui::view::{Level, NotifyOptions, notify};
 use wp_ui::widget::Popup;
-use wp_ui::{Error, Result, lua};
+use wp_ui::{Error, Result};
 
 use crate::state::{State, Term, on_this_tab, with_state};
 
@@ -11,28 +11,26 @@ use crate::state::{State, Term, on_this_tab, with_state};
 // -----------------------------------------------------------------------------
 
 fn in_terminal_mode() -> bool {
-    lua::call_api::<Table>("nvim_get_mode", ())
-        .and_then(|t| Ok(t.get::<String>("mode")?))
-        .is_ok_and(|mode| mode == "t")
+    wl_nvim::editor::mode() == "t"
 }
 
 fn current_win() -> Option<Window> {
-    lua::call_api::<i64>("nvim_get_current_win", ()).ok().map(Window)
+    Some(Window::current())
 }
 
 fn current_buf() -> Option<Buffer> {
-    lua::call_api::<i64>("nvim_get_current_buf", ()).ok().map(Buffer)
+    Some(Buffer::current())
 }
 
 /// Whether Neovim is shutting down (`v:exiting` is set).
 fn exiting() -> bool {
-    lua::call_api::<Value>("nvim_get_vvar", ("exiting",)).is_ok_and(|v| !v.is_nil())
+    wl_nvim::editor::vvar::<wl_nvim::Value>("exiting").is_ok_and(|v| !v.is_nil())
 }
 
 /// Shell to run: the `shell` option, then `$SHELL`, then `sh`.
 fn resolve_shell() -> String {
-    let usable = |s: &str| !s.is_empty() && lua::call_fn::<i64>("executable", (s,)).unwrap_or(0) == 1;
-    if let Ok(shell) = lua::get_option::<String>("shell")
+    let usable = |s: &str| !s.is_empty() && vimscript::call::<i64>("executable", (s,)).unwrap_or(0) == 1;
+    if let Ok(shell) = wl_nvim::option::get::<String>("shell")
         && usable(&shell)
     {
         return shell;
@@ -88,7 +86,7 @@ fn show(state: &mut State, idx: usize) -> Result<()> {
         win.focus()?;
     }
     if term.insert {
-        lua::cmd("startinsert")?;
+        vimscript::command("startinsert")?;
     }
     Ok(())
 }
@@ -115,14 +113,8 @@ fn watch(buf: Buffer) -> Result<()> {
 
 /// Whether the shell of terminal buffer `buf` has exited.
 fn job_exited(buf: Buffer) -> bool {
-    let Ok(chan) = lua::call_api::<i64>("nvim_get_option_value", ("channel", lua_buf_opts(buf))) else { return false };
-    chan <= 0 || lua::call_fn::<Vec<i64>>("jobwait", (vec![chan], 0)).is_ok_and(|r| r.first() != Some(&-1))
-}
-
-fn lua_buf_opts(buf: Buffer) -> Option<Table> {
-    let t = lua::table().ok()?;
-    t.set("buf", buf.id()).ok()?;
-    Some(t)
+    let Ok(chan) = buf.option::<i64>("channel") else { return false };
+    chan <= 0 || vimscript::call::<Vec<i64>>("jobwait", (vec![chan], 0)).is_ok_and(|r| r.first() != Some(&-1))
 }
 
 /// The shell exited: drop the terminal and, if it was on screen (`visible`,
@@ -137,7 +129,7 @@ fn on_exit(buf: Buffer, visible: Option<bool>) -> Result<()> {
         let was_visible = visible.unwrap_or_else(|| on_this_tab(&state.terms[idx].popup));
         state.remove(idx);
         if buf.is_valid() {
-            buf.delete()?;
+            buf.delete(true)?;
         }
         state.prune();
         if state.terms.is_empty() {
@@ -161,7 +153,7 @@ fn on_enter(buf: Buffer) -> Result<()> {
     }
     let insert = with_state(|state| Ok(state.index_of(buf).is_some_and(|i| state.terms[i].insert)))?;
     if insert {
-        lua::cmd("startinsert")?;
+        vimscript::command("startinsert")?;
     }
     Ok(())
 }
@@ -206,21 +198,21 @@ pub fn new_terminal() -> Result<()> {
         show(state, idx)?;
 
         // `jobstart(.., { term = true })` turns the current buffer into a terminal.
-        let opts = lua::table()?;
-        opts.set("term", true)?;
-        let job = lua::call_fn::<i64>("jobstart", (vec![resolve_shell()], opts));
+        let mut opts = Dict::new();
+        opts.insert("term", true);
+        let job = vimscript::call::<i64>("jobstart", (vec![resolve_shell()], opts));
         if !matches!(job, Ok(id) if id > 0) {
             state.remove(idx);
-            let _ = buf.delete();
+            let _ = buf.delete(true);
             return Err(match job {
-                Err(e) => e,
+                Err(e) => e.into(),
                 Ok(_) => Error::invalid("could not start the shell"),
             });
         }
 
         watch(buf)?;
         state.terms[idx].insert = true;
-        lua::cmd("startinsert")
+        Ok(vimscript::command("startinsert")?)
     })
 }
 
@@ -258,10 +250,19 @@ pub fn close() -> Result<()> {
         let was_visible = state.terms[state.current].popup.is_open();
         let term = state.remove(state.current);
         // Kills the job; its TermClose handler then finds nothing left to do.
-        term.buf.delete()?;
+        term.buf.delete(true)?;
         if was_visible && !state.terms.is_empty() {
             show(state, state.current)?;
         }
         Ok(())
     })
+}
+
+/// Bind `key` in normal, insert and terminal mode to toggle the terminal.
+pub fn map_toggle_key(key: &str) -> Result<()> {
+    let opts = KeymapOpts { silent: true, desc: Some("Toggle floating terminal".into()), ..KeymapOpts::default() };
+    for mode in [Mode::Normal, Mode::Insert, Mode::Terminal] {
+        keymap::set_fn(mode, key, &opts, || report(toggle()))?;
+    }
+    Ok(())
 }

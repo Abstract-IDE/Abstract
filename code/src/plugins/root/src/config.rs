@@ -141,7 +141,7 @@ impl Config {
 
 /// `~` and `$VARS` expanded, trailing `/` dropped.
 fn expand(path: &str) -> String {
-    let full: String = lua::call_fn("expand", (path.to_string(),)).unwrap_or_else(|_| path.to_string());
+    let full: String = wl_nvim::vimscript::call("expand", (path.to_string(),)).unwrap_or_else(|_| path.to_string());
     match full.trim_end_matches('/') {
         "" => "/".into(),
         s => s.into(),

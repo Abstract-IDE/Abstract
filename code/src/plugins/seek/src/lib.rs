@@ -111,7 +111,7 @@ fn try_setup(opts: Value) -> Result<()> {
 
 /// Record every file entered, for frecency. Entering the same file again
 /// right after (moving between its windows) is not another visit.
-fn track_visits(group: i64) -> Result<()> {
+fn track_visits(group: wl_nvim::Augroup) -> Result<()> {
     if !Config::load()?.frecency {
         return Ok(());
     }
@@ -119,8 +119,7 @@ fn track_visits(group: i64) -> Result<()> {
         static LAST: RefCell<String> = const { RefCell::new(String::new()) };
     }
     ui::autocmd(&["BufEnter"], None, Some(group), |args| {
-        let Some(buf) = args.buf else { return };
-        let path: String = nvim::call("file_of", buf).unwrap_or_default();
+        let path: String = nvim::call("file_of", args.buf.id()).unwrap_or_default();
         if path.is_empty() || LAST.with(|l| *l.borrow() == path) {
             return;
         }
@@ -279,7 +278,7 @@ fn lua_opts(opts: Option<Table>) -> Result<(Option<Mode>, Option<String>, Option
     };
     let query = opts.get::<Option<String>>("query")?;
     let cwd = opts.get::<Option<String>>("cwd")?.filter(|d| !d.is_empty()).map(|d| {
-        let expanded: String = lua::call_fn("expand", (d.clone(),)).unwrap_or(d);
+        let expanded: String = wl_nvim::vimscript::call("expand", (d.clone(),)).unwrap_or(d);
         PathBuf::from(expanded)
     });
     Ok((mode, query, cwd))

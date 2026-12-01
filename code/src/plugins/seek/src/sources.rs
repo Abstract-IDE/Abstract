@@ -2,19 +2,14 @@
 //! What each lists (read once, when the mode is first shown), what its
 //! preview shows, and what choosing a result does.
 //!
-//! Neovim is called through nvim-oxi (its C API) wherever it has the call.
-//! Keymaps are the exception: nvim-oxi's keymap type leaves out `desc`, so
-//! they are listed through Lua.
+//! Neovim is called through neovim-rs (its C API) wherever it has the call.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use mlua::Table;
-use nvim_oxi::api::opts::{ExecOpts, GetCommandsOpts};
-use nvim_oxi::api::types::CommandNArgs;
-use nvim_oxi::{Array, api};
-use wp_ui::{Error, Result, lua};
+use wl_nvim::{Buffer, Mode as KeyMode, command as nvim_command, editor, keymap, vimscript};
+use wp_ui::{Error, Result};
 
 use crate::actions::How;
 use crate::entry::{Entry, Mode, Target};
@@ -30,10 +25,6 @@ pub fn list(mode: Mode, origin: i64) -> Vec<Entry> {
         Mode::Projects => projects(),
         _ => Vec::new(),
     }
-}
-
-fn oxi_err(e: impl std::fmt::Display) -> Error {
-    Error::invalid(e.to_string())
 }
 
 /// `path` with the home directory as `~`.
@@ -53,7 +44,7 @@ pub fn tilde(path: &str) -> String {
 /// Files used before, anywhere: seek's frecency first, then `v:oldfiles`.
 /// Only files that still exist.
 fn recent() -> Vec<Entry> {
-    let oldfiles: Vec<String> = api::get_vvar("oldfiles").unwrap_or_default();
+    let oldfiles: Vec<String> = editor::vvar("oldfiles").unwrap_or_default();
     let visits = store::visits().into_iter().map(|(p, _)| p);
     let mut seen = HashSet::new();
     visits
@@ -70,34 +61,21 @@ fn recent() -> Vec<Entry> {
 // Commands
 // -----------------------------------------------------------------------------
 
-fn nargs(n: &CommandNArgs) -> &'static str {
-    match n {
-        CommandNArgs::Zero => "0",
-        CommandNArgs::One => "1",
-        CommandNArgs::ZeroOrOne => "?",
-        CommandNArgs::OneOrMore => "+",
-        CommandNArgs::Any => "*",
-        _ => "*",
-    }
-}
-
 /// User commands (with what they run, or their description), then the
 /// built-in ones.
 fn commands() -> Vec<Entry> {
     let mut out = Vec::new();
     let mut user = HashSet::new();
-    let opts = GetCommandsOpts::builder().builtin(false).build();
-    if let Ok(cmds) = api::get_commands(&opts) {
-        let mut cmds: Vec<_> = cmds.collect();
+    if let Ok(mut cmds) = nvim_command::list() {
         cmds.sort_by(|a, b| a.name.cmp(&b.name));
         for c in cmds {
-            let what = c.definition.unwrap_or_default();
+            let what = c.definition;
             let text = if what.is_empty() { c.name.clone() } else { format!("{}  {}", c.name, one_line(&what)) };
             user.insert(c.name.clone());
-            out.push(Entry::new(Target::Command { name: c.name, nargs: nargs(&c.nargs).into(), builtin: false }, text));
+            out.push(Entry::new(Target::Command { name: c.name, nargs: c.nargs, builtin: false }, text));
         }
     }
-    let all: Vec<String> = api::call_function("getcompletion", Array::from_iter(["", "command"])).unwrap_or_default();
+    let all: Vec<String> = vimscript::call("getcompletion", ("", "command")).unwrap_or_default();
     for name in all.into_iter().filter(|n| !user.contains(n)) {
         out.push(Entry::new(Target::Command { name: name.clone(), nargs: String::new(), builtin: true }, name));
     }
@@ -112,7 +90,16 @@ fn one_line(s: &str) -> String {
 // Keymaps
 // -----------------------------------------------------------------------------
 
-const MAP_MODES: [&str; 8] = ["n", "i", "v", "x", "s", "o", "c", "t"];
+const MAP_MODES: [KeyMode; 8] = [
+    KeyMode::Normal,
+    KeyMode::Insert,
+    KeyMode::VisualSelect,
+    KeyMode::Visual,
+    KeyMode::Select,
+    KeyMode::OperatorPending,
+    KeyMode::CmdLine,
+    KeyMode::Terminal,
+];
 
 /// Every mapping: the origin buffer's own first, then the global ones.
 /// `<Plug>` and `<SNR>` targets are internal and left out.
@@ -120,21 +107,21 @@ fn keymaps(origin: i64) -> Vec<Entry> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for mode in MAP_MODES {
-        let local: Vec<Table> = lua::call_api("nvim_buf_get_keymap", (origin, mode)).unwrap_or_default();
-        let global: Vec<Table> = lua::call_api("nvim_get_keymap", (mode,)).unwrap_or_default();
+        let local = Buffer::from_id(origin).keymaps(mode).unwrap_or_default();
+        let global = keymap::list(mode).unwrap_or_default();
         for m in local.into_iter().chain(global) {
-            let lhs: String = m.get("lhs").unwrap_or_default();
-            let map_mode: String = m.get("mode").unwrap_or_default();
-            let buffer: i64 = m.get("buffer").unwrap_or(0);
+            let lhs = m.lhs;
+            let map_mode = m.mode;
+            let buffer: i64 = m.buffer.map_or(0, Buffer::id);
             if lhs.starts_with("<Plug>")
                 || lhs.starts_with("<SNR>")
                 || !seen.insert((map_mode.clone(), lhs.clone(), buffer))
             {
                 continue;
             }
-            let lhs: String = api::call_function("keytrans", Array::from_iter([lhs.as_str()])).unwrap_or(lhs);
-            let desc: String = m.get("desc").unwrap_or_default();
-            let rhs: String = m.get("rhs").unwrap_or_default();
+            let lhs: String = vimscript::call("keytrans", (lhs.as_str(),)).unwrap_or(lhs);
+            let desc = m.desc.unwrap_or_default();
+            let rhs = m.rhs.unwrap_or_default();
             let what = if !desc.is_empty() {
                 desc
             } else if !rhs.is_empty() {
@@ -168,7 +155,7 @@ fn map_cmd(mode: &str) -> String {
 fn help_tags() -> Vec<Entry> {
     let mut out = Vec::new();
     let mut seen = HashSet::new();
-    for rtp in api::list_runtime_paths().map(|i| i.collect::<Vec<_>>()).unwrap_or_default() {
+    for rtp in editor::runtime_paths().unwrap_or_default() {
         let doc = rtp.join("doc");
         let Ok(tags) = fs::read_to_string(doc.join("tags")) else { continue };
         for line in tags.lines() {
@@ -278,10 +265,8 @@ fn help_show(tag: &str) -> Option<Show> {
 
 /// `:verbose <cmd>`'s output, as lines.
 fn verbose(cmd: &str) -> Vec<String> {
-    let opts = ExecOpts::builder().output(true).build();
-    match api::exec2(&format!("verbose {cmd}"), &opts) {
-        Ok(Some(out)) => out.to_string_lossy().lines().map(str::to_string).collect(),
-        Ok(None) => Vec::new(),
+    match vimscript::exec_output(&format!("verbose {cmd}")) {
+        Ok(out) => out.lines().map(str::to_string).collect(),
         Err(e) => vec![e.to_string()],
     }
 }
@@ -330,8 +315,8 @@ fn listing(dir: &Path) -> Vec<String> {
 pub fn choose(target: &Target, how: How) -> Result<()> {
     match target {
         // A command that takes nothing runs; the others wait in the cmdline.
-        Target::Command { name, nargs, builtin: false } if nargs == "0" => api::command(name).map_err(oxi_err),
-        Target::Command { name, .. } => api::input(format!(":{name} ")).map(|_| ()).map_err(oxi_err),
+        Target::Command { name, nargs, builtin: false } if nargs == "0" => Ok(vimscript::command(name)?),
+        Target::Command { name, .. } => editor::input(&format!(":{name} ")).map(|_| ()).map_err(Error::from),
         Target::Keymap { mode, lhs } => run_mapping(mode, lhs),
         Target::Help { tag, .. } => {
             let cmd = match how {
@@ -339,15 +324,14 @@ pub fn choose(target: &Target, how: How) -> Result<()> {
                 How::VSplit => "vertical help",
                 How::Tab => "tab help",
             };
-            api::command(&format!("{cmd} {tag}")).map_err(oxi_err)
+            Ok(vimscript::command(&format!("{cmd} {tag}"))?)
         },
         Target::Project { path } => {
             if how == How::Tab {
-                api::command("tabnew").map_err(oxi_err)?;
+                vimscript::command("tabnew")?;
             }
-            let escaped: String =
-                api::call_function("fnameescape", Array::from_iter([path.as_str()])).map_err(oxi_err)?;
-            api::command(&format!("tcd {escaped}")).map_err(oxi_err)?;
+            let escaped: String = vimscript::call("fnameescape", (path.as_str(),))?;
+            vimscript::command(&format!("tcd {escaped}"))?;
             crate::open(Some(Mode::Files), None, Some(PathBuf::from(path)))
         },
         _ => Ok(()),
@@ -362,7 +346,7 @@ fn run_mapping(mode: &str, lhs: &str) -> Result<()> {
         "v" | "x" => format!("gv{lhs}"),
         m => return Err(Error::invalid(format!("a mapping for mode \"{m}\" can't run from here"))),
     };
-    api::input(keys).map(|_| ()).map_err(oxi_err)
+    editor::input(&keys).map(|_| ()).map_err(Error::from)
 }
 
 #[cfg(test)]

@@ -404,7 +404,7 @@ fn cut_line(mut s: String) -> String {
 /// Byte ranges of `re`'s matches on line `lnum` of the preview buffer.
 fn match_ranges(buf: Buffer, lnum: usize, re: Option<&regex::Regex>) -> Vec<(usize, usize)> {
     let Some(re) = re else { return Vec::new() };
-    let Ok(lines) = buf.get_lines(lnum as i64 - 1, lnum as i64) else { return Vec::new() };
+    let Ok(lines) = buf.lines(lnum.saturating_sub(1)..lnum) else { return Vec::new() };
     let Some(line) = lines.first() else { return Vec::new() };
     re.find_iter(line).map(|m| (m.start(), m.end())).collect()
 }

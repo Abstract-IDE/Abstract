@@ -119,9 +119,9 @@ fn toasts_reanchor_on_editor_resize() {
     setup();
     resize(80, 24);
     let _h = notify("hello", sticky()).unwrap();
-    assert_eq!(floats()[0].config().unwrap().col, (80 - 40 - 3) as f64);
+    assert_eq!(floats()[0].config().unwrap().col.unwrap(), (80 - 40 - 3) as f64);
     resize(120, 24);
-    assert_eq!(floats()[0].config().unwrap().col, (120 - 40 - 3) as f64);
+    assert_eq!(floats()[0].config().unwrap().col.unwrap(), (120 - 40 - 3) as f64);
     dismiss_all();
 }
 
@@ -135,7 +135,7 @@ fn toasts_that_do_not_fit_are_hidden_until_there_is_room() {
     let fits = || {
         floats().into_iter().all(|w| {
             let c = w.config().unwrap();
-            c.row as i64 + c.height + 2 <= bottom
+            c.row.unwrap() as i64 + c.height.unwrap() as i64 + 2 <= bottom
         })
     };
     assert!(fits(), "no toast extends past the bottom");

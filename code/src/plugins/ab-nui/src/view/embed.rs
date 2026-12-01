@@ -106,7 +106,7 @@ impl EmbeddedWindow {
     /// Move the cursor into the window (if it is shown).
     pub fn focus(&self) -> Result<()> {
         match self.window() {
-            Some(win) => win.focus(),
+            Some(win) => Ok(win.focus()?),
             None => Ok(()),
         }
     }
@@ -226,8 +226,11 @@ fn popup_options(opts: EmbedOptions) -> PopupOptions {
 /// window gets the cursor next.
 fn leave_insert_mode(win: Option<Window>) {
     if let Some(win) = win
-        && Window::current().is_ok_and(|cur| cur == win)
-        && crate::nvim::mode().is_ok_and(|m| m.starts_with('i') || m.starts_with('R'))
+        && Some(Window::current()).is_some_and(|cur| cur == win)
+        && {
+            let m = crate::nvim::mode();
+            m.starts_with('i') || m.starts_with('R')
+        }
     {
         let _ = crate::lua::cmd("stopinsert");
     }

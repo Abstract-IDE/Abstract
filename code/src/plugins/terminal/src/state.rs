@@ -82,9 +82,7 @@ thread_local! {
 /// Whether `popup`'s window is open on the current tab page.
 pub fn on_this_tab(popup: &Popup) -> bool {
     let Some(win) = popup.window().filter(|w| w.is_valid()) else { return false };
-    let tab = wp_ui::lua::call_api::<i64>("nvim_win_get_tabpage", (win.id(),));
-    let current = wp_ui::lua::call_api::<i64>("nvim_get_current_tabpage", ());
-    matches!((tab, current), (Ok(a), Ok(b)) if a == b)
+    win.tabpage().is_ok_and(|tab| tab == wl_nvim::TabPage::current())
 }
 
 pub fn with_state<R>(f: impl FnOnce(&mut State) -> Result<R>) -> Result<R> {

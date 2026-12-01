@@ -283,7 +283,7 @@ fn popup_size_is_the_content_size_and_fits_the_usable_area() {
     let p = Popup::new(PopupOptions { size: Size::cells(20, 6), ..Default::default() }).unwrap();
     p.open().unwrap();
     let c = p.window().unwrap().config().unwrap();
-    assert_eq!((c.row, c.col, c.width, c.height), (7.0, 29.0, 20, 6));
+    assert_eq!((c.row.unwrap(), c.col.unwrap(), c.width.unwrap(), c.height.unwrap()), (7.0, 29.0, 20, 6));
     p.close();
 
     // A shown tabline is not usable either.
@@ -292,7 +292,7 @@ fn popup_size_is_the_content_size_and_fits_the_usable_area() {
         Popup::new(PopupOptions { size: Size::ratio(1.0, 1.0), border: Border::None, ..Default::default() }).unwrap();
     p.open().unwrap();
     let c = p.window().unwrap().config().unwrap();
-    assert_eq!((c.row, c.height), (1.0, 22));
+    assert_eq!((c.row.unwrap(), c.height.unwrap()), (1.0, 22));
     assert_eq!(p.inner_size().unwrap(), (80, 22));
 }
 
@@ -382,20 +382,20 @@ fn cursor_relative_float_keeps_its_place_on_set_config() {
     cfg.relative = Relative::Cursor;
     cfg.border = Border::None;
     cfg.enter = false;
-    let win = Window::open_float(Buffer::scratch().unwrap(), &cfg).unwrap();
+    let win = nvim::open_float(Buffer::scratch().unwrap(), &cfg).unwrap();
     let pos = || -> Vec<i64> { wp_ui::lua::call_api("nvim_win_get_position", (win.id(),)).unwrap() };
     let before = pos();
 
     main.set_cursor(1, 0).unwrap();
     cfg.rect.width = 12;
-    win.set_config(&cfg).unwrap();
+    win.reconfigure(&cfg).unwrap();
     assert_eq!(pos(), before);
     assert_eq!(win.width().unwrap(), 12);
 
     // Focused, the "cursor" would be the float's own.
     win.focus().unwrap();
     cfg.rect.height = 3;
-    win.set_config(&cfg).unwrap();
+    win.reconfigure(&cfg).unwrap();
     assert_eq!(pos(), before);
     assert_eq!(win.height().unwrap(), 3);
 }

@@ -14,7 +14,7 @@ pub fn setup() {
 
 /// All lines of `buf`.
 pub fn lines(buf: Buffer) -> Vec<String> {
-    buf.get_lines(0, -1).expect("get_lines")
+    buf.lines(..).expect("lines")
 }
 
 /// All lines of `buf` with trailing whitespace removed.
@@ -87,7 +87,7 @@ pub fn feed(keys: &str) {
 
 /// The current window.
 pub fn current_win() -> Window {
-    Window(lua::call_api("nvim_get_current_win", ()).expect("current win"))
+    Window::current()
 }
 
 /// Number of windows in the current tabpage.
@@ -135,8 +135,8 @@ pub fn lua_run(code: &str) {
 pub fn floats() -> Vec<Window> {
     let wins: Vec<i64> = lua::call_api("nvim_tabpage_list_wins", (0,)).expect("list wins");
     wins.into_iter()
-        .map(Window)
-        .filter(|w| w.config().map(|c| !c.relative.is_empty()).unwrap_or(false))
+        .map(Window::from_id)
+        .filter(|w| w.config().map(|c| c.is_float()).unwrap_or(false))
         .collect()
 }
 

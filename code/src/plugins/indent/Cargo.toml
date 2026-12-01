@@ -7,10 +7,10 @@ edition = "2024"
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
+wl_nvim  = { workspace = true }
 wl_utils = { workspace = true }
 #
 memmap2  = { workspace = true }
-nvim-oxi = { workspace = true }
 serde    = { workspace = true }
 tracing  = { workspace = true }
 

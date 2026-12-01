@@ -3,10 +3,10 @@
 use std::sync::LazyLock;
 
 use crate::utils::nvim_path;
-use nvim_oxi::mlua;
+use wl_nvim::lua::lua;
 
 fn vim_global(key: &str) -> Option<String> {
-    let lua = mlua::lua();
+    let lua = lua();
     lua.load(format!("return vim.g.{key}")).eval::<String>().ok()
 }
 

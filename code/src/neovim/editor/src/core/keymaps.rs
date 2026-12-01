@@ -1,7 +1,7 @@
 use std::sync::{LazyLock, Mutex};
 
-use nvim_oxi::{self, mlua};
 use strum::IntoStaticStr;
+use wl_nvim::lua::lua;
 
 use crate::plugins::spec::extract_section_raw;
 
@@ -48,7 +48,7 @@ pub struct Mapping;
 
 impl Mapping {
     pub fn new() -> Self {
-        let _ = mlua::lua().load(KEYMAPS).exec().inspect_err(|e| {
+        let _ = lua().load(KEYMAPS).exec().inspect_err(|e| {
             eprintln!("{e}");
         });
 
@@ -60,17 +60,17 @@ impl Mapping {
         if let Ok(mut loaded) = LOADED_PLUGINS.lock() {
             loaded.push(plugin);
         } else {
-            nvim_oxi::api::err_writeln("MapLoader: LOADED_PLUGINS mutex poisoned; signal ignored");
+            wl_nvim::editor::err_writeln("MapLoader: LOADED_PLUGINS mutex poisoned; signal ignored");
         }
     }
 
     /// Registers all collected keymaps with which-key.
-    pub fn register_all(&self) -> nvim_oxi::Result<()> {
+    pub fn register_all(&self) -> wl_nvim::Result<()> {
         let loaded = LOADED_PLUGINS
             .lock()
-            .map_err(|_| mlua::Error::RuntimeError("MapLoader: LOADED_PLUGINS mutex poisoned".to_string()))?;
+            .map_err(|_| wl_nvim::Error::invalid("MapLoader: LOADED_PLUGINS mutex poisoned"))?;
 
-        let lua = mlua::lua();
+        let lua = lua();
 
         for plugin in loaded.iter().copied() {
             let keymap = self.get_map(plugin);
@@ -84,9 +84,9 @@ impl Mapping {
 
 #[allow(unused)]
 impl Mapping {
-    pub fn set_map(&self, key: Key) -> nvim_oxi::Result<()> {
+    pub fn set_map(&self, key: Key) -> wl_nvim::Result<()> {
         let which_key = format!("require'which-key'.add({})", self.get_map(key));
-        mlua::lua().load(which_key).exec().inspect_err(|e| {
+        lua().load(which_key).exec().inspect_err(|e| {
             eprintln!("{e}");
         })?;
 

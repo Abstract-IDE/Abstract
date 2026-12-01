@@ -59,7 +59,7 @@ struct SurfaceInner {
     /// that don't change it can be ignored.
     painted_size: Rc<Cell<Option<(u16, u16)>>>,
     /// The surface's autocmd group (cleanup + resize), deleted on free.
-    group: Cell<Option<i64>>,
+    group: Cell<Option<nvim::Augroup>>,
     /// The focus key of the focused widget (when it has one), so focus can
     /// re-attach by identity after the tree changes shape. Refreshed after
     /// every paint. (`Rc` so the render effect can hold it without holding
@@ -170,7 +170,7 @@ impl Extras {
         // The wheel maps may be on buffers that outlive the surface (one
         // given to an embedded window): take them off.
         let bufs: Vec<i64> = self.wheel_bufs.borrow_mut().drain(..).collect();
-        for buf in bufs.into_iter().map(crate::nvim::Buffer).filter(|b| b.is_valid()) {
+        for buf in bufs.into_iter().map(crate::nvim::Buffer::from_id).filter(|b| b.is_valid()) {
             for lhs in WHEEL_KEYS.iter().map(|(lhs, ..)| lhs) {
                 for mode in ["n", "i"] {
                     let _ = nvim::del_keymap(Some(buf), mode, lhs);
@@ -213,21 +213,18 @@ fn corrected_focus(focusables: &[Focusable], index: usize, key: Option<&str>) ->
 /// Whether Neovim will let `win` close: the last non-floating window of the
 /// last tab page cannot (E444/E5601).
 fn can_close(win: Window) -> bool {
-    if win.config().map(|c| !c.relative.is_empty()).unwrap_or(true) {
+    if win.config().map(|c| c.is_float()).unwrap_or(true) {
         return true; // floats (or a window we can't inspect) — just try
     }
-    let Ok(tab) = crate::nvim::oxi::win(win.id()).get_tabpage() else { return true };
+    let Ok(tab) = win.tabpage() else { return true };
     let normal = tab
-        .list_wins()
-        .map(|wins| {
-            wins.filter(|w| Window(w.handle() as i64).config().map(|c| c.relative.is_empty()).unwrap_or(false))
-                .count()
-        })
+        .windows()
+        .map(|wins| wins.into_iter().filter(|w| w.config().map(|c| !c.is_float()).unwrap_or(false)).count())
         .unwrap_or(0);
     if normal > 1 {
         return true;
     }
-    nvim_oxi::api::list_tabpages().count() > 1
+    wl_nvim::TabPage::count() > 1
 }
 
 impl SurfaceInner {
@@ -338,7 +335,7 @@ impl Surface {
     /// window, else its own window.
     pub fn focus(&self) -> Result<()> {
         match self.inner.extras.focus_target(&self.inner.popup) {
-            Some(win) => win.focus(),
+            Some(win) => Ok(win.focus()?),
             None => Ok(()),
         }
     }
@@ -490,8 +487,8 @@ impl Surface {
             // Closing failed anyway, but the popup forgot the window: make
             // the window stop showing the surface so "hidden" is true and a
             // reopen doesn't leave two windows on the same buffer.
-            if let Ok(empty) = nvim_oxi::api::create_buf(true, false) {
-                let _ = win.set_buffer(crate::nvim::Buffer(empty.handle() as i64));
+            if let Ok(empty) = crate::nvim::Buffer::create(true, false) {
+                let _ = win.set_buffer(empty);
             }
         }
     }
@@ -688,7 +685,7 @@ impl Surface {
                 if !popup.is_open() {
                     return;
                 }
-                let Ok(cur) = Window::current() else { return };
+                let cur = Window::current();
                 let own_window = popup.window() == Some(cur);
                 let own_embed = extras.embeds.borrow().contains(cur);
                 if (own_window && popup.takes_input()) || extras.embeds.borrow().contains_focusable(cur) {
@@ -700,10 +697,8 @@ impl Surface {
                     }
                     // Floats stacked on top (a menu or prompt the surface
                     // opened) and the command-line window are fine.
-                    let above = cur
-                        .config()
-                        .is_ok_and(|c| !c.relative.is_empty() && c.zindex.unwrap_or(50) >= extras.zindex as i64);
-                    let cmdwin = crate::nvim::oxi::call::<String>("getcmdwintype", []).is_ok_and(|t| !t.is_empty());
+                    let above = cur.config().is_ok_and(|c| c.is_float() && c.zindex.unwrap_or(50) >= extras.zindex);
+                    let cmdwin = wl_nvim::vimscript::call::<String>("getcmdwintype", ()).is_ok_and(|t| !t.is_empty());
                     if above || cmdwin {
                         return;
                     }
@@ -719,8 +714,8 @@ impl Surface {
                         },
                         // Nowhere in the surface takes the cursor: give it back.
                         None => {
-                            let ours = Window::current()
-                                .is_ok_and(|c| popup.window() == Some(c) || extras.embeds.borrow().contains(c));
+                            let c = Window::current();
+                            let ours = popup.window() == Some(c) || extras.embeds.borrow().contains(c);
                             if ours {
                                 let _ = lua::cmd("wincmd p");
                             }
@@ -859,8 +854,8 @@ fn wheel_steps() -> (i32, i32) {
 /// (natively) — or, outside the surface, do what Neovim would (nothing at
 /// all when the surface is modal).
 fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
-    let Ok(pos) = crate::nvim::oxi::call::<nvim_oxi::Dictionary>("getmousepos", []) else { return };
-    let int = |k: &str| pos.get(k).and_then(|o| i64::try_from(o.clone()).ok()).unwrap_or(0);
+    let Ok(pos) = wl_nvim::vimscript::call::<wl_nvim::Dict>("getmousepos", ()) else { return };
+    let int = |k: &str| pos.get_as::<i64>(k).unwrap_or(0);
     let winid = int("winid");
     let (ver, hor) = wheel_steps();
     if popup.window().map(Window::id) == Some(winid) {
@@ -874,11 +869,10 @@ fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
             return;
         }
         extras.scroll_at(y as u16, x as u16, rows * ver);
-    } else if extras.embeds.borrow().contains(Window(winid)) {
-        let _ = Window(winid).scroll_wheel((rows * ver) as i64, (cols * hor) as i64);
+    } else if extras.embeds.borrow().contains(Window::from_id(winid)) {
+        let _ = Window::from_id(winid).scroll_wheel((rows * ver) as i64, (cols * hor) as i64);
     } else if !extras.modal.get() {
         // Not ours: let Neovim scroll whatever is there.
-        let keys = nvim_oxi::api::replace_termcodes(key, true, false, true);
-        nvim_oxi::api::feedkeys(&keys, c"n", false);
+        wl_nvim::editor::feedkeys(&wl_nvim::editor::replace_termcodes(key), "n", false);
     }
 }

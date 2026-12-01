@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::rc::Rc;
 
+use wl_nvim::vimscript;
 use wp_ui::nvim::Buffer;
 use wp_ui::{Result, lua};
 
@@ -41,25 +42,25 @@ impl How {
 /// A path for Ex commands: relative to the cwd when possible, escaped.
 fn ex_path(root: &Path, rel: &str) -> Result<String> {
     let abs = root.join(rel);
-    let shown: String = lua::call_fn("fnamemodify", (abs.to_string_lossy().to_string(), ":~:."))?;
-    lua::call_fn("fnameescape", (shown,))
+    let shown: String = vimscript::call("fnamemodify", (abs.to_string_lossy().to_string(), ":~:."))?;
+    Ok(vimscript::call("fnameescape", (shown,))?)
 }
 
 /// Open `entry` in the current window (or a split/tab).
 /// `lines_buf` is the buffer lines-mode entries belong to.
 pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> Result<()> {
     match &entry.target {
-        Target::File { path } => lua::cmd(&format!("{} {}", how.file_cmd(), ex_path(root, path)?)),
+        Target::File { path } => Ok(vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?),
         Target::Match { path, lnum, col } => {
-            lua::cmd(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?;
+            vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?;
             nvim::call("jump", (*lnum, *col))
         },
-        Target::Buffer { bufnr, .. } => lua::cmd(&format!("{} {bufnr}", how.buffer_cmd())),
+        Target::Buffer { bufnr, .. } => Ok(vimscript::command(&format!("{} {bufnr}", how.buffer_cmd()))?),
         Target::Line { lnum, indent } => {
             if let Some(buf) = lines_buf.filter(|b| b.is_valid()) {
-                let current: i64 = lua::call_api("nvim_get_current_buf", ())?;
+                let current = Buffer::current().id();
                 if how != How::Edit || current != buf.id() {
-                    lua::cmd(&format!("{} {}", how.buffer_cmd(), buf.id()))?;
+                    vimscript::command(&format!("{} {}", how.buffer_cmd(), buf.id()))?;
                 }
             }
             nvim::call("jump", (*lnum, *indent))

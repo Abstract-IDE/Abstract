@@ -116,7 +116,7 @@ struct LayoutInner {
     size: Size,
     position: Position,
     root: Pane,
-    group: Cell<Option<i64>>,
+    group: Cell<Option<nvim::Augroup>>,
 }
 
 impl LayoutInner {

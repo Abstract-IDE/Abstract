@@ -9,5 +9,6 @@ rust-version = { workspace = true }
 [dependencies]
 # Everything Neovim-facing (floats, buffers, autocmds, commands) goes through
 # our UI library; mlua is only for the few Lua values the plugin hands around.
-wp_ui = { workspace = true }
-mlua  = { workspace = true }
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }

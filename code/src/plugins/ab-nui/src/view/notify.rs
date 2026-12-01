@@ -251,5 +251,5 @@ fn restack() {
 
 fn on_this_tab(surface: &Surface) -> bool {
     let Some(win) = surface.popup().window() else { return false };
-    crate::nvim::oxi::on_current_tab(win.id())
+    win.tabpage().is_ok_and(|t| t == wl_nvim::TabPage::current())
 }

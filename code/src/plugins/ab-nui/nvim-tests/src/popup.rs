@@ -84,12 +84,12 @@ fn popup_ratio_position_places_within_free_space_and_follows_resize() {
     let popup = Popup::new(opts(1.0, 1.0)).unwrap();
     popup.open().unwrap();
     let cfg = popup.window().unwrap().config().unwrap();
-    assert_eq!((cfg.row, cfg.col), (17.0, 78.0));
+    assert_eq!((cfg.row.unwrap(), cfg.col.unwrap()), (17.0, 78.0));
 
     // Re-anchored on resize, unlike `Position::At`.
     resize(60, 20);
     let cfg = popup.window().unwrap().config().unwrap();
-    assert_eq!((cfg.row, cfg.col), (7.0, 38.0));
+    assert_eq!((cfg.row.unwrap(), cfg.col.unwrap()), (7.0, 38.0));
     popup.close();
 
     // Fractions in between are floored; out-of-range values are clamped.
@@ -97,7 +97,7 @@ fn popup_ratio_position_places_within_free_space_and_follows_resize() {
     let popup = Popup::new(opts(0.5, 2.0)).unwrap();
     popup.open().unwrap();
     let cfg = popup.window().unwrap().config().unwrap();
-    assert_eq!((cfg.row, cfg.col), (8.0, 78.0));
+    assert_eq!((cfg.row.unwrap(), cfg.col.unwrap()), (8.0, 78.0));
     popup.close();
 }
 
@@ -105,7 +105,7 @@ fn popup_ratio_position_places_within_free_space_and_follows_resize() {
 fn popup_with_buffer_shows_a_foreign_buffer_and_leaves_it_alone() {
     setup();
     let buf = Buffer::scratch().unwrap();
-    buf.set_all(["mine"]).unwrap();
+    buf.write_all(["mine"]).unwrap();
     buf.set_option("bufhidden", "hide").unwrap();
 
     let popup = Popup::with_buffer(buf, PopupOptions { size: Size::cells(20, 3), ..Default::default() }).unwrap();
@@ -116,9 +116,9 @@ fn popup_with_buffer_shows_a_foreign_buffer_and_leaves_it_alone() {
 
     // The popup themes the window but leaves the buffer's and the window's own
     // options to the caller.
-    assert_eq!(buf.get_option::<String>("bufhidden").unwrap(), "hide");
-    assert!(!win.get_option::<bool>("cursorline").unwrap());
-    assert!(win.get_option::<String>("winhighlight").unwrap().contains("AbNuiNormal"));
+    assert_eq!(buf.option::<String>("bufhidden").unwrap(), "hide");
+    assert!(!win.option::<bool>("cursorline").unwrap());
+    assert!(win.option::<String>("winhighlight").unwrap().contains("AbNuiNormal"));
 
     // Closing the popup never deletes the buffer.
     popup.close();
@@ -127,7 +127,7 @@ fn popup_with_buffer_shows_a_foreign_buffer_and_leaves_it_alone() {
     assert_eq!(lines(buf), vec!["mine"]);
 
     // An invalid buffer is rejected up front.
-    buf.delete().unwrap();
+    buf.delete(true).unwrap();
     assert!(Popup::with_buffer(buf, PopupOptions::default()).is_err());
 }
 

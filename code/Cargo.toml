@@ -3,6 +3,8 @@ resolver = "2"
 members = [
   # Libs
   "src/libs/db",
+  "src/libs/neovim-rs",
+  "src/libs/neovim-rs/nvim-tests",
   "src/libs/utils",
   "src/neovim/editor",
   # Plugins
@@ -38,6 +40,7 @@ homepage      = "https://github.com/Abstract-IDE/Abstract"
 [workspace.dependencies]
 # === Libraries === #
 wl_db    = { package = "abstract-db", path = "./src/libs/db" }
+wl_nvim  = { package = "neovim-rs", path = "./src/libs/neovim-rs" }
 wl_utils = { package = "abstract-utils", path = "./src/libs/utils" }
 # === Plugins === #
 wp_ui       = { package = "ab-nui", path = "./src/plugins/ab-nui" }

@@ -29,7 +29,8 @@ use std::time::{Duration, Instant};
 use crate::error::Result;
 use crate::lua;
 use crate::media::{self, Picture};
-use crate::nvim::{self, Buffer, ExtmarkOpts, Namespace, Timer};
+use crate::nvim::BufferExt;
+use crate::nvim::{self, Buffer, Extmark, Namespace, Timer};
 use crate::theme::groups;
 use crate::view::embed::{Embed, EmbedOptions, EmbeddedWindow};
 
@@ -44,7 +45,7 @@ struct Inner {
     /// The image id last asked for: decoders of older ones give up.
     wanted: Arc<AtomicU32>,
     /// The `WinScrolled` autocmd group of [`CodeView::on_scroll`].
-    scroll_group: Cell<Option<i64>>,
+    scroll_group: Cell<Option<nvim::Augroup>>,
 }
 
 impl Drop for Inner {
@@ -81,7 +82,7 @@ impl CodeView {
         win.buffer().set_option("modifiable", false)?;
         let this = Self(Rc::new(Inner {
             win,
-            ns: Namespace::create("ab_nui_code_view")?,
+            ns: Namespace::create("ab_nui_code_view"),
             line: Cell::new(None),
             numbers: Cell::new(true),
             media: RefCell::new(None),
@@ -249,12 +250,8 @@ impl CodeView {
         if let Ok(group) = media::highlight(id) {
             let buf = self.buffer();
             for (row, line) in lines.iter().enumerate() {
-                let opts = ExtmarkOpts {
-                    end_col: Some(line.len() as i64),
-                    hl_group: Some(group.clone()),
-                    ..Default::default()
-                };
-                let _ = self.0.ns.set_extmark(buf, row as i64, pad.len() as i64, &opts);
+                let opts = Extmark { end_col: Some(line.len()), hl_group: Some(group.clone()), ..Default::default() };
+                let _ = buf.set_extmark(self.0.ns, row, pad.len(), &opts);
             }
         }
     }
@@ -275,8 +272,8 @@ impl CodeView {
     /// Text into the buffer, leaving any media state alone.
     fn write_text<S: AsRef<str>>(&self, lines: &[S], filetype: &str) -> Result<()> {
         let buf = self.buffer();
-        buf.set_all(lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))?;
-        self.0.ns.clear(buf)?;
+        buf.write_all(lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))?;
+        buf.clear_namespace(self.0.ns, ..)?;
         self.0.line.set(None);
         call("set_syntax", (buf.id(), filetype))
     }
@@ -294,22 +291,22 @@ impl CodeView {
             return Ok(());
         }
         let buf = self.buffer();
-        self.0.ns.clear(buf)?;
-        let count = buf.line_count()? as usize;
+        buf.clear_namespace(self.0.ns, ..)?;
+        let count = buf.line_count()?;
         let line = line.filter(|l| (1..=count).contains(l));
         if let Some(l) = line {
-            let row = l as i64 - 1;
+            let row = l - 1;
             let opts =
-                ExtmarkOpts { line_hl_group: Some(groups::CODE_LINE.into()), priority: Some(10), ..Default::default() };
-            self.0.ns.set_extmark(buf, row, 0, &opts)?;
+                Extmark { line_hl_group: Some(groups::CODE_LINE.into()), priority: Some(10), ..Default::default() };
+            buf.set_extmark(self.0.ns, row, 0, &opts)?;
             for &(start, end) in ranges {
-                let opts = ExtmarkOpts {
-                    end_col: Some(end as i64),
+                let opts = Extmark {
+                    end_col: Some(end),
                     hl_group: Some(groups::CODE_MATCH.into()),
                     priority: Some(200),
                     ..Default::default()
                 };
-                let _ = self.0.ns.set_extmark(buf, row, start as i64, &opts);
+                let _ = buf.set_extmark(self.0.ns, row, start, &opts);
             }
         }
         self.0.line.set(line);
@@ -325,13 +322,15 @@ impl CodeView {
         if self.is_media() || lines.is_empty() {
             return Ok(());
         }
-        self.buffer().set_lines(-1, -1, lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))
+        let buf = self.buffer();
+        let end = buf.line_count()?;
+        buf.write_lines(end..end, lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))
     }
 
     /// The last line in view (1-based); 0 while hidden.
     pub fn bottom_line(&self) -> usize {
         let Some(win) = self.0.win.window() else { return 0 };
-        win.bottom_line().unwrap_or(0)
+        win.visible_lines().map_or(0, |(_, bottom)| bottom)
     }
 
     /// Call `f` whenever the view scrolls: the wheel, [`scroll_by`](Self::scroll_by),
@@ -357,7 +356,7 @@ impl CodeView {
     /// Scroll by `lines` (negative: up).
     pub fn scroll_by(&self, lines: i64) -> Result<()> {
         match self.0.win.window() {
-            Some(win) => win.scroll_lines(lines),
+            Some(win) => Ok(win.scroll_lines(lines)?),
             None => Ok(()),
         }
     }
@@ -368,7 +367,7 @@ impl CodeView {
     }
 
     pub fn line_count(&self) -> usize {
-        self.buffer().line_count().unwrap_or(0).max(0) as usize
+        self.buffer().line_count().unwrap_or(0)
     }
 
     /// The widget that reserves the view's place in a surface's tree.

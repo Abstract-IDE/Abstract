@@ -5,9 +5,9 @@ use std::{
     thread::{self, ThreadId},
 };
 
-use nvim_oxi::mlua;
 use tracing::{self};
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};
+use wl_nvim::lua::{self as nvim_lua, Level};
 
 use crate::utils::constants;
 
@@ -81,15 +81,12 @@ pub fn vim_notify(msg: &str, level: NotifyLevel) {
         return;
     }
     let level = match level {
-        NotifyLevel::Error => 4,
-        NotifyLevel::Warn => 3,
-        NotifyLevel::Info => 2,
+        NotifyLevel::Error => Level::Error,
+        NotifyLevel::Warn => Level::Warn,
+        NotifyLevel::Info => Level::Info,
     };
-    // The message is passed as a value, never spliced into Lua source.
-    let notify = mlua::lua().globals().get::<mlua::Table>("vim").and_then(|vim| vim.get::<mlua::Function>("notify"));
-    if let Ok(notify) = notify {
-        let _ = notify.call::<()>((msg, level));
-    }
+    // `vim.notify`: whichever plugin provides it.
+    let _ = nvim_lua::notify(msg, level);
 }
 
 /// Show `msg` as an ab-nui toast. Returns whether it was shown.
@@ -122,8 +119,7 @@ pub fn vim_notify_error_report(report: &str) {
     if !on_main_thread() {
         return;
     }
-    let lua = mlua::lua();
-    let Ok(chunks) = lua.create_table() else { return };
+    let mut chunks: Vec<(String, &str)> = Vec::new();
     for line in report.lines() {
         let hl = if line.starts_with("[Abstract]") {
             "ErrorMsg"
@@ -136,18 +132,9 @@ pub fn vim_notify_error_report(report: &str) {
         } else {
             "Comment"
         };
-        if let Ok(chunk) = lua.create_sequence_from([format!("{line}\n"), hl.to_string()]) {
-            let _ = chunks.push(chunk);
-        }
+        chunks.push((format!("{line}\n"), hl));
     }
-    let echo = lua
-        .globals()
-        .get::<mlua::Table>("vim")
-        .and_then(|vim| vim.get::<mlua::Table>("api"))
-        .and_then(|api| api.get::<mlua::Function>("nvim_echo"));
-    if let (Ok(echo), Ok(opts)) = (echo, lua.create_table()) {
-        let _ = echo.call::<()>((chunks, true, opts));
-    }
+    let _ = wl_nvim::editor::echo(chunks.iter().map(|(text, hl)| (text.as_str(), Some(*hl))), true);
 }
 
 // Set a panic hook to capture and log panics before they kill Neovim

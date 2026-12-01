@@ -18,7 +18,9 @@ use std::rc::Rc;
 
 use crate::error::{Error, Result};
 use crate::geometry::{Position, Rect, Size};
-use crate::nvim::{self, Border, Buffer, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window};
+use crate::nvim::{
+    self, Border, Buffer, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt,
+};
 use crate::reactive::{EffectHandle, effect};
 use crate::text::Line;
 
@@ -92,7 +94,7 @@ pub struct Popup {
     /// Reactive effects owned by this popup, disposed on [`Popup::close`].
     effects: Rc<RefCell<Vec<EffectHandle>>>,
     /// The per-instance autocmd group, deleted on [`Popup::close`].
-    group: Rc<Cell<Option<i64>>>,
+    group: Rc<Cell<Option<nvim::Augroup>>>,
     /// Whether the per-instance autocmds (`VimResized` relayout and, with
     /// `close_on_leave`, `WinLeave`) are installed. Once per group lifetime,
     /// however often the popup is re-opened.
@@ -132,7 +134,7 @@ impl Popup {
     }
 
     fn build(buf: Buffer, opts: PopupOptions, owns_buffer: bool) -> Result<Self> {
-        let ns = Namespace::create("ab_nui_popup")?;
+        let ns = Namespace::create("ab_nui_popup");
         Ok(Self {
             buf,
             ns,
@@ -150,7 +152,7 @@ impl Popup {
     /// The popup's per-instance autocmd group (created on first use, deleted
     /// on [`Popup::close`]) — for components that hang their own autocmds on
     /// the popup's lifetime.
-    pub(crate) fn augroup(&self) -> Result<i64> {
+    pub(crate) fn augroup(&self) -> Result<nvim::Augroup> {
         if let Some(g) = self.group.get() {
             return Ok(g);
         }
@@ -226,12 +228,12 @@ impl Popup {
         let win = self.window().filter(|w| w.is_valid())?;
         let opts = self.opts.borrow();
         if let Host::Split(_) = opts.host {
-            let pos: Vec<i64> = crate::nvim::oxi::call("win_screenpos", [win.id().into()]).ok()?;
-            return Some((pos.first()? - 1, pos.get(1)? - 1));
+            let (row, col) = win.screen_pos().ok()?;
+            return Some((row - 1, col - 1));
         }
         let cfg = win.config().ok()?;
         let inset = self.border_inset();
-        Some((cfg.row as i64 + inset, cfg.col as i64 + inset))
+        Some((cfg.row.unwrap_or(0.0) as i64 + inset, cfg.col.unwrap_or(0.0) as i64 + inset))
     }
 
     /// Cells between the window's edge and its text area (the border).
@@ -289,8 +291,8 @@ impl Popup {
         }
         let host = self.opts.borrow().host;
         let win = match host {
-            Host::Float => Window::open_float(self.buf, &self.float_config()?)?,
-            Host::Split(cfg) => Window::open_split(self.buf, &cfg)?,
+            Host::Float => nvim::open_float(self.buf, &self.float_config()?)?,
+            Host::Split(cfg) => nvim::open_split(self.buf, &cfg)?,
         };
         win.apply_default_highlight()?;
         if self.owns_buffer {
@@ -359,7 +361,7 @@ impl Popup {
             && win.is_valid()
         {
             let config = self.float_config()?;
-            win.set_config(&config)?;
+            win.reconfigure(&config)?;
         }
         Ok(())
     }
@@ -374,7 +376,7 @@ impl Popup {
         if let Some(win) = win
             && win.is_valid()
         {
-            let _ = win.close();
+            let _ = win.close(true);
         }
     }
 
@@ -398,7 +400,7 @@ impl Popup {
         self.hooks_installed.set(false);
         self.hide();
         if self.owns_buffer && self.buf.is_valid() {
-            let _ = self.buf.delete();
+            let _ = self.buf.delete(true);
         }
     }
 
@@ -476,13 +478,13 @@ impl Popup {
         self.on_key("n", lhs, self.closer())
     }
 
-    fn install_close_on_leave(&self, group: i64) -> Result<()> {
+    fn install_close_on_leave(&self, group: nvim::Augroup) -> Result<()> {
         let this = self.clone();
         nvim::buf_autocmd(&["WinLeave"], self.buf, Some(group), move || {
             // Only when leaving THIS popup's window: the buffer may be shown in
             // other windows too (`with_buffer`).
             let Some(win) = this.window() else { return };
-            if Window::current().ok() != Some(win) {
+            if Window::current() != win {
                 return;
             }
             if this.on_dismiss.borrow().is_some() {
@@ -497,13 +499,13 @@ impl Popup {
     /// The cursor's (0-based) row in the popup window, if open.
     pub(crate) fn cursor_row(&self) -> Option<usize> {
         let win = self.window().filter(|w| w.is_valid())?;
-        win.cursor().ok().map(|(row, _)| (row.max(1) - 1) as usize)
+        win.cursor().ok().map(|(row, _)| row.max(1) - 1)
     }
 
     /// Move the cursor within the popup window, if open.
     pub fn set_cursor(&self, row: i64, col: i64) -> Result<()> {
         match self.window() {
-            Some(win) if win.is_valid() => win.set_cursor(row, col),
+            Some(win) if win.is_valid() => Ok(win.set_cursor(row.max(1) as usize, col.max(0) as usize)?),
             _ => Err(Error::invalid("popup is not open")),
         }
     }

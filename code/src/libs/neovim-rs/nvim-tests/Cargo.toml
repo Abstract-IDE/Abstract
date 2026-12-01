@@ -1,0 +1,23 @@
+[package]
+name         = "neovim-rs-tests"
+description  = "Integration tests for neovim-rs, run inside a real Neovim"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+publish      = false
+
+# Compiled into a dynamic library that `#[nvim_oxi::test]` loads into a
+# headless Neovim (see build.rs). Run them with:
+#
+#   cargo test -p neovim-rs-tests
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+wl_nvim  = { workspace = true }
+nvim-oxi = { workspace = true }
+
+[build-dependencies]
+nvim-oxi = { workspace = true }

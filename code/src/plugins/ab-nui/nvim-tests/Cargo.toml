@@ -20,6 +20,7 @@ wp_ui    = { workspace = true }
 mlua     = { workspace = true }
 nvim-oxi = { workspace = true }
 image    = { workspace = true }
+wl_nvim  = { workspace = true }
 
 [build-dependencies]
 nvim-oxi = { workspace = true }

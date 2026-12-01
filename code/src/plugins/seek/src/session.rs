@@ -17,7 +17,6 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use wp_ui::geometry::editor_size;
-use wp_ui::lua;
 use wp_ui::nvim::{self, Buffer, Timer, Window};
 use wp_ui::prelude::*;
 use wp_ui::reactive::{EffectHandle, unowned};
@@ -127,18 +126,19 @@ pub struct OpenOpts {
 impl Session {
     pub fn open(cfg: Config, opts: OpenOpts) -> Result<Rc<Self>> {
         let cfg = Rc::new(cfg);
-        let origin_win = Window::current()?;
+        let origin_win = Window::current();
         let origin_buf = origin_win.buffer()?;
-        let lines_buf = helpers::call::<i64>("lines_buffer", origin_buf.id()).ok().filter(|b| *b > 0).map(Buffer);
+        let lines_buf =
+            helpers::call::<i64>("lines_buffer", origin_buf.id()).ok().filter(|b| *b > 0).map(Buffer::from_id);
         let origin_line = match lines_buf {
-            Some(b) if b == origin_buf => origin_win.cursor().map(|(r, _)| r.max(1) as usize).unwrap_or(1),
+            Some(b) if b == origin_buf => origin_win.cursor().map(|(r, _)| r.max(1)).unwrap_or(1),
             Some(b) => helpers::call::<usize>("last_line", b.id()).unwrap_or(1),
             None => 1,
         };
         let root = match opts.cwd {
             Some(dir) if dir.is_dir() => dir,
             Some(dir) => return Err(wp_ui::Error::invalid(format!("Seek: no such directory: {}", dir.display()))),
-            None => PathBuf::from(lua::call_fn::<String>("getcwd", ())?),
+            None => PathBuf::from(wl_nvim::vimscript::call::<String>("getcwd", ())?),
         };
         let mode = opts.mode.filter(|m| cfg.modes.contains(m)).unwrap_or(cfg.default_mode);
         let (events, inbox) = channel();
@@ -311,7 +311,7 @@ impl Session {
 
     /// Whether the cursor is in seek's prompt.
     pub fn has_focus(&self) -> bool {
-        self.input.window().is_some_and(|w| Window::current().is_ok_and(|cur| cur == w))
+        self.input.window().is_some_and(|w| Window::current() == w)
     }
 
     pub fn is_visible(&self) -> bool {
@@ -484,7 +484,7 @@ impl Session {
             // Grep searches files directly and never asks for a matcher.
             Mode::Lines | Mode::Grep => {
                 let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
-                let lines = self.lines_buf.map(|b| b.get_lines(0, -1).unwrap_or_default()).unwrap_or_default();
+                let lines = self.lines_buf.map(|b| b.lines(..).unwrap_or_default()).unwrap_or_default();
                 m.extend(
                     lines
                         .into_iter()
@@ -917,7 +917,7 @@ impl Session {
     /// The lines-mode buffer's name, relative to the cwd (or `~`).
     fn origin_name(&self) -> String {
         let name = self.lines_buf.and_then(|b| b.name().ok()).unwrap_or_default();
-        lua::call_fn::<String>("fnamemodify", (name, ":~:.")).unwrap_or_default()
+        wl_nvim::vimscript::call::<String>("fnamemodify", (name, ":~:.")).unwrap_or_default()
     }
 }
 

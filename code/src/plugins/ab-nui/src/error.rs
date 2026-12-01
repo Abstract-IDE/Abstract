@@ -7,9 +7,9 @@ pub enum Error {
     #[error("lua error: {0}")]
     Lua(#[from] mlua::Error),
 
-    /// A call into Neovim's C API failed.
+    /// A call into Neovim (through neovim-rs) failed.
     #[error("{0}")]
-    Api(#[from] nvim_oxi::api::Error),
+    Nvim(#[from] wl_nvim::Error),
 
     /// `ui::init()` was never called, so there is no `Lua` handle to use.
     #[error("ab-nui is not initialized — call `ui::init(lua)` once during plugin setup")]
@@ -22,18 +22,6 @@ pub enum Error {
 
 /// Convenience alias used across the crate.
 pub type Result<T> = std::result::Result<T, Error>;
-
-impl From<nvim_oxi::Error> for Error {
-    fn from(e: nvim_oxi::Error) -> Self {
-        Error::Invalid(e.to_string())
-    }
-}
-
-impl From<nvim_oxi::conversion::Error> for Error {
-    fn from(e: nvim_oxi::conversion::Error) -> Self {
-        Error::Invalid(e.to_string())
-    }
-}
 
 impl Error {
     /// Build an [`Error::Invalid`] from anything string-like.

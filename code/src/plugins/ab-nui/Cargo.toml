@@ -11,13 +11,12 @@ rust-version = { workspace = true }
 # `use wp_ui::...` (see `[workspace.dependencies]` in the root Cargo.toml).
 
 [dependencies]
-# Neovim's API is called through nvim-oxi — its C functions, directly — wherever
-# it has the call. mlua is for what only Lua can do (callbacks Neovim calls,
-# vim.schedule, libuv timers, Lua plugins like mini.icons, treesitter). The
-# workspace pins mlua to the version/feature set nvim-oxi requires (mlua 0.11,
-# `luajit`) so Cargo unifies them into a single crate instance and the host can
-# hand us its live `Lua`.
-nvim-oxi      = { workspace = true }
+# Every Neovim call goes through neovim-rs (Neovim's C API first, Lua only
+# where there is none). mlua is for ab-nui's own Lua: the host handle it is
+# given, and Lua plugins (mini.icons, treesitter). The workspace pins mlua to
+# the version/feature set nvim-oxi requires (mlua 0.11, `luajit`) so Cargo
+# unifies them into a single crate instance.
+wl_nvim       = { workspace = true }
 mlua          = { workspace = true }
 thiserror     = { workspace = true }
 unicode-width = { workspace = true }

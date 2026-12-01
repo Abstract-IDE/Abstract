@@ -8,8 +8,8 @@ rust-version = { workspace = true }
 
 [dependencies]
 # local libraries
+wl_nvim   = { workspace = true }
 wl_utils  = { workspace = true }
 
 # 3rd parties libraries
-nvim-oxi  = { workspace = true }
 once_cell = { workspace = true }

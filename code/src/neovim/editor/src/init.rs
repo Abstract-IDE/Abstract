@@ -1,7 +1,5 @@
 use std::panic;
 
-use nvim_oxi::{self};
-
 use wl_utils::panic::panic_test;
 use wp_autogood::{self};
 use wp_indent::{self};
@@ -61,13 +59,13 @@ fn libabstract() -> nvim_oxi::Result<()> {
     }
 }
 
-fn plugins_init() -> nvim_oxi::Result<()> {
+fn plugins_init() -> wl_nvim::Result<()> {
     setup_err_hook();
     Config::init()?;
     // Where plugins' shared SQLite database lives; it is opened on first use.
     wl_db::init(NVIM_DATA_HOME.as_str());
     // ab-nui (our UI library) needs the host's Lua before any plugin builds UI with it.
-    wp_ui::init(&nvim_oxi::mlua::lua());
+    wp_ui::init(&wl_nvim::lua::lua());
     if let Err(e) = wp_ui::theme::setup() {
         tracing::warn!("ab-nui theme setup failed: {e}");
     }
@@ -83,7 +81,7 @@ fn plugins_init() -> nvim_oxi::Result<()> {
     Ok(())
 }
 
-fn plugins_setup() -> nvim_oxi::Result<()> {
+fn plugins_setup() -> wl_nvim::Result<()> {
     wp_autogood::Init::new().keymaps().autocmds();
     lazy::PluginManager::new()?;
 
@@ -96,7 +94,7 @@ fn plugins_setup() -> nvim_oxi::Result<()> {
     keymaps::MAPPING.signal(keymaps::Key::AbstractWindow);
     wp_whitespace::setup();
     // Abstract's defaults for Seek (options the user set win).
-    let _ = nvim_oxi::mlua::lua()
+    let _ = wl_nvim::lua::lua()
         .load(r#"vim.g.abstract_seek_opts = vim.tbl_deep_extend("keep", vim.g.abstract_seek_opts or {}, { preview = { media = true } })"#)
         .exec();
     wp_seek::setup();

@@ -61,17 +61,7 @@ fn run(cmd: &str) -> Result<()> {
 
 /// Bind the configured toggle key in normal, insert and terminal mode.
 fn map_toggle(key: &str) -> Result<()> {
-    let l = lua::lua()?;
-    let modes = l.create_sequence_from(["n", "i", "t"])?;
-    let callback = l.create_function(|_, ()| {
-        report(terminal::toggle());
-        Ok(())
-    })?;
-    let opts = l.create_table()?;
-    opts.set("silent", true)?;
-    opts.set("desc", "Toggle floating terminal")?;
-    lua::vim_fn("keymap.set")?.call::<()>((modes, key, callback, opts))?;
-    Ok(())
+    terminal::map_toggle_key(key)
 }
 
 /// Make the plugin available as `require("terminal")`.
