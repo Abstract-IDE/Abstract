@@ -1,0 +1,14 @@
+[package]
+name         = "abstract-whitespace"
+description  = "Whitespace rendering for Abstract: show spaces, tabs and line ends in the selection"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# The decoration provider, extmarks, commands and notifications go through
+# our UI library; mlua is only for the Lua values the plugin hands around.
+wp_ui = { workspace = true }
+mlua  = { workspace = true }

@@ -252,6 +252,9 @@ pub struct CommandOpts {
     pub range: bool,
     /// Completion spec (e.g. `"file"`, `"buffer"`).
     pub complete: Option<String>,
+    /// Complete from this fixed list of words instead (used when `complete`
+    /// is unset): the ones starting with what has been typed.
+    pub choices: Vec<String>,
 }
 
 /// What Neovim passed to a user command callback.
@@ -282,7 +285,8 @@ pub fn user_command(name: &str, opts: &CommandOpts, callback: impl Fn(CommandArg
     })?;
 
     let o = l.create_table()?;
-    let nargs = opts.nargs.or(opts.complete.as_ref().map(|_| "*"));
+    let completes = opts.complete.is_some() || !opts.choices.is_empty();
+    let nargs = opts.nargs.or(completes.then_some("*"));
     if let Some(nargs) = nargs {
         // Neovim takes a count as a number (0 or 1) and a wildcard as a string.
         match nargs.parse::<i64>() {
@@ -301,6 +305,12 @@ pub fn user_command(name: &str, opts: &CommandOpts, callback: impl Fn(CommandArg
     }
     if let Some(complete) = &opts.complete {
         o.set("complete", complete.as_str())?;
+    } else if !opts.choices.is_empty() {
+        let choices = opts.choices.clone();
+        let complete = l.create_function(move |_, lead: String| {
+            Ok(choices.iter().filter(|c| c.starts_with(&lead)).cloned().collect::<Vec<_>>())
+        })?;
+        o.set("complete", complete)?;
     }
 
     lua::call_api("nvim_create_user_command", (name, func, o))

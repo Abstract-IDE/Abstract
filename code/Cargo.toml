@@ -14,6 +14,8 @@ members = [
   "src/plugins/root",
   "src/plugins/seek",
   "src/plugins/terminal",
+  "src/plugins/whitespace",
+  "src/plugins/window",
 ]
 # The vendored nvim-oxi fork is its own workspace (it keeps upstream's layout so
 # upstream changes can be merged in); it is consumed as a path dependency.
@@ -45,6 +47,8 @@ wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
 wp_root     = { package = "abstract-root", path = "./src/plugins/root" }
 wp_seek     = { package = "abstract-seek", path = "./src/plugins/seek" }
 wp_terminal = { package = "abstract-terminal", path = "./src/plugins/terminal" }
+wp_whitespace = { package = "abstract-whitespace", path = "./src/plugins/whitespace" }
+wp_window   = { package = "abstract-window", path = "./src/plugins/window" }
 
 # === 3rd Parties === #
 anyhow             = { version = "1.0.100" }

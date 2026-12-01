@@ -326,6 +326,16 @@ impl Window {
         lua::call_api("nvim_win_get_height", (self.0,))
     }
 
+    /// Set the window's width in cells.
+    pub fn set_width(self, width: i64) -> Result<()> {
+        lua::call_api::<()>("nvim_win_set_width", (self.0, width))
+    }
+
+    /// Set the window's height in cells.
+    pub fn set_height(self, height: i64) -> Result<()> {
+        lua::call_api::<()>("nvim_win_set_height", (self.0, height))
+    }
+
     /// The buffer displayed in this window.
     pub fn buffer(self) -> Result<Buffer> {
         let id: i64 = lua::call_api("nvim_win_get_buf", (self.0,))?;

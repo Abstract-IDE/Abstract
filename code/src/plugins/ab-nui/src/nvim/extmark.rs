@@ -34,6 +34,28 @@ impl VirtTextPos {
     }
 }
 
+/// How virtual text highlights mix with the text's own highlights.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HlMode {
+    /// Only the virtual text's highlight (the default).
+    #[default]
+    Replace,
+    /// Combine with the underlying highlights.
+    Combine,
+    /// Blend with the underlying highlights (for `blend`ed groups).
+    Blend,
+}
+
+impl HlMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            HlMode::Replace => "replace",
+            HlMode::Combine => "combine",
+            HlMode::Blend => "blend",
+        }
+    }
+}
+
 /// Options for [`Namespace::set_extmark`]. All fields optional; a [`Line`]
 /// maps 1:1 onto a virt-text chunk list (`[[text, hl], ...]`).
 #[derive(Clone, Debug, Default)]
@@ -51,6 +73,8 @@ pub struct ExtmarkOpts {
     /// Virtual text chunks shown at [`ExtmarkOpts::virt_text_pos`].
     pub virt_text: Option<Line>,
     pub virt_text_pos: Option<VirtTextPos>,
+    /// How [`ExtmarkOpts::virt_text`] mixes with the text's highlights.
+    pub hl_mode: Option<HlMode>,
     /// Whole virtual lines below (or above) the marked row.
     pub virt_lines: Option<Vec<Line>>,
     pub virt_lines_above: bool,
@@ -60,6 +84,9 @@ pub struct ExtmarkOpts {
     /// Conceal the marked range, showing this (possibly empty) char instead.
     pub conceal: Option<String>,
     pub priority: Option<i64>,
+    /// Draw for this redraw only. Valid only inside a decoration provider's
+    /// callbacks (see [`crate::nvim::decoration_provider`]).
+    pub ephemeral: bool,
 }
 
 /// Convert a [`Line`] to a virt-text chunk array: `{{text, hl?}, ...}`.
@@ -100,6 +127,9 @@ impl ExtmarkOpts {
         if let Some(line) = &self.virt_text {
             t.set("virt_text", line_to_chunks(line)?)?;
             t.set("virt_text_pos", self.virt_text_pos.unwrap_or_default().as_str())?;
+            if let Some(mode) = self.hl_mode {
+                t.set("hl_mode", mode.as_str())?;
+            }
         }
         if let Some(lines) = &self.virt_lines {
             let arr = lua::table()?;
@@ -122,6 +152,9 @@ impl ExtmarkOpts {
         }
         if let Some(priority) = self.priority {
             t.set("priority", priority)?;
+        }
+        if self.ephemeral {
+            t.set("ephemeral", true)?;
         }
         Ok(t)
     }
