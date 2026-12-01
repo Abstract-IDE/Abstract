@@ -22,6 +22,8 @@ wp_autogood = { workspace = true }
 wp_indent   = { workspace = true }
 wp_root     = { workspace = true }
 wp_terminal = { workspace = true }
+wp_whitespace = { workspace = true }
+wp_window   = { workspace = true }
 wp_seek     = { workspace = true }
 
 # 3rd parties libraries

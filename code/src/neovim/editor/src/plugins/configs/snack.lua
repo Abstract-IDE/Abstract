@@ -27,7 +27,7 @@ spec.config = function()
         input = configs.input,
         notifier = configs.notifier,
 
-        -- NOTE: using fff for now
+        -- Files, grep, buffers and lines are Seek's (src/plugins/seek).
         -- picker = configs.picker(),
     })
 end
@@ -461,9 +461,8 @@ configs.dashboard = {
                 { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
                 { icon = " ", key = "r", desc = "Recent Files", action = ":lua Snacks.dashboard.pick('oldfiles')" },
                 { icon = " ", key = "s", desc = "Sessions", action = session },
-                -- { icon = " ", key = "f", desc = "Find File", action = ":lua Snacks.dashboard.pick('files')" },
-                { icon = " ", key = "f", desc = "Find File", action = function() require('fff').find_files() end },
-                { icon = " ", key = "g", desc = "Find Text", action = ":lua Snacks.dashboard.pick('live_grep')" },
+                { icon = " ", key = "f", desc = "Find File", action = function() require("seek").open({ mode = "files" }) end },
+                { icon = " ", key = "g", desc = "Find Text", action = function() require("seek").open({ mode = "grep" }) end },
                 { icon = "󰒲 ", key = "L", desc = "Lazy", action = ":Lazy", enabled = package.loaded.lazy ~= nil },
                 { icon = " ", key = "q", desc = "Quit", action = ":qa" },
             },

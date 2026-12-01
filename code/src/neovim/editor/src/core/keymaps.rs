@@ -18,7 +18,6 @@ pub enum Key {
     AbstractWindow,
     CodeRunner,
     Dap,
-    Fff,
     GitGraph,
     GotoPreview,
     Grapple,

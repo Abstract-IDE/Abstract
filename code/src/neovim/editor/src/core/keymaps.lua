@@ -224,12 +224,6 @@ M.snacks_picker = --@snacks_picker
 }
 --@end
 
-M.fff = --@fff
-{
-    -- Files, buffers and grep are Seek's (M.abstract_seek).
-    { "<M-g>", group = _G.ABSTRACT_PLUGIN_GROUP.find },
-}
---@end
 
 M.abstract_seek = --@abstract_seek
 {
@@ -254,7 +248,7 @@ M.markview = --@markview
 M.abstract_window = --@abstract_window
 {
     mode = { "i", "n", "t" },
-    { "<M-m>", function() require("abs").window().toggle.maximize() end, desc = "Window maximizer /toggle" },
+    { "<M-m>", function() require("window").maximize() end, desc = "Window maximizer /toggle" },
 }
 --@end
 

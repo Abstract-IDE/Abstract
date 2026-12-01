@@ -8,6 +8,8 @@ use wp_indent::{self};
 use wp_root::{self};
 use wp_seek::{self};
 use wp_terminal::{self};
+use wp_whitespace::{self};
+use wp_window::{self};
 
 use crate::{
     core::{
@@ -86,9 +88,13 @@ fn plugins_setup() -> nvim_oxi::Result<()> {
     lazy::PluginManager::new()?;
 
     wp_indent::setup_indent_autocmds()?;
-    // Keeps the cwd at the current file's project root (replaces penvim's rooter).
+    // Keeps the cwd at the current file's project root.
     wp_root::setup();
     wp_terminal::setup();
+    keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
+    wp_window::setup();
+    keymaps::MAPPING.signal(keymaps::Key::AbstractWindow);
+    wp_whitespace::setup();
     // Abstract's defaults for Seek (options the user set win).
     let _ = nvim_oxi::mlua::lua()
         .load(r#"vim.g.abstract_seek_opts = vim.tbl_deep_extend("keep", vim.g.abstract_seek_opts or {}, { preview = { media = true } })"#)

@@ -56,6 +56,8 @@ dependencies = [
  "abstract-seek",
  "abstract-terminal",
  "abstract-utils",
+ "abstract-whitespace",
+ "abstract-window",
  "anyhow",
  "git2",
  "nvim-oxi",
