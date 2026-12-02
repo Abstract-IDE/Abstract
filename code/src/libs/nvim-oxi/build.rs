@@ -9,5 +9,7 @@ compile_error!(
 );
 
 fn main() {
-    println!("cargo:rerun-if-changed=build");
+    // `build.rs`: upstream names `build`, which doesn't exist, so Cargo saw
+    // it as always changed and rebuilt nvim-oxi (and all above it) every time.
+    println!("cargo:rerun-if-changed=build.rs");
 }

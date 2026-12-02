@@ -985,6 +985,23 @@ where
     choose!(err, ())
 }
 
+/// Binding to [`nvim_ui_send()`][1].
+///
+/// Sends raw data to the terminal the TUI runs in (for every UI with the
+/// `stdout_tty` option), e.g. a terminal graphics escape sequence.
+///
+/// [1]: https://neovim.io/doc/user/api.html#nvim_ui_send()
+#[cfg_attr(docsrs, doc(cfg(feature = "neovim-0-12")))]
+#[cfg(feature = "neovim-0-12")] // On 0.12 and Nightly.
+pub fn ui_send(content: &str) -> Result<()> {
+    let content = nvim::String::from(content);
+    let mut err = nvim::Error::new();
+    unsafe {
+        nvim_ui_send(LUA_INTERNAL_CALL, content.as_nvim_str(), &mut err)
+    };
+    choose!(err, ())
+}
+
 /// Binding to [`nvim_strwidth()`][1].
 ///
 /// Calculates the number of display cells occupied by `text`. Control

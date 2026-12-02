@@ -108,3 +108,11 @@ fn set_current_dir() {
     assert_eq!(std::fs::canonicalize(cwd).unwrap(), std::fs::canonicalize("/tmp").unwrap());
     assert!(editor::set_current_dir("/definitely/not/a/dir/xyz").is_err());
 }
+
+/// `ui_send` reaches Neovim's C API (no UI here to receive it); empty data
+/// is fine too.
+#[nvim_oxi::test]
+fn ui_send_goes_through() {
+    editor::ui_send("\x1b]0;neovim-rs-ui-send\x07").unwrap();
+    editor::ui_send("").unwrap();
+}

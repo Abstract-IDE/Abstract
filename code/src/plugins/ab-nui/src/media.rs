@@ -324,7 +324,7 @@ pub fn next_id() -> u32 {
 }
 
 fn send(data: &str) -> Result<()> {
-    lua::call_api::<()>("nvim_ui_send", (data,))
+    Ok(wl_nvim::editor::ui_send(data)?)
 }
 
 /// Send a picture to the terminal under `id` (not shown yet).
@@ -369,7 +369,7 @@ pub fn placeholder_lines(cols: u16, rows: u16) -> Vec<String> {
 pub fn highlight(id: u32) -> Result<String> {
     let name = format!("AbNuiMedia{id}");
     // Kept across `:colorscheme`, or the image would vanish.
-    crate::theme::fixed_fg(&name, id as i64)?;
+    crate::theme::fixed_fg(&name, id)?;
     Ok(name)
 }
 

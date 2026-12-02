@@ -20,6 +20,10 @@ local spec = {
 
 spec.config = function()
     require("abstract_cs").setup()
+    -- setup() clears and sets the highlights itself, not through
+    -- `:colorscheme`, so no ColorScheme event fires: whatever redefines its
+    -- groups on it (ab-nui's backdrop and derived groups) would miss this.
+    vim.api.nvim_exec_autocmds("ColorScheme", { pattern = vim.g.colors_name, modeline = false })
 end
 
 return spec

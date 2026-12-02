@@ -71,6 +71,9 @@ calls passed arguments in the wrong registers:
 | `nvim_put` | `arena` |
 | `object_to_hl_id` | returned `Integer`; C returns `int` |
 
+Added: `nvim_ui_send` (0.12) as `api::ui_send()`, which writes raw data to the
+TUI's terminal (terminal graphics).
+
 ### Types (`crates/api/src/types`)
 
 - `CommandInfos::complete`: on 0.12, a command whose completion is a Lua
@@ -104,6 +107,15 @@ panic inside a callback (or a callback's error) aborted Neovim:
   `Buffer::get_extmarks` and the map form of `get_hl()` `unwrap`ped each
   entry; `echo`, `Buffer::call` and `Window::call` panicked on an
   unexpected object kind.
+
+### Build
+
+`build.rs` asked Cargo to rerun it when `build` changes, a file that doesn't
+exist, so Cargo rebuilt nvim-oxi and every crate above it on each build (a
+no-op `cargo build` of the editor took ~90 s). It watches `build.rs` now.
+`src/tests/build.rs` has the same kind of path (quoted, so it never exists)
+but is left alone: it makes test crates rebuild their library every time,
+which is what keeps that library up to date.
 
 ### Tests
 

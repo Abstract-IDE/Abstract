@@ -57,6 +57,16 @@ pub fn err_writeln(msg: &str) {
     api::err_writeln(msg);
 }
 
+/// Write `data` straight to the terminal the TUI runs in (`nvim_ui_send`):
+/// escape sequences Neovim doesn't know, such as terminal graphics.
+pub fn ui_send(data: &str) -> Result<()> {
+    // An empty string reaches Neovim badly through nvim-oxi (see strwidth).
+    if data.is_empty() {
+        return Ok(());
+    }
+    Ok(api::ui_send(data)?)
+}
+
 /// The display width of `text` in cells (`nvim_strwidth`).
 pub fn strwidth(text: &str) -> Result<usize> {
     // nvim-oxi passes an empty string badly (it measures garbage).

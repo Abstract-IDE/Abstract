@@ -3,11 +3,10 @@
 use std::sync::LazyLock;
 
 use crate::utils::nvim_path;
-use wl_nvim::lua::lua;
 
+/// `g:{key}` (set by the bootstrap in `lua/init.lua`), when it is a string.
 fn vim_global(key: &str) -> Option<String> {
-    let lua = lua();
-    lua.load(format!("return vim.g.{key}")).eval::<String>().ok()
+    wl_nvim::editor::var::<String>(key).ok()
 }
 
 pub static ABSTRACT_ROOT: LazyLock<String> =

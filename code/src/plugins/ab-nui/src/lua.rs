@@ -15,9 +15,9 @@
 //! * Function handles (`vim.api.nvim_*`, `vim.fn.*`, `vim.keymap.set`, ...) are
 //!   resolved once and cached, instead of walking `vim` → `api` → `name` on
 //!   every call.
-//! * What only Lua can do (installing a surface's key table with one shared
-//!   callback, libuv timers, Lua plugins' icons) lives in a small Lua module —
-//!   the *driver* — compiled once.
+//! * What only Lua can do (treesitter highlighting for code views, Lua
+//!   plugins' icons) lives in a small Lua module — the *driver* — compiled
+//!   once.
 //!
 //! Everything Neovim's C API can do (buffers, windows, extmarks, options,
 //! painting frames) goes through neovim-rs instead, with no Lua in between:
@@ -35,29 +35,7 @@ use crate::error::{Error, Result};
 /// The Lua half of the bridge. Returns a table of functions; see the call
 /// sites (named after each function) for the argument encodings.
 const DRIVER: &str = r#"
-local api = vim.api
-local uv = vim.uv or vim.loop
-
 local M = {}
-
--- libuv timers. Callbacks hop to the main loop (`vim.schedule_wrap`), since
--- uv callbacks run in a fast-event context where most of the API is off-limits.
-function M.timer_start(delay, rep, cb)
-  local t = uv.new_timer()
-  t:start(delay, rep, vim.schedule_wrap(cb))
-  return t
-end
-
-function M.timer_stop(t)
-  if not t:is_closing() then t:stop() end
-end
-
-function M.timer_close(t)
-  if not t:is_closing() then
-    t:stop()
-    t:close()
-  end
-end
 
 -- Real-buffer views (embedded windows, code views).
 

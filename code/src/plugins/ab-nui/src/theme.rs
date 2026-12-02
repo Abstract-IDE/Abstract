@@ -1,9 +1,9 @@
 //! Highlight group helpers and the library's default groups.
 
-use mlua::Table;
+use wl_nvim::highlight;
+pub use wl_nvim::highlight::Highlight;
 
 use crate::error::Result;
-use crate::lua;
 
 /// The highlight groups ab-nui's built-in widgets use. They link to standard
 /// Neovim groups by default so they look right in any colorscheme; override
@@ -56,7 +56,7 @@ enum Derived {
         group: String,
     },
     /// A fixed text colour (e.g. a kitty image id).
-    Fg(i64),
+    Fg(u32),
 }
 
 thread_local! {
@@ -104,7 +104,7 @@ pub fn match_on(group: &str) -> String {
 
 /// A group named `name` whose text colour is `rgb`, kept across colorscheme
 /// changes until [`forget`].
-pub fn fixed_fg(name: &str, rgb: i64) -> Result<()> {
+pub fn fixed_fg(name: &str, rgb: u32) -> Result<()> {
     let how = Derived::Fg(rgb);
     define(name, &how)?;
     DERIVED.with(|d| d.borrow_mut().insert(name.to_string(), how));
@@ -114,7 +114,7 @@ pub fn fixed_fg(name: &str, rgb: i64) -> Result<()> {
 /// Stop keeping a group made by [`fixed_fg`] (it is cleared).
 pub fn forget(name: &str) {
     if DERIVED.with(|d| d.borrow_mut().remove(name)).is_some() {
-        let _ = lua::table().and_then(|t| set_hl(name, t));
+        let _ = set_hl(name, &Highlight::default());
     }
 }
 
@@ -122,105 +122,105 @@ pub fn forget(name: &str) {
 /// what it leaves unset taken from the float background ([`groups::NORMAL`],
 /// then `Normal`).
 struct Colors {
-    fg: Option<i64>,
-    bg: Option<i64>,
-    ctermfg: Option<i64>,
-    ctermbg: Option<i64>,
-    attrs: Table,
+    fg: Option<u32>,
+    bg: Option<u32>,
+    ctermfg: Option<u8>,
+    ctermbg: Option<u8>,
+    attrs: Highlight,
 }
 
-fn get_hl(group: &str) -> Result<Table> {
-    let opts = lua::table()?;
-    opts.set("name", group)?;
-    opts.set("link", false)?;
-    lua::call_api("nvim_get_hl", (0, opts))
+/// `group`'s definition with links followed.
+fn get_hl(group: &str) -> Result<Highlight> {
+    Ok(highlight::get(group, true)?)
 }
 
 fn colors(group: &str) -> Result<Colors> {
     let raw = get_hl(group)?;
     let (float, normal) = (get_hl(groups::NORMAL)?, get_hl("Normal")?);
-    let base =
-        |key: &str| -> Result<Option<i64>> { Ok(float.get::<Option<i64>>(key)?.or(normal.get::<Option<i64>>(key)?)) };
-    let mut fg = match raw.get::<Option<i64>>("fg")? {
-        Some(c) => Some(c),
-        None => base("fg")?,
-    };
-    let mut bg = match raw.get::<Option<i64>>("bg")? {
-        Some(c) => Some(c),
-        None => base("bg")?,
-    };
-    let (mut ctermfg, mut ctermbg) = (raw.get::<Option<i64>>("ctermfg")?, raw.get::<Option<i64>>("ctermbg")?);
-    if raw.get::<Option<bool>>("reverse")?.unwrap_or(false) {
+    let mut fg = raw.fg.or(float.fg).or(normal.fg);
+    let mut bg = raw.bg.or(float.bg).or(normal.bg);
+    let (mut ctermfg, mut ctermbg) = (raw.ctermfg, raw.ctermbg);
+    if raw.reverse {
         std::mem::swap(&mut fg, &mut bg);
         std::mem::swap(&mut ctermfg, &mut ctermbg);
     }
     Ok(Colors { fg, bg, ctermfg, ctermbg, attrs: raw })
 }
 
+/// Whether `group` draws its own text colour.
+fn has_own_fg(group: &str) -> Result<bool> {
+    let own = get_hl(group)?;
+    Ok(own.fg.is_some() || own.reverse)
+}
+
 fn define(name: &str, how: &Derived) -> Result<()> {
-    let out = lua::table()?;
-    match how {
+    let out = match how {
         Derived::Mix { fg_from, bg_from } => {
             let (text, under) = (colors(fg_from)?, colors(bg_from)?);
-            let own = get_hl(fg_from)?;
-            for key in ["bold", "italic", "underline", "undercurl", "strikethrough", "sp"] {
-                out.set(key, text.attrs.get::<mlua::Value>(key)?)?;
+            let a = &text.attrs;
+            Highlight {
+                bold: a.bold,
+                italic: a.italic,
+                underline: a.underline,
+                undercurl: a.undercurl,
+                strikethrough: a.strikethrough,
+                sp: a.sp,
+                // Without its own colour, the text keeps the background group's.
+                fg: if has_own_fg(fg_from)? { text.fg } else { under.fg },
+                ctermfg: text.ctermfg.or(under.ctermfg),
+                bg: under.bg,
+                ctermbg: under.ctermbg,
+                ..Highlight::default()
             }
-            // Without its own colour, the text keeps the background group's.
-            let has_fg =
-                own.get::<Option<i64>>("fg")?.is_some() || own.get::<Option<bool>>("reverse")?.unwrap_or(false);
-            out.set("fg", if has_fg { text.fg } else { under.fg })?;
-            out.set("ctermfg", text.ctermfg.or(under.ctermfg))?;
-            out.set("bg", under.bg)?;
-            out.set("ctermbg", under.ctermbg)?;
         },
         Derived::Inverse { group } => {
             let c = colors(group)?;
-            if let Some(bg) = c.bg {
-                out.set("bg", bg)?;
-                out.set("fg", 0xFF_FFFF - bg)?;
+            Highlight {
+                bg: c.bg,
+                fg: c.bg.map(|bg| 0xFF_FFFF - (bg & 0xFF_FFFF)),
+                // Terminal colours: keep the group's, the text just turns bold.
+                ctermbg: c.ctermbg,
+                ctermfg: c.ctermfg,
+                bold: true,
+                ..Highlight::default()
             }
-            // Terminal colours: keep the group's, the text just turns bold.
-            out.set("ctermbg", c.ctermbg)?;
-            out.set("ctermfg", c.ctermfg)?;
-            out.set("bold", true)?;
         },
-        Derived::Fg(rgb) => out.set("fg", *rgb)?,
+        Derived::Fg(rgb) => Highlight::fg(*rgb),
         Derived::MatchOn { group } => {
-            let own = get_hl(group)?;
-            let solid = own.get::<Option<i64>>("fg")?.is_some() || own.get::<Option<bool>>("reverse")?.unwrap_or(false);
-            let how = if solid {
+            let how = if has_own_fg(group)? {
                 Derived::Inverse { group: group.clone() }
             } else {
                 Derived::Mix { fg_from: groups::MATCH.into(), bg_from: group.clone() }
             };
             return define(name, &how);
         },
-    }
-    set_hl(name, out)
+    };
+    set_hl(name, &out)
 }
 
 fn sanitize(group: &str) -> String {
     group.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
 }
 
-/// Define (or override) a highlight group via `nvim_set_hl(0, name, opts)`.
-///
-/// `opts` is a table of the usual `nvim_set_hl` keys, e.g. `{ link = "..." }`
-/// or `{ fg = "#ffffff", bold = true }`.
-pub fn set_hl(name: &str, opts: Table) -> Result<()> {
-    lua::call_api::<()>("nvim_set_hl", (0i64, name.to_string(), opts))
+/// Define (or override) a highlight group (`nvim_set_hl(0, name, ..)`).
+pub fn set_hl(name: &str, hl: &Highlight) -> Result<()> {
+    Ok(highlight::set(name, hl)?)
 }
 
-/// Link one highlight group to another.
+/// Link one highlight group to another (as a default, so user overrides win).
 pub fn link(name: &str, to: &str) -> Result<()> {
-    let opts = lua::table()?;
-    opts.set("link", to.to_string())?;
-    opts.set("default", true)?;
-    set_hl(name, opts)
+    set_hl(name, &Highlight { default: true, ..Highlight::link(to) })
+}
+
+/// The modal backdrop: black, unless something defined the group already.
+fn define_backdrop() {
+    let black = Highlight { bg: Some(0), ctermbg: Some(0), default: true, ..Highlight::default() };
+    let _ = set_hl(groups::BACKDROP, &black);
 }
 
 fn redefine_all() {
+    // Not a link, so `:colorscheme` clears it like the derived groups.
+    define_backdrop();
     let all: Vec<(String, Derived)> =
         DERIVED.with(|d| d.borrow().iter().map(|(n, h)| (n.clone(), h.clone())).collect());
     for (name, how) in all {
@@ -257,11 +257,7 @@ pub fn setup() -> Result<()> {
     link(groups::CODE_MATCH, "Search")?;
     link(groups::PLACEHOLDER, "Comment")?;
     link(groups::MATCH, "Special")?;
-    let backdrop = lua::table()?;
-    backdrop.set("bg", "#000000")?;
-    backdrop.set("ctermbg", 0)?;
-    backdrop.set("default", true)?;
-    set_hl(groups::BACKDROP, backdrop)?;
+    define_backdrop();
     // A colorscheme clears every group that isn't a default link: define
     // the derived ones again from the new colours (same names, so whatever
     // shows them updates).

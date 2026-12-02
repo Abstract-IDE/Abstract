@@ -325,4 +325,12 @@ unsafe extern "C" {
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vim.c#L544
     pub(crate) fn nvim_strwidth(text: NvimStr, err: *mut Error) -> Integer;
+
+    // https://github.com/neovim/neovim/blob/v0.12.6/src/nvim/api/ui.c#L1035
+    #[cfg(feature = "neovim-0-12")]
+    pub(crate) fn nvim_ui_send(
+        channel_id: u64,
+        content: NvimStr,
+        err: *mut Error,
+    );
 }
