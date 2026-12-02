@@ -262,7 +262,7 @@ impl Buffer {
     pub fn get_changedtick(&self) -> Result<u32> {
         let mut err = nvim::Error::new();
         let ct = unsafe { nvim_buf_get_changedtick(self.0, &mut err) };
-        choose!(err, Ok(ct.try_into().expect("always positive")))
+        choose!(err, Ok(ct.try_into()?))
     }
 
     /// Binding to [`nvim_buf_get_keymap()`][1].
@@ -376,7 +376,7 @@ impl Buffer {
         let mut err = nvim::Error::new();
         let offset =
             unsafe { nvim_buf_get_offset(self.0, index as Integer, &mut err) };
-        choose!(err, Ok(offset.try_into().expect("offset is positive")))
+        choose!(err, Ok(offset.try_into()?))
     }
 
     /// Binding to [`nvim_buf_get_text()`][1].
@@ -474,7 +474,7 @@ impl Buffer {
     pub fn line_count(&self) -> Result<usize> {
         let mut err = nvim::Error::new();
         let count = unsafe { nvim_buf_line_count(self.0, &mut err) };
-        choose!(err, Ok(count.try_into().expect("always positive")))
+        choose!(err, Ok(count.try_into()?))
     }
 
     /// Binding to [`nvim_buf_set_keymap()`][1].

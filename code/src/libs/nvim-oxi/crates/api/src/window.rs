@@ -211,7 +211,7 @@ impl Window {
     pub fn get_height(&self) -> Result<u32> {
         let mut err = nvim::Error::new();
         let height = unsafe { nvim_win_get_height(self.0, &mut err) };
-        choose!(err, Ok(height.try_into().expect("always positive")))
+        choose!(err, Ok(height.try_into()?))
     }
 
     /// Binding to [`nvim_win_get_number()`][1].
@@ -222,7 +222,7 @@ impl Window {
     pub fn get_number(&self) -> Result<u32> {
         let mut err = nvim::Error::new();
         let nr = unsafe { nvim_win_get_number(self.0, &mut err) };
-        choose!(err, Ok(nr.try_into().expect("always positive")))
+        choose!(err, Ok(nr.try_into()?))
     }
 
     /// Binding to [`nvim_win_get_position()`][1].
@@ -283,7 +283,7 @@ impl Window {
     pub fn get_width(&self) -> Result<u32> {
         let mut err = nvim::Error::new();
         let width = unsafe { nvim_win_get_width(self.0, &mut err) };
-        choose!(err, Ok(width.try_into().expect("always positive")))
+        choose!(err, Ok(width.try_into()?))
     }
 
     /// Binding to [`nvim_win_hide()`][1].

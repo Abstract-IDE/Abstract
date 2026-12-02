@@ -184,6 +184,11 @@ pub fn setup_err_hook() {
         if !on_main_thread() {
             return;
         }
+        // While Neovim quits, a report on screen would stop it at a "Press
+        // ENTER" prompt: the log and the crash file are enough then.
+        if wl_nvim::editor::exiting() {
+            return;
+        }
         vim_notify_error_report(&full_msg);
         if wp_ui::is_initialized() {
             let summary = format!("PANIC at {loc}: {msg}\nFull report in :messages and {}", crash_file.display());

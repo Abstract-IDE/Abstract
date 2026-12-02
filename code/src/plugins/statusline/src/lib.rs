@@ -213,7 +213,12 @@ fn forget_grapple(buf: Option<Buffer>) {
     });
 }
 
+/// Redraw the status lines, unless Neovim is quitting: a callback scheduled
+/// before `:q` (an LSP detaching) still runs while buffers are unloaded.
 fn redraw() {
+    if editor::exiting() {
+        return;
+    }
     let _ = vimscript::command("redrawstatus");
 }
 
@@ -245,6 +250,11 @@ fn export_api() -> wl_nvim::Result<()> {
 fn try_render() -> wl_nvim::Result<String> {
     let win = editor::var::<i64>("statusline_winid").map(Window::from_id).unwrap_or_else(|_| Window::current());
     let buf = win.buffer()?;
+    // Nothing to tell about a buffer being unloaded (every one, while
+    // Neovim quits).
+    if editor::exiting() || !buf.is_loaded() {
+        return Ok("%f".into());
+    }
     let filetype: String = buf.option("filetype")?;
 
     let (hidden, excluded) =

@@ -114,7 +114,7 @@ impl TabPage {
     pub fn get_number(&self) -> Result<u32> {
         let mut err = nvim::Error::new();
         let number = unsafe { nvim_tabpage_get_number(self.0, &mut err) };
-        choose!(err, Ok(number.try_into().expect("always positive")))
+        choose!(err, Ok(number.try_into()?))
     }
 
     /// Binding to [`nvim_tabpage_get_var()`][1].

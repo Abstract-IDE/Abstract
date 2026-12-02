@@ -22,11 +22,6 @@ fn current_buf() -> Option<Buffer> {
     Some(Buffer::current())
 }
 
-/// Whether Neovim is shutting down (`v:exiting` is set).
-fn exiting() -> bool {
-    wl_nvim::editor::vvar::<wl_nvim::Value>("exiting").is_ok_and(|v| !v.is_nil())
-}
-
 /// Shell to run: the `shell` option, then `$SHELL`, then `sh`.
 fn resolve_shell() -> String {
     let usable = |s: &str| !s.is_empty() && vimscript::call::<i64>("executable", (s,)).unwrap_or(0) == 1;
@@ -120,7 +115,7 @@ fn job_exited(buf: Buffer) -> bool {
 /// The shell exited: drop the terminal and, if it was on screen (`visible`,
 /// when already known), show the next one.
 fn on_exit(buf: Buffer, visible: Option<bool>) -> Result<()> {
-    if exiting() {
+    if wl_nvim::editor::exiting() {
         return Ok(());
     }
     with_state(|state| {

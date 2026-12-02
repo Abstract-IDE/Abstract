@@ -90,6 +90,8 @@ impl Buffer {
 
     /// Bumped by every change to the buffer.
     pub fn changedtick(self) -> Result<u64> {
+        // An unloaded buffer (every buffer while Neovim exits) has none:
+        // Neovim answers -1, which is an error here.
         Ok(backend::buf(self).get_changedtick()? as u64)
     }
 

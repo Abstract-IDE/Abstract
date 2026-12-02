@@ -162,7 +162,24 @@ fn invalid_buffer_errors() {
     let b = Buffer::from_id(99999);
     assert!(!b.is_valid());
     assert!(matches!(b.line_count(), Err(Error::Api(_))));
+    assert!(matches!(b.changedtick(), Err(Error::Api(_))));
+    assert!(b.mark('"').is_err());
     assert!(b.set_lines(.., ["x"]).is_err());
+}
+
+/// An unloaded buffer still answers. (While Neovim quits, its changedtick
+/// is -1: an error from `changedtick`, never a panic. Only `getout()` does
+/// that, so it can't be shown here.)
+#[nvim_oxi::test]
+fn unloaded_buffer_answers() {
+    let b = Buffer::create(true, false).unwrap();
+    b.set_lines(.., ["a"]).unwrap();
+    assert!(b.changedtick().is_ok());
+    wl_nvim::vimscript::command(&format!("bunload! {}", b.id())).unwrap();
+    assert!(b.is_valid() && !b.is_loaded());
+    assert!(b.changedtick().is_ok());
+    assert_eq!(b.line_count().unwrap(), 0);
+    assert!(!wl_nvim::editor::exiting());
 }
 
 #[nvim_oxi::test]

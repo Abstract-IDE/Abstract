@@ -13,6 +13,13 @@ pub fn mode() -> String {
     api::get_mode().mode.to_string_lossy().into_owned()
 }
 
+/// Whether Neovim is quitting (`v:exiting` is set). Buffers are being
+/// unloaded then, while scheduled callbacks and timers still run (Neovim
+/// waits for language servers to stop): don't draw, don't prompt.
+pub fn exiting() -> bool {
+    vvar::<crate::Value>("exiting").is_ok_and(|v| !v.is_nil())
+}
+
 /// Whether Neovim is waiting for input (a pending operator, a prompt).
 pub fn is_blocking() -> bool {
     api::get_mode().blocking
