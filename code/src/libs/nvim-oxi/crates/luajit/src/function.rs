@@ -18,14 +18,33 @@ where
     type Callback =
         Box<dyn Fn(*mut State) -> Result<c_int, crate::Error> + 'static>;
 
-    unsafe extern "C" fn c_fun(lstate: *mut State) -> c_int {
+    unsafe extern "C-unwind" fn c_fun(lstate: *mut State) -> c_int {
         let fun = {
             let idx = ffi::lua_upvalueindex(1);
             let upv = ffi::lua_touserdata(lstate, idx) as *mut Callback;
             &**upv
         };
 
-        fun(lstate).unwrap_or_else(|err| utils::push_error(&err, lstate))
+        // This is "C-unwind": LuaJIT raises errors by unwinding (on x64),
+        // and an unwind out of an "C" function makes Rust abort Neovim. A
+        // Rust panic must not leave it either: it becomes a Lua error (the
+        // panic hook has seen it by then).
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
+            || fun(lstate),
+        ));
+        match result {
+            Ok(Ok(n)) => n,
+            Ok(Err(err)) => utils::push_error(&err, lstate),
+            Err(panic) => {
+                let msg = panic
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| panic.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown panic".to_owned());
+                drop(panic);
+                utils::push_error(&format!("Rust panic: {msg}"), lstate)
+            },
+        }
     }
 
     unsafe {

@@ -253,3 +253,77 @@ fn recreate_replaces() {
     assert_eq!(first.borrow().len(), 0);
     assert_eq!(second.borrow().len(), 1);
 }
+
+/// Commands of every shape plugins define (Vimscript and Lua): listing them
+/// must work whatever they are.
+#[nvim_oxi::test]
+fn list_reads_every_kind_of_command() {
+    let mut defs: Vec<String> = Vec::new();
+    for (i, addr) in ["lines", "arguments", "buffers", "loaded_buffers", "windows", "tabs", "quickfix", "other"]
+        .iter()
+        .enumerate()
+    {
+        defs.push(format!("command! -range -addr={addr} Addr{} echo", (b'A' + i as u8) as char));
+    }
+    defs.extend(
+        [
+            "command! -range=% RangeAll echo",
+            "command! -range=5 RangeN echo",
+            "command! -count Count0 echo",
+            "command! -count=3 CountN echo",
+            "command! -nargs=* -complete=file -bar -register -keepscript Vim echo",
+            "command! -nargs=1 -complete=custom,getcompletion CustomV echo",
+            "command! -nargs=1 -complete=customlist,getcompletion ListV echo",
+            "command! -nargs=? -complete=custom,v:lua.tostring LuaV echo",
+            "command! -buffer BufLocal echo",
+        ]
+        .map(String::from),
+    );
+    for d in &defs {
+        vimscript::command(d).unwrap();
+    }
+    vimscript::command(
+        r#"lua vim.api.nvim_create_user_command("LuaFn", function() end, {
+            nargs = "*", range = true, desc = "lua", preview = function() return 0 end,
+            complete = function() return {} end })"#,
+    )
+    .unwrap();
+    vimscript::command(
+        r#"lua vim.api.nvim_create_user_command("LuaCount", function() end, { count = 2, addr = "buffers" })"#,
+    )
+    .unwrap();
+    let all = command::list().unwrap();
+    for name in [
+        "AddrA", "AddrH", "RangeAll", "RangeN", "Count0", "CountN", "Vim", "CustomV", "ListV", "LuaV", "LuaFn",
+        "LuaCount",
+    ] {
+        assert!(all.iter().any(|c| c.name == name), "{name} missing");
+    }
+}
+
+/// A panic in a Rust callback must come back to Neovim as an error, not
+/// abort Neovim (unwinding out of the C trampoline would).
+#[nvim_oxi::test]
+fn panicking_callback_is_an_error() {
+    Command::new("Panics").create(|_| panic!("boom in a command")).unwrap();
+    let err = vimscript::command("Panics").unwrap_err();
+    assert!(err.to_string().contains("boom in a command"), "{err}");
+    // Neovim is still fine afterwards.
+    assert_eq!(vimscript::eval::<i64>("1 + 1").unwrap(), 2);
+}
+
+/// A Rust callback's error is raised in Lua (LuaJIT unwinds through the
+/// Rust trampoline): Lua sees it, Neovim lives on.
+#[nvim_oxi::test]
+fn failing_callback_is_a_lua_error() {
+    use nvim_oxi::api::{self, opts::CreateCommandOpts};
+    api::create_user_command(
+        "Fails",
+        |_| Err::<(), _>(std::io::Error::other("bad callback")),
+        &CreateCommandOpts::default(),
+    )
+    .unwrap();
+    let err = vimscript::command("Fails").unwrap_err();
+    assert!(err.to_string().contains("bad callback"), "{err}");
+    assert_eq!(vimscript::eval::<i64>("1 + 1").unwrap(), 2);
+}

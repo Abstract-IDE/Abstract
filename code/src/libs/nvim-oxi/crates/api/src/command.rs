@@ -87,7 +87,9 @@ pub fn get_commands(
         err,
         Ok({
             cmds.into_iter()
-                .map(|(_, cmd)| CommandInfos::from_object(cmd).unwrap())
+                .map(|(_, cmd)| CommandInfos::from_object(cmd))
+                .collect::<core::result::Result<Vec<_>, _>>()?
+                .into_iter()
         })
     )
 }
@@ -171,7 +173,9 @@ impl Buffer {
             err,
             Ok({
                 cmds.into_iter()
-                    .map(|(_, cmd)| CommandInfos::from_object(cmd).unwrap())
+                    .map(|(_, cmd)| CommandInfos::from_object(cmd))
+                    .collect::<core::result::Result<Vec<_>, _>>()?
+                    .into_iter()
             })
         )
     }

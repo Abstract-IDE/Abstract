@@ -51,6 +51,7 @@ the test suite.
 | `OpenTermOpts` | `force_crlf` was missing; added. | all |
 | `CreateCommandOpts` | field was named `register_`; the key is `register`. | all |
 | `GetExtmarksOpts` | field was named `ty`; the key is `type` (builder method is still `ty`). | all |
+| `SetHighlightOpts` | `ctermfg`/`ctermbg` took a string, which Neovim reads as a colour *name* (`"243"` is rejected); they take a `u8` number. | all |
 
 The last two happened to produce the right bits by luck; the derive macro now
 hashes raw identifiers (`r#type`) under their real name so the mirrors can be
@@ -80,6 +81,29 @@ calls passed arguments in the wrong registers:
   `conceal`, `dim`, `overline`, `nocombine`, `underdashed`, `underdotted`,
   `underdouble`, `link`, `ctermfg`, `ctermbg`). The old `underdash`,
   `underdot`, `underlineline` never matched a real key and are deprecated.
+
+### Errors and panics never take Neovim down
+
+Upstream turns several unexpected answers from Neovim into panics, and a
+panic inside a callback (or a callback's error) aborted Neovim:
+
+- **Lua FFI is `"C-unwind"`** (`crates/luajit/src/ffi.rs`, the callback
+  trampoline in `crates/luajit/src/function.rs`, the `#[plugin]` entry point).
+  On x86-64 LuaJIT raises errors by unwinding the stack, and an unwind out of
+  an `extern "C"` function makes Rust abort, so any Rust callback that
+  returned `Err` (a keymap, autocmd, user command, decoration provider; also
+  when its arguments failed to decode) killed Neovim. mlua declares the same
+  functions `"C-unwind"`.
+- **The trampoline catches panics** and raises them as a Lua error
+  (`Rust panic: ..`) instead of unwinding into Lua.
+- **Getters return errors.** `Buffer::get_changedtick`/`line_count`/
+  `get_offset`, `Window::get_height`/`get_width`/`get_number` and
+  `TabPage::get_number` `expect`ed a non-negative answer, but an unloaded
+  buffer (every buffer while Neovim exits) answers -1 for its changedtick.
+- **Decoders return errors.** `get_commands()` (global and per-buffer),
+  `Buffer::get_extmarks` and the map form of `get_hl()` `unwrap`ped each
+  entry; `echo`, `Buffer::call` and `Window::call` panicked on an
+  unexpected object kind.
 
 ### Tests
 

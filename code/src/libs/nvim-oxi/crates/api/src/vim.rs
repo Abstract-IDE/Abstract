@@ -185,7 +185,11 @@ where
                 message_id.into_string_unchecked()
             })
         },
-        other => panic!("Unexpected object kind: {other:?}"),
+        other => {
+            return Err(Error::custom(format!(
+                "unexpected object kind: {other:?}"
+            )));
+        },
     })
 }
 
@@ -360,11 +364,13 @@ pub fn get_hl(
         .unwrap_or(false);
 
     if is_map {
-        let iter = dict.into_iter().map(|(hl_name, hl_infos)| {
-            let infos = HighlightInfos::from_object(hl_infos).unwrap();
-            (hl_name, infos)
-        });
-        Ok(GetHlInfos::Map(iter))
+        let map = dict
+            .into_iter()
+            .map(|(hl_name, hl_infos)| {
+                Ok((hl_name, HighlightInfos::from_object(hl_infos)?))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        Ok(GetHlInfos::Map(map.into_iter()))
     } else {
         HighlightInfos::from_object(dict.into())
             .map(GetHlInfos::Single)

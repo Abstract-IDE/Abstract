@@ -219,27 +219,26 @@ impl Buffer {
         choose!(
             err,
             Ok({
-                extmarks.into_iter().map(|tuple| {
-                    let mut iter =
-                        Array::from_object(tuple).unwrap().into_iter();
-                    let id =
-                        u32::from_object(iter.next().expect("id is present"))
-                            .unwrap();
-                    let row = usize::from_object(
-                        iter.next().expect("row is present"),
-                    )
-                    .unwrap();
-                    let col = usize::from_object(
-                        iter.next().expect("col is present"),
-                    )
-                    .unwrap();
-                    let infos = iter
-                        .next()
-                        .map(ExtmarkInfos::from_object)
-                        .transpose()
-                        .unwrap();
-                    (id, row, col, infos)
-                })
+                extmarks
+                    .into_iter()
+                    .map(|tuple| {
+                        let mut iter = Array::from_object(tuple)?.into_iter();
+                        let mut next = || {
+                            iter.next().ok_or_else(|| {
+                                Error::custom("extmark is missing a field")
+                            })
+                        };
+                        let id = u32::from_object(next()?)?;
+                        let row = usize::from_object(next()?)?;
+                        let col = usize::from_object(next()?)?;
+                        let infos = iter
+                            .next()
+                            .map(ExtmarkInfos::from_object)
+                            .transpose()?;
+                        Ok((id, row, col, infos))
+                    })
+                    .collect::<Result<Vec<_>>>()?
+                    .into_iter()
             })
         )
     }
