@@ -13,7 +13,8 @@ use wp_window::{self};
 use crate::{
     core::{
         configs::Config,
-        keymaps, //
+        keymaps,
+        plugin_keymaps, //
     },
     plugins::lazy,
     utils::{
@@ -91,13 +92,15 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Keeps the cwd at the current file's project root.
     wp_root::setup(Default::default());
     wp_terminal::setup(Default::default());
+    plugin_keymaps::terminal_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
     wp_window::setup();
-    keymaps::MAPPING.signal(keymaps::Key::AbstractWindow);
+    plugin_keymaps::window_keys()?;
     wp_whitespace::setup(Default::default());
     wp_statusline::setup(Default::default());
     // Abstract previews images and videos in Seek.
     wp_seek::setup(wp_seek::Config { preview_media: true, ..Default::default() });
+    plugin_keymaps::seek_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
 
     // Registration for testing our panic handler

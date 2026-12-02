@@ -50,7 +50,7 @@ enum Source {
     File(PathBuf),
     /// An image/video/PDF shown as media.
     Media(PathBuf),
-    Buffer(i64),
+    Buffer(Buffer),
     /// Lines made for a list-mode result (see [`sources::Show`]), by key.
     Text(String),
     Empty,
@@ -63,7 +63,7 @@ enum Feed {
     /// The rest of a file.
     File(BufReader<File>),
     /// A buffer.
-    Buffer(i64),
+    Buffer(Buffer),
 }
 
 pub struct Preview {
@@ -136,9 +136,9 @@ impl Preview {
                 Source::Media(ctx.root.join(path))
             },
             Target::File { path } | Target::Match { path, .. } => Source::File(ctx.root.join(path)),
-            Target::Buffer { bufnr, .. } => Source::Buffer(*bufnr),
+            Target::Buffer { bufnr, .. } => Source::Buffer(Buffer::from_id(*bufnr)),
             Target::Line { .. } => match ctx.lines_buf {
-                Some(b) => Source::Buffer(b.id()),
+                Some(b) => Source::Buffer(b),
                 None => Source::Empty,
             },
             _ => Source::Empty,
@@ -152,7 +152,7 @@ impl Preview {
         }
         let line = match &entry.target {
             Target::Match { lnum, .. } | Target::Line { lnum, .. } => Some(*lnum),
-            Target::Buffer { bufnr, .. } => Some(nvim::call::<usize>("last_line", *bufnr)?),
+            Target::Buffer { bufnr, .. } => Some(nvim::last_line(Buffer::from_id(*bufnr))),
             _ => None,
         };
         // Enough to show the target line centred, plus the margin.
@@ -242,13 +242,11 @@ impl Preview {
             Source::Buffer(b) => buffer_feed(*b, need)?,
             Source::File(path) => {
                 // An open buffer shows its current (possibly unsaved) content.
-                let display = path.to_string_lossy().to_string();
-                let loaded: i64 = nvim::call("loaded_buffer", display.as_str())?;
-                if loaded > 0 {
+                if let Some(loaded) = nvim::loaded_buffer(path)? {
                     buffer_feed(loaded, need)?
                 } else {
                     match open_file(path, need) {
-                        Ok((feed, lines)) => (feed, lines, nvim::call("filetype", display.as_str())?),
+                        Ok((feed, lines)) => (feed, lines, nvim::filetype(path)?),
                         Err(note) => (Feed::Done, vec![note], String::new()),
                     }
                 }
@@ -279,8 +277,7 @@ impl Preview {
                 Feed::File(reader) => read_lines(reader, n),
                 Feed::Buffer(buf) => {
                     let from = self.loaded.get();
-                    let (lines, _, count): (Vec<String>, String, usize) =
-                        nvim::call("buffer_lines", (*buf, from, from + n))?;
+                    let (lines, _, count) = nvim::buffer_lines(*buf, from, from + n)?;
                     let done = from + lines.len() >= count;
                     (lines.into_iter().map(cut_line).collect(), done)
                 },
@@ -310,8 +307,8 @@ fn mib(bytes: u64) -> String {
 }
 
 /// The first `need` lines of buffer `b`, its filetype, and the rest to come.
-fn buffer_feed(b: i64, need: usize) -> Result<(Feed, Vec<String>, String)> {
-    let (lines, ft, count): (Vec<String>, String, usize) = nvim::call("buffer_lines", (b, 0, need))?;
+fn buffer_feed(b: Buffer, need: usize) -> Result<(Feed, Vec<String>, String)> {
+    let (lines, ft, count) = nvim::buffer_lines(b, 0, need)?;
     let feed = if lines.len() < count { Feed::Buffer(b) } else { Feed::Done };
     Ok((feed, lines.into_iter().map(cut_line).collect(), ft))
 }

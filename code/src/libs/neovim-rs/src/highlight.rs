@@ -19,6 +19,9 @@ pub struct Highlight {
     pub bg: Option<u32>,
     /// Special colour (underlines).
     pub sp: Option<u32>,
+    /// Colours (0-255) for terminals without `termguicolors`.
+    pub ctermfg: Option<u8>,
+    pub ctermbg: Option<u8>,
     pub bold: bool,
     pub italic: bool,
     pub underline: bool,
@@ -70,6 +73,12 @@ pub fn set_in(ns: Option<Namespace>, name: &str, hl: &Highlight) -> Result<()> {
     }
     if let Some(c) = sp.as_deref() {
         b.special(c);
+    }
+    if let Some(c) = hl.ctermfg {
+        b.ctermfg(c);
+    }
+    if let Some(c) = hl.ctermbg {
+        b.ctermbg(c);
     }
     if let Some(blend) = hl.blend {
         b.blend(blend.min(100));
@@ -126,6 +135,8 @@ pub fn get(name: &str, resolve: bool) -> Result<Highlight> {
         fg: i.foreground,
         bg: i.background,
         sp: i.special,
+        ctermfg: i.ctermfg.and_then(|c| u8::try_from(c).ok()),
+        ctermbg: i.ctermbg.and_then(|c| u8::try_from(c).ok()),
         bold: i.bold.unwrap_or(false),
         italic: i.italic.unwrap_or(false),
         underline: i.underline.unwrap_or(false),

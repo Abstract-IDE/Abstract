@@ -61,7 +61,7 @@ require("root").info()  -- { root, kind, marker, explicit, workspace, vcs, packa
 require("root").cd()
 ```
 
-From Rust: `wp_root::root_of(path)`.
+From Rust: `wp_root::root_of(path)`, `cd()`, `refresh()` and `info()`.
 
 ## Configuration
 

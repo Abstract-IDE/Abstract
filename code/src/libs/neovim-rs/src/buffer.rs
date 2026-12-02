@@ -150,6 +150,12 @@ impl Buffer {
         Ok(backend::buf(self).set_name(name)?)
     }
 
+    /// Mark `name` as `(row, col)`: 1-based row, 0-based byte column;
+    /// `(0, 0)` when it isn't set (`'"'` is where the cursor last was).
+    pub fn mark(self, name: char) -> Result<(usize, usize)> {
+        Ok(backend::buf(self).get_mark(name)?)
+    }
+
     /// A buffer-local option.
     pub fn option<T: FromValue>(self, name: &str) -> Result<T> {
         option::get_in(name, Scope::Buffer(self))

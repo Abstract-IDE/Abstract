@@ -221,26 +221,9 @@ M.snacks_picker = --@snacks_picker
 
 M.abstract_seek = --@abstract_seek
 {
-    -- Also in insert mode: pressing a key again from Seek's prompt closes it.
-    mode = { "n", "i" },
-    { "<M-f>",      function() require("seek").open({ mode = "files" }) end,                               desc = "Find Files /project" },
-    { "<M-F>",      function() require("seek").open({ mode = "files", cwd = vim.fn.expand("%:p:h") }) end, desc = "Find Files /current" },
-    { "<M-b>",      function() require("seek").open({ mode = "buffers" }) end,                             desc = "Buffers" },
-    { "<M-g>",      group = _G.ABSTRACT_PLUGIN_GROUP.find },
-    { "<M-g><M-g>", function() require("seek").open({ mode = "grep" }) end,                                desc = "Find word /project" },
-    { "<M-g>g",     function() require("seek").open({ mode = "grep" }) end,                                desc = "Find word /project" },
-    { "<M-g><M-w>", function() require("seek").grep_word() end,                                            desc = "Find under Visual selection or word", mode = { "n", "x", "i" } },
-    { "<M-g>w",     function() require("seek").grep_word() end,                                            desc = "Find under Visual selection or word", mode = { "n", "x", "i" } },
-    { "<M-g>l",     function() require("seek").open({ mode = "lines" }) end,                               desc = "Search Buffer Lines" },
-    { "<M-g>r",     function() require("seek").open({ mode = "recent" }) end,                              desc = "Recent Files" },
-    { "<M-g>c",     function() require("seek").open({ mode = "commands" }) end,                            desc = "Commands" },
-    { "<M-g>m",     function() require("seek").open({ mode = "keymaps" }) end,                             desc = "Mappings" },
-    { "<M-g>h",     function() require("seek").open({ mode = "help" }) end,                                desc = "Help" },
-    {
-        mode = { "n" },
-        { "<Leader>m",  group = _G.ABSTRACT_PLUGIN_GROUP.manager },
-        { "<Leader>mp", function() require("seek").open({ mode = "projects" }) end,                       desc = "Projects" },
-    },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); these are their groups.
+    { "<M-g>",     group = _G.ABSTRACT_PLUGIN_GROUP.find,    mode = { "n", "i" } },
+    { "<Leader>m", group = _G.ABSTRACT_PLUGIN_GROUP.manager, mode = { "n" } },
 }
 --@end
 
@@ -248,24 +231,10 @@ M.markview = --@markview
 {}
 --@end
 
-M.abstract_window = --@abstract_window
-{
-    mode = { "i", "n", "t" },
-    { "<M-m>", function() require("window").maximize() end, desc = "Window maximizer /toggle" },
-}
---@end
-
 M.abstract_terminal = --@abstract_terminal
 {
-    mode = { "i", "n", "t" },
-    { "<M-t>",      group = _G.ABSTRACT_PLUGIN_GROUP.terminal },
-    { "<M-t><M-t>", "<CMD>AbstractTerminal toggle<CR>",            desc = "Terminal /toggle" },
-    {
-        mode = { "t" },
-        { "<M-t>n",     function() require("terminal").new() end,  desc = "Open new terminal" },
-        { "<M-t><M-h>", function() require("terminal").prev() end, desc = "Goto previous terminal" },
-        { "<M-t><M-l>", function() require("terminal").next() end, desc = "Goto next terminal" },
-    },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<M-t>", group = _G.ABSTRACT_PLUGIN_GROUP.terminal, mode = { "i", "n", "t" } },
 }
 --@end
 

@@ -297,7 +297,7 @@ colour; the dimmed background is
 | `preview.rs`  | what a result shows (file, buffer, line), into a `CodeView`  |
 | `actions.rs`  | opening results, quickfix                                    |
 | `config.rs`   | options                                                      |
-| `helpers.lua` | Neovim API helpers (buffers, filetype, jumps, quickfix)      |
+| `nvim.rs`     | what Seek asks Neovim (buffers, filetype, jumps, quickfix)   |
 
 All of the UI — the modal window, frame, prompt, preview, icons — comes from
 ab-nui (`Surface`, `Frame`, `BufferInput`, `CodeView`, `icons`).

@@ -74,3 +74,12 @@ fn blend_and_namespaces() {
     highlight::set_in(Some(ns), "NrsNs", &Highlight::fg(0x0000ff)).unwrap();
     assert_eq!(highlight::get("NrsNs", true).unwrap().fg, None);
 }
+
+#[nvim_oxi::test]
+fn cterm_colours() {
+    let hl = Highlight { fg: Some(0x767676), ctermfg: Some(243), ctermbg: Some(0), ..Default::default() };
+    highlight::set("NrsCterm", &hl).unwrap();
+    let got = highlight::get("NrsCterm", true).unwrap();
+    assert_eq!((got.ctermfg, got.ctermbg), (Some(243), Some(0)));
+    assert_eq!(got.fg, Some(0x767676));
+}

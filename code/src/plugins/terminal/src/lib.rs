@@ -5,6 +5,10 @@
 //! theming all come from the UI library. Only one terminal float is visible
 //! at a time; the others stay alive, hidden, and can be cycled through.
 //!
+//! - [`setup`] with a [`Config`]; from Lua, `require("terminal").setup({ .. })`
+//! - [`toggle`], [`new`], [`next`], [`prev`], [`close`] — also
+//!   `:AbstractTerminal <action>` and `require("terminal").<action>()`
+//!
 //! [`Popup`]: wp_ui::widget::Popup
 
 mod config;
@@ -14,3 +18,4 @@ mod terminal;
 
 pub use config::Config;
 pub use init::{config, setup};
+pub use terminal::{close, new, next, prev, toggle};

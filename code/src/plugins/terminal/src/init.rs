@@ -48,9 +48,9 @@ fn try_setup(config: Config) -> Result<()> {
 fn run(cmd: &str) -> Result<()> {
     match cmd {
         "toggle" => terminal::toggle(),
-        "new" => terminal::new_terminal(),
-        "next" => terminal::cycle(1, true),
-        "prev" => terminal::cycle(-1, true),
+        "new" => terminal::new(),
+        "next" => terminal::next(),
+        "prev" => terminal::prev(),
         "close" => terminal::close(),
         other => Err(Error::invalid(format!("unknown command \"{other}\""))),
     }
@@ -80,9 +80,9 @@ fn export_api() -> Result<()> {
 
     let actions: [(&str, Action); 5] = [
         ("toggle", terminal::toggle),
-        ("new", terminal::new_terminal),
-        ("next", || terminal::cycle(1, true)),
-        ("prev", || terminal::cycle(-1, true)),
+        ("new", terminal::new),
+        ("next", terminal::next),
+        ("prev", terminal::prev),
         ("close", terminal::close),
     ];
     for (name, action) in actions {

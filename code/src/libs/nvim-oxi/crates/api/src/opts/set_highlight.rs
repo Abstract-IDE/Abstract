@@ -89,10 +89,12 @@ pub struct SetHighlightOpts {
     #[builder(skip)]
     bg: Object,
 
-    #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]
+    // A 0-255 colour number: Neovim reads a string as a colour name.
+    #[builder(argtype = "u8", inline = "({0} as Integer).into()")]
     ctermfg: Object,
 
-    #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]
+    // A 0-255 colour number: Neovim reads a string as a colour name.
+    #[builder(argtype = "u8", inline = "({0} as Integer).into()")]
     ctermbg: Object,
 
     #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]
@@ -199,10 +201,12 @@ pub struct SetHighlightOpts {
     #[builder(skip)]
     bg: Object,
 
-    #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]
+    // A 0-255 colour number: Neovim reads a string as a colour name.
+    #[builder(argtype = "u8", inline = "({0} as Integer).into()")]
     ctermfg: Object,
 
-    #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]
+    // A 0-255 colour number: Neovim reads a string as a colour name.
+    #[builder(argtype = "u8", inline = "({0} as Integer).into()")]
     ctermbg: Object,
 
     #[builder(argtype = "&str", inline = "types::String::from({0}).into()")]

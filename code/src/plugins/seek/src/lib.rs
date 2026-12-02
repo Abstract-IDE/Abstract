@@ -82,11 +82,11 @@ pub fn config() -> Config {
 }
 
 fn try_setup() -> Result<()> {
-    nvim::call::<()>("highlights", ())?;
+    nvim::define_highlights()?;
     // Colorschemes clear highlight links; put ours back.
     let group = ui::augroup("AbstractSeek")?;
     ui::autocmd(&["ColorScheme"], None, Some(group), |_| {
-        let _ = nvim::call::<()>("highlights", ());
+        let _ = nvim::define_highlights();
     })?;
     track_visits(group)?;
     // Open the database (and forget what is too old) off the main thread.
@@ -122,8 +122,8 @@ fn track_visits(group: wl_nvim::Augroup) -> Result<()> {
         static LAST: RefCell<String> = const { RefCell::new(String::new()) };
     }
     ui::autocmd(&["BufEnter"], None, Some(group), |args| {
-        let path: String = nvim::call("file_of", args.buf.id()).unwrap_or_default();
-        if path.is_empty() || LAST.with(|l| *l.borrow() == path) {
+        let Some(path) = nvim::file_of(args.buf) else { return };
+        if LAST.with(|l| *l.borrow() == path) {
             return;
         }
         store::record_visit(&path);
@@ -189,7 +189,7 @@ pub fn close() {
 
 /// Grep for the visual selection, or the word under the cursor.
 pub fn grep_word() -> Result<()> {
-    let word: String = nvim::call("selection_or_word", ())?;
+    let word = nvim::selection_or_word()?;
     open(Some(Mode::Grep), Some(word), None)
 }
 

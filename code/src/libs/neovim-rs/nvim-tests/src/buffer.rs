@@ -178,3 +178,14 @@ fn is_loaded() {
     let b = Buffer::scratch().unwrap();
     assert!(b.is_loaded());
 }
+
+#[nvim_oxi::test]
+fn marks() {
+    let b = buf_with(&["one", "two", "three"]);
+    b.set_current().unwrap();
+    assert_eq!(b.mark('a').unwrap(), (0, 0));
+    wl_nvim::Window::current().set_cursor(2, 1).unwrap();
+    wl_nvim::vimscript::command("normal! ma").unwrap();
+    assert_eq!(b.mark('a').unwrap(), (2, 1));
+    assert!(b.mark('?').is_err());
+}

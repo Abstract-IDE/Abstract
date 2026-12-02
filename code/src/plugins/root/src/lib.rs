@@ -14,7 +14,7 @@
 //! - [`setup`] with a [`Config`]; from Lua, `require("root").setup({ .. })`
 //!   applies the table over the current config
 //!
-//! From Rust: [`root_of`].
+//! From Rust: [`root_of`], [`cd`], [`refresh`], [`info`].
 
 mod config;
 pub mod detect;
@@ -76,6 +76,26 @@ pub fn root_of(path: &Path) -> Option<PathBuf> {
     .flatten()
 }
 
+/// Move the cwd to the current file's project root now (also with
+/// `auto_cd = false`).
+pub fn cd() -> Result<()> {
+    match on_enter(current_buf(), true)? {
+        Some(_) => Ok(()),
+        None => Err(Error::invalid("Root: not in a project")),
+    }
+}
+
+/// Forget every cached root and look again for the current file.
+pub fn refresh() -> Result<()> {
+    with_state(|s| s.detector.clear());
+    on_enter(current_buf(), false).map(|_| ())
+}
+
+/// Show what was found for the current file, and why.
+pub fn info() -> Result<()> {
+    show_info()
+}
+
 fn try_setup(cfg: Config) -> Result<()> {
     let markers = Markers::new(&cfg.explicit, &cfg.workspace, &cfg.package);
     STATE.with(|s| *s.borrow_mut() = Some(State { cfg, detector: Detector::new(markers, home()) }));
@@ -112,15 +132,9 @@ fn try_setup(cfg: Config) -> Result<()> {
         },
         |args| {
             let res = match args.fargs.first().map(String::as_str).unwrap_or("info") {
-                "info" => show_info(),
-                "cd" => on_enter(current_buf(), true).and_then(|moved| match moved {
-                    Some(_) => Ok(()),
-                    None => Err(Error::invalid("Root: not in a project")),
-                }),
-                "refresh" => {
-                    with_state(|s| s.detector.clear());
-                    on_enter(current_buf(), false).map(|_| ())
-                },
+                "info" => info(),
+                "cd" => cd(),
+                "refresh" => refresh(),
                 other => Err(Error::invalid(format!("Root: unknown action \"{other}\" (info, cd, refresh)"))),
             };
             report(res);

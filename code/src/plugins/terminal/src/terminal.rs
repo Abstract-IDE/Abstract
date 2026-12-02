@@ -178,11 +178,11 @@ pub fn toggle() -> Result<()> {
         }
         Ok(false)
     })?;
-    if none { new_terminal() } else { Ok(()) }
+    if none { new() } else { Ok(()) }
 }
 
 /// Create a new terminal and show it.
-pub fn new_terminal() -> Result<()> {
+pub fn new() -> Result<()> {
     with_state(|state| {
         state.prune();
         if let Some(i) = state.visible() {
@@ -218,7 +218,7 @@ pub fn new_terminal() -> Result<()> {
 
 /// Show the next (`step = 1`) or previous (`step = -1`) terminal. Does
 /// nothing unless a terminal float is on screen.
-pub fn cycle(step: isize, wrap: bool) -> Result<()> {
+fn cycle(step: isize, wrap: bool) -> Result<()> {
     with_state(|state| {
         state.prune();
         let len = state.terms.len() as isize;
@@ -237,6 +237,16 @@ pub fn cycle(step: isize, wrap: bool) -> Result<()> {
         remember_mode(state, visible);
         show(state, next as usize)
     })
+}
+
+/// Show the next terminal (wrapping round), if one is on screen.
+pub fn next() -> Result<()> {
+    cycle(1, true)
+}
+
+/// Show the previous terminal (wrapping round), if one is on screen.
+pub fn prev() -> Result<()> {
+    cycle(-1, true)
 }
 
 /// Close the current terminal (killing its shell). If it was on screen, the

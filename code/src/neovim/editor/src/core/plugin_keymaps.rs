@@ -1,0 +1,92 @@
+//! Keys for Abstract's own plugins, mapped straight to their Rust APIs: a
+//! C-API mapping with a Rust callback, no Lua on the way. which-key lists
+//! them by their `desc`; only the group names are which-key's (the
+//! `abstract_*` sections of `keymaps.lua`).
+
+use std::path::PathBuf;
+
+use wl_nvim::{KeymapOpts, Mode, keymap, vimscript};
+use wp_seek::Mode as Seek;
+use wp_ui::Result;
+use wp_ui::view::{Level, NotifyOptions, notify};
+
+use Mode::{Insert as I, Normal as N, Terminal as T, Visual as X};
+
+struct Key {
+    modes: &'static [Mode],
+    lhs: &'static str,
+    desc: &'static str,
+    run: fn() -> Result<()>,
+}
+
+const fn key(modes: &'static [Mode], lhs: &'static str, desc: &'static str, run: fn() -> Result<()>) -> Key {
+    Key { modes, lhs, desc, run }
+}
+
+fn seek(mode: Seek) -> Result<()> {
+    wp_seek::open(Some(mode), None, None)
+}
+
+/// The directory of the current file (the cwd when there is none).
+fn file_dir() -> Option<PathBuf> {
+    vimscript::call::<String>("expand", ("%:p:h",)).ok().filter(|d| !d.is_empty()).map(PathBuf::from)
+}
+
+/// Pressed again from Seek's prompt (insert mode), a key closes it.
+const SEEK: &[Key] = &[
+    key(&[N, I], "<M-f>", "Find Files /project", || seek(Seek::Files)),
+    key(&[N, I], "<M-F>", "Find Files /current", || wp_seek::open(Some(Seek::Files), None, file_dir())),
+    key(&[N, I], "<M-b>", "Buffers", || seek(Seek::Buffers)),
+    key(&[N, I], "<M-g><M-g>", "Find word /project", || seek(Seek::Grep)),
+    key(&[N, I], "<M-g>g", "Find word /project", || seek(Seek::Grep)),
+    key(&[N, X, I], "<M-g><M-w>", "Find under Visual selection or word", wp_seek::grep_word),
+    key(&[N, X, I], "<M-g>w", "Find under Visual selection or word", wp_seek::grep_word),
+    key(&[N, I], "<M-g>l", "Search Buffer Lines", || seek(Seek::Lines)),
+    key(&[N, I], "<M-g>r", "Recent Files", || seek(Seek::Recent)),
+    key(&[N, I], "<M-g>c", "Commands", || seek(Seek::Commands)),
+    key(&[N, I], "<M-g>m", "Mappings", || seek(Seek::Keymaps)),
+    key(&[N, I], "<M-g>h", "Help", || seek(Seek::Help)),
+    key(&[N], "<Leader>mp", "Projects", || seek(Seek::Projects)),
+];
+
+const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
+
+const TERMINAL: &[Key] = &[
+    key(&[I, N, T], "<M-t><M-t>", "Terminal /toggle", wp_terminal::toggle),
+    key(&[T], "<M-t>n", "Open new terminal", wp_terminal::new),
+    key(&[T], "<M-t><M-h>", "Goto previous terminal", wp_terminal::prev),
+    key(&[T], "<M-t><M-l>", "Goto next terminal", wp_terminal::next),
+];
+
+fn map(plugin: &'static str, keys: &[Key]) -> wl_nvim::Result<()> {
+    for k in keys {
+        let opts = KeymapOpts { silent: true, desc: Some(k.desc.into()), ..Default::default() };
+        for &mode in k.modes {
+            let run = k.run;
+            keymap::set_fn(mode, k.lhs, &opts, move || report(plugin, run()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Show an error from a key, where there is no caller to return it to.
+fn report(plugin: &str, res: Result<()>) {
+    if let Err(e) = res {
+        let opts = NotifyOptions { title: Some(plugin.into()), level: Level::Error, ..Default::default() };
+        if notify(e.to_string(), opts).is_err() {
+            wl_nvim::editor::err_writeln(&format!("{plugin}: {e}"));
+        }
+    }
+}
+
+pub fn seek_keys() -> wl_nvim::Result<()> {
+    map("Seek", SEEK)
+}
+
+pub fn window_keys() -> wl_nvim::Result<()> {
+    map("Window", WINDOW)
+}
+
+pub fn terminal_keys() -> wl_nvim::Result<()> {
+    map("Terminal", TERMINAL)
+}

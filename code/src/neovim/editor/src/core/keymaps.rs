@@ -15,7 +15,6 @@ pub enum Key {
     //
     AbstractSeek,
     AbstractTerminal,
-    AbstractWindow,
     CodeRunner,
     Dap,
     GitGraph,

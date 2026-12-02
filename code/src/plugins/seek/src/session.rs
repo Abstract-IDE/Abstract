@@ -63,7 +63,7 @@ pub struct Session {
     root: PathBuf,
     origin_win: Window,
     origin_buf: Buffer,
-    /// The buffer lines mode searches (see `helpers.lines_buffer`).
+    /// The buffer lines mode searches (see `helpers::lines_buffer`).
     lines_buf: Option<Buffer>,
     /// The line to start lines mode on (the cursor's, or the last one seen).
     origin_line: usize,
@@ -128,11 +128,10 @@ impl Session {
         let cfg = Rc::new(cfg);
         let origin_win = Window::current();
         let origin_buf = origin_win.buffer()?;
-        let lines_buf =
-            helpers::call::<i64>("lines_buffer", origin_buf.id()).ok().filter(|b| *b > 0).map(Buffer::from_id);
+        let lines_buf = helpers::lines_buffer(origin_buf);
         let origin_line = match lines_buf {
             Some(b) if b == origin_buf => origin_win.cursor().map(|(r, _)| r.max(1)).unwrap_or(1),
-            Some(b) => helpers::call::<usize>("last_line", b.id()).unwrap_or(1),
+            Some(b) => helpers::last_line(b),
             None => 1,
         };
         let root = match opts.cwd {
@@ -460,15 +459,10 @@ impl Session {
             },
             Mode::Buffers => {
                 let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
-                let list: Vec<mlua::Table> = helpers::call("buffers", self.origin_buf.id()).unwrap_or_default();
                 m.extend(
-                    list.into_iter()
-                        .filter_map(|b| {
-                            let bufnr = b.get::<i64>("bufnr").ok()?;
-                            let modified = b.get::<bool>("modified").unwrap_or(false);
-                            let name = b.get::<String>("name").unwrap_or_default();
-                            Some(Entry::new(Target::Buffer { bufnr, modified }, name))
-                        })
+                    helpers::buffers(self.origin_buf)
+                        .into_iter()
+                        .map(|b| Entry::new(Target::Buffer { bufnr: b.buf, modified: b.modified }, b.name))
                         .collect(),
                 );
                 m.complete();

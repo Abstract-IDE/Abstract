@@ -3,9 +3,9 @@
 use std::path::Path;
 use std::rc::Rc;
 
-use wl_nvim::vimscript;
+use wl_nvim::{Dict, vimscript};
+use wp_ui::Result;
 use wp_ui::nvim::Buffer;
-use wp_ui::{Result, lua};
 
 use crate::entry::{Entry, Target};
 use crate::nvim;
@@ -53,7 +53,7 @@ pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> 
         Target::File { path } => Ok(vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?),
         Target::Match { path, lnum, col } => {
             vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?;
-            nvim::call("jump", (*lnum, *col))
+            nvim::jump(*lnum, *col)
         },
         Target::Buffer { bufnr, .. } => Ok(vimscript::command(&format!("{} {bufnr}", how.buffer_cmd()))?),
         Target::Line { lnum, indent } => {
@@ -63,7 +63,7 @@ pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> 
                     vimscript::command(&format!("{} {}", how.buffer_cmd(), buf.id()))?;
                 }
             }
-            nvim::call("jump", (*lnum, *indent))
+            nvim::jump(*lnum, *indent)
         },
         Target::Command { .. } | Target::Keymap { .. } | Target::Help { .. } | Target::Project { .. } => {
             crate::sources::choose(&entry.target, how)
@@ -73,39 +73,38 @@ pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> 
 
 /// Send every result to the quickfix list and open it.
 pub fn quickfix(entries: &[Rc<Entry>], title: &str, root: &Path, lines_buf: Option<Buffer>) -> Result<()> {
-    let l = lua::lua()?;
-    let items = l.create_table()?;
+    let file = |path: &str| root.join(path).to_string_lossy().into_owned();
     // Only results that are places: files, matches, buffers and lines.
-    let places = entries.iter().filter(|e| {
-        matches!(e.target, Target::File { .. } | Target::Match { .. } | Target::Buffer { .. } | Target::Line { .. })
-    });
-    for (i, e) in places.enumerate() {
-        let item = l.create_table()?;
-        match &e.target {
-            Target::File { path } => {
-                item.set("filename", root.join(path).to_string_lossy().to_string())?;
-                item.set("lnum", 1)?;
-                item.set("text", path.as_str())?;
-            },
-            Target::Match { path, lnum, col } => {
-                item.set("filename", root.join(path).to_string_lossy().to_string())?;
-                item.set("lnum", *lnum)?;
-                item.set("col", col + 1)?;
-                item.set("text", e.text.as_str())?;
-            },
-            Target::Buffer { bufnr, .. } => {
-                item.set("bufnr", *bufnr)?;
-                item.set("lnum", nvim::call::<usize>("last_line", *bufnr)?)?;
-                item.set("text", e.text.as_str())?;
-            },
-            Target::Line { lnum, .. } => {
-                item.set("bufnr", lines_buf.map(|b| b.id()).unwrap_or(0))?;
-                item.set("lnum", *lnum)?;
-                item.set("text", e.text.as_str())?;
-            },
-            _ => continue,
-        }
-        items.set(i + 1, item)?;
-    }
-    nvim::call("quickfix", (title, items))
+    let items = entries
+        .iter()
+        .filter_map(|e| {
+            let mut item = Dict::new();
+            match &e.target {
+                Target::File { path } => {
+                    item.insert("filename", file(path));
+                    item.insert("lnum", 1);
+                    item.insert("text", path.as_str());
+                },
+                Target::Match { path, lnum, col } => {
+                    item.insert("filename", file(path));
+                    item.insert("lnum", *lnum as i64);
+                    item.insert("col", *col as i64 + 1);
+                    item.insert("text", e.text.as_str());
+                },
+                Target::Buffer { bufnr, .. } => {
+                    item.insert("bufnr", *bufnr);
+                    item.insert("lnum", nvim::last_line(Buffer::from_id(*bufnr)) as i64);
+                    item.insert("text", e.text.as_str());
+                },
+                Target::Line { lnum, .. } => {
+                    item.insert("bufnr", lines_buf.map_or(0, |b| b.id()));
+                    item.insert("lnum", *lnum as i64);
+                    item.insert("text", e.text.as_str());
+                },
+                _ => return None,
+            }
+            Some(item)
+        })
+        .collect();
+    nvim::quickfix(title, items)
 }
