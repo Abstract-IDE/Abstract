@@ -1,19 +1,22 @@
 [package]
-name = "abspm"
-version = { workspace = true }
-edition = { workspace = true }
+name         = "abspm"
+description  = "Abstract's plugin manager: plugins declared in Rust, loaded on demand"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
 
 [dependencies]
-chrono      = { workspace = true }
-dirs        = { workspace = true }
-futures     = { workspace = true }
-git2        = { workspace = true }
-hex         = { workspace = true }
-parking_lot = { workspace = true }
-sha2        = { workspace = true }
-shellexpand = { workspace = true }
-toml        = { workspace = true }
+# Neovim through our gateway; mlua only for the Lua values plugins hand around
+# (config chunks, key tables, `package.loaders`).
+wl_nvim    = { workspace = true }
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }
+# The lockfile.
+serde      = { workspace = true }
+serde_json = { workspace = true }
+toml       = { workspace = true }
 
 [dev-dependencies]
-tempfile    = { workspace = true }
-tokio-test  = { workspace = true }
+tempfile = { workspace = true }
