@@ -12,8 +12,9 @@ and indentation for Dart code in Vim.
 
 return {
     "dart-lang/dart-vim-plugin",
-    lazy = true,
-    ft = { "dart" },
+    lazy = {
+        ft = { "dart" },
+    },
     config = function()
         vim.g.dart_html_in_string = "v.true"
         vim.g.dart_style_guide = 2

@@ -17,7 +17,9 @@ now it moved to https://github.com/catgoose/nvim-colorizer.lua
 
 return {
     "catgoose/nvim-colorizer.lua",
-    event = { "BufReadPre", "BufNewFile", "InsertEnter" },
+    lazy = {
+        event = { "BufReadPre", "BufNewFile", "InsertEnter" },
+    },
     opts = {
         user_default_options = {
             names = false,

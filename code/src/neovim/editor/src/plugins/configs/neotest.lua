@@ -11,7 +11,7 @@ An extensible framework for interacting with tests within NeoVim.
 
 return {
     "nvim-neotest/neotest",
-    dependencies = {"antoinemadec/FixCursorHold.nvim"},
+    dependencies = { "antoinemadec/FixCursorHold.nvim" },
     config = function()
 
     end,

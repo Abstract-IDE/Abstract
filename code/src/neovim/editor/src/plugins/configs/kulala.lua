@@ -10,10 +10,12 @@ A minimal REST-Client Interface for Neovim.
 
 local spec = {
     "mistweaverco/kulala.nvim",
-    lazy = true,
-    ft = "http",
+    lazy = {
+        -- `rest` and SessionLoadPost (its session hook) from its own lazy.lua
+        ft = { "http", "rest" },
+        event = { "SessionLoadPost" },
+    },
 }
-
 spec.config = function()
     require("kulala").setup({
         split_direction = "horizontal",

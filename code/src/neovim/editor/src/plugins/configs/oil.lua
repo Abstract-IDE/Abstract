@@ -11,9 +11,10 @@ Neovim file explorer: edit your filesystem like a buffer
 
 local spec = {
     "stevearc/oil.nvim",
-    --[[@rs keys=$MAPPING, ]]
+    lazy = {
+        --[[@rs keys = $MAPPING, ]]
+    },
 }
-
 spec.opts = {
     default_file_explorer = true,
     columns = {

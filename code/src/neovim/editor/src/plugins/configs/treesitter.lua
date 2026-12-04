@@ -10,11 +10,9 @@ Nvim Treesitter configurations and abstraction layer
 --]]
 
 local spec = {
-    'nvim-treesitter/nvim-treesitter',
-    lazy = false,
-    build = ':TSUpdate',
+    "nvim-treesitter/nvim-treesitter",
+    build = ":TSUpdate",
 }
-
 spec.init = function()
     local register = vim.treesitter.language.register
     register("html", { "htmldjango" })
@@ -26,7 +24,7 @@ spec.config = function()
     require('nvim-treesitter').setup({
         -- Directory to install parsers and queries to (prepended to `runtimepath` to have priority)
         -- NOTE!: Remember to run vim.opt.runtimepath:append("/some/path/to/store/parsers")
-        -- NOTE!: we are adding to rtp using lazy.nvim
+        -- NOTE!: abspm puts it on the runtimepath (Config::rtp_prepend)
         install_dir = "--[[@rs $NVIM_TS_HOME ]]"
     })
 end

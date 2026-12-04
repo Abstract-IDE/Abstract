@@ -10,13 +10,6 @@ to inject LSP diagnostics, code actions, and more via Lua.
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 --]]
 
-local _ = --@spec
-{
-    "nvimtools/none-ls.nvim",
-    lazy = true,
-}
---@end
-
 -- NOTE:
 -- we need the IIFE for scoping (to avoid local name collisions), so prefix with ;
 --@setup
@@ -69,7 +62,6 @@ local _ = --@spec
 
     -- === HOVER === --
     -- https://github.com/nvimtools/none-ls.nvim/tree/main/lua/null-ls/builtins/hover
-
 
     -- setup null-ls
     null.setup({ debug = false, sources = sources })

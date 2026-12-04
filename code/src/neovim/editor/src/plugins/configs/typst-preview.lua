@@ -12,10 +12,11 @@ Low latency preview with cross jump between code and preview.
 
 return {
     "chomosuke/typst-preview.nvim",
+    lazy = {
+        ft = { "typst" },
+        event = { "LspAttach" },
+    },
     version = "1.*",
-    lazy = true,
-    ft = { "typst" },
-    event = { "LspAttach" },
     opts = {
         debug = false,
         open_cmd = nil,

@@ -12,7 +12,9 @@ the UI for messages, cmdline and the popupmenu.
 
 return {
     "folke/noice.nvim",
-    event = "VeryLazy",
+    lazy = {
+        event = "VeryLazy",
+    },
     opts = {
         lsp = {
             signature = { enabled = false },

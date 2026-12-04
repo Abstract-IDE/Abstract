@@ -13,10 +13,11 @@ anywhere in a document with as few keystrokes as possible
 
 local spec = {
     "smoka7/hop.nvim",
+    lazy = {
+        --[[@rs keys = $MAPPING, ]]
+    },
     version = "*",
-    --[[@rs keys= $MAPPING, ]]
 }
-
 spec.opts = {
     keys = "qwertyuiopasdfghjklzxcvbnm",
     jump_on_sole_occurrence = false,

@@ -13,8 +13,9 @@ Deep buffer integration for Git
 
 return {
     "lewis6991/gitsigns.nvim",
-    lazy = true,
-    event = { "BufReadPre", "BufNewFile", "InsertEnter" },
+    lazy = {
+        event = { "BufReadPre", "BufNewFile", "InsertEnter" },
+    },
     opts = {
         signs = {
             add = { text = "│" },

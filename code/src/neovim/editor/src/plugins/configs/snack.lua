@@ -12,10 +12,7 @@ A collection of small QoL plugins for Neovim.
 local spec = {
     "folke/snacks.nvim",
     priority = 1000,
-    lazy = false,
-
 }
-
 local configs = {}
 
 spec.config = function()
@@ -426,6 +423,11 @@ configs.dashboard = {
     enabled = true,
     width = 40,
     sections = function()
+        -- The "startup" section shows these; without them it requires
+        -- lazy.nvim's stats module. Read now (when the dashboard draws): abspm's
+        -- startup time is only final once snacks' own setup is long done.
+        require("snacks.dashboard").lazy_stats = require("abspm").stats()
+
         local header = function()
             local _header = ""
             _header = _header .. "┃█████       " .. "\n"
@@ -463,7 +465,7 @@ configs.dashboard = {
                 { icon = " ", key = "s", desc = "Sessions", action = session },
                 { icon = " ", key = "f", desc = "Find File", action = function() require("seek").open({ mode = "files" }) end },
                 { icon = " ", key = "g", desc = "Find Text", action = function() require("seek").open({ mode = "grep" }) end },
-                { icon = "󰒲 ", key = "L", desc = "Lazy", action = ":Lazy", enabled = package.loaded.lazy ~= nil },
+                { icon = "󰒲 ", key = "L", desc = "Plugins", action = ":Abspm", enabled = true },
                 { icon = " ", key = "q", desc = "Quit", action = ":qa" },
             },
             {

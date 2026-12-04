@@ -12,7 +12,8 @@ run and visualize code actions with Telescope.
 
 return {
     "rachartier/tiny-code-action.nvim",
-    lazy = true,
-    event = { "LspAttach" },
+    lazy = {
+        event = { "LspAttach" },
+    },
     opts = {},
 }

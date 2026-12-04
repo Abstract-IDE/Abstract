@@ -13,11 +13,8 @@ specially made for roshnivim with Tree-sitter support.
 local spec = {
     "Abstract-IDE/Abstract-cs",
     branch = "rewrite-2",
-    lazy = false,
     priority = 1000,
 }
-
-
 spec.config = function()
     require("abstract_cs").setup()
     -- setup() clears and sets the highlights itself, not through

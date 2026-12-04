@@ -7,17 +7,6 @@ Extension to mason.nvim that makes it easier to use lspconfig with mason.nvim.
 ────────────────────────────────────────────────
 --]]
 
-
-local _ = --@spec
-{
-    "mason-org/mason-lspconfig.nvim",
-    lazy = true,
-    dependencies = {
-        { "neovim/nvim-lspconfig", lazy = true },
-    },
-}
---@end
-
 --@setup
 require("mason-lspconfig").setup({
     automatic_enable = {

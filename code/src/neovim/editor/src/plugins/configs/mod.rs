@@ -1,4 +1,16 @@
-// Plugins with multi-plugin coordination (lua_section! / signal + template vars)
-pub mod mason;
-pub mod mini_comment;
-pub mod snack;
+//! Plugins declared (and configured) in Rust: each a type implementing
+//! `PluginConfig`. The `.lua` files beside them are spec files.
+
+mod mini_icons;
+mod nio;
+mod nui;
+mod plenary;
+mod schemastore;
+mod web_devicons;
+
+pub use mini_icons::MiniIcons;
+pub use nio::Nio;
+pub use nui::Nui;
+pub use plenary::Plenary;
+pub use schemastore::SchemaStore;
+pub use web_devicons::WebDevicons;

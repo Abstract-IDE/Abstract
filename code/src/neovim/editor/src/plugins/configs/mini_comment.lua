@@ -12,12 +12,11 @@ Part of 'mini.nvim' library.
 
 local spec = {
     "nvim-mini/mini.comment",
-    version = '*', -- Stable
+    version = "*",
     dependencies = {
-        --[[@rs $TS_CONTEXT_COMMENTSTRING, ]]
+        { "JoosepAlviste/nvim-ts-context-commentstring", lazy = true },
     },
 }
-
 spec.config = function()
     --[[@rs $HOOK_SETUP ]]
 

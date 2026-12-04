@@ -30,7 +30,6 @@ wp_statusline = { workspace = true }
 
 # 3rd parties libraries
 anyhow             = { workspace = true }
-git2               = { workspace = true }
 nvim-oxi           = { workspace = true }
 mlua               = { workspace = true }
 once_cell          = { workspace = true }

@@ -16,7 +16,7 @@ use crate::{
         keymaps,
         plugin_keymaps, //
     },
-    plugins::lazy,
+    plugins,
     utils::{
         constants::NVIM_DATA_HOME,
         runtime,
@@ -85,7 +85,7 @@ fn plugins_init() -> wl_nvim::Result<()> {
 
 fn plugins_setup() -> wl_nvim::Result<()> {
     wp_autogood::Init::new().keymaps().autocmds();
-    lazy::PluginManager::new()?;
+    plugins::manager::setup()?;
 
     // Detects each buffer's indentation.
     wp_indent::setup();
@@ -105,7 +105,7 @@ fn plugins_setup() -> wl_nvim::Result<()> {
 
     // Registration for testing our panic handler
     panic_test()?;
-    // NOTE: this must be called after initilizing PluginManager as mapping depends on external plugin key-map
+    // NOTE: this must be called after the plugin manager's setup, as mapping depends on external plugin key-maps
     // setup which-key for builtin keymaps (keymaps that don't depends on 3rd parties plugins)
     keymaps::MAPPING.register_all()?;
 

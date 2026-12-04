@@ -12,7 +12,9 @@ Use your nvim tabs as a workspace multiplexer!
 
 return {
     "nanozuki/tabby.nvim",
-    event = { "TabEnter", "TabLeave", "TabNew", "TabClosed" },
+    lazy = {
+        event = { "TabEnter", "TabLeave", "TabNew", "TabClosed" },
+    },
     config = function()
         local tab = function()
             local tabs = tostring(#vim.api.nvim_list_tabpages())

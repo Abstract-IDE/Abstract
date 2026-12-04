@@ -11,8 +11,10 @@ VS Code-like renaming UI for Neovim, writen in Lua.
 
 return {
     "filipdutescu/renamer.nvim",
+    lazy = {
+        event = { "LspAttach" },
+    },
     branch = "master",
-    event = { "LspAttach" },
     config = function()
         local mappings_utils = require("renamer.mappings.utils")
         require("renamer").setup({

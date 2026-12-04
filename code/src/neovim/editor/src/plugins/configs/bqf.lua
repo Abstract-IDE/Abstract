@@ -10,8 +10,7 @@ Better quickfix window in Neovim, polish old quickfix window.
 --]]
 
 return {
-    'kevinhwang91/nvim-bqf',
-    lazy = false,
+    "kevinhwang91/nvim-bqf",
     opts = {
         auto_enable = true,
         auto_resize_height = true,

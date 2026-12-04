@@ -10,9 +10,7 @@ A hackable markdown, Typst, latex, html(inline) & YAML previewer for Neovim
 
 local spec = {
     "OXY2DEV/markview.nvim",
-    lazy = false,
 }
-
 spec.config = function()
     require("markview").setup({
         -- experimental = {

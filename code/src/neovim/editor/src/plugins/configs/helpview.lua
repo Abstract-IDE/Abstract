@@ -11,6 +11,8 @@ An impractical way to view vimdoc/help files
 
 return {
     "OXY2DEV/helpview.nvim",
-    ft = "help",
+    lazy = {
+        ft = "help",
+    },
     opts = {},
 }

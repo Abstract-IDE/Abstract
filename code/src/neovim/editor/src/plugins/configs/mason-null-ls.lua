@@ -8,14 +8,6 @@ mason-null-ls bridges mason.nvim with the null-ls plugin
 ────────────────────────────────────────────────
 --]]
 
-local _ = --@spec
-{
-    "jay-babu/mason-null-ls.nvim",
-    lazy = true,
-    event = { "BufReadPre", "BufNewFile" },
-}
---@end
-
 --@setup
 require("mason-null-ls").setup({
     -- A list of sources to install if they're not already installed.

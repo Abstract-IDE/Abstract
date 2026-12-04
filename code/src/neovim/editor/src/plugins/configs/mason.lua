@@ -4,23 +4,24 @@
 Plugin: mason.nvim
 Source: https://github.com/mason-org/mason.nvim
 
-Git Graph plugin for neovim.
+Portable package manager for Neovim: LSP servers, DAP servers, linters and formatters.
 ────────────────────────────────────────────────
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 --]]
 
 local M = {
     "mason-org/mason.nvim",
-    lazy = true,
-    event = { "CmdlineEnter", "BufRead", "BufNewFile", "InsertEnter" },
+    lazy = {
+        event = { "CmdlineEnter", "BufRead", "BufNewFile", "InsertEnter" },
+    },
+    -- configured by this file's config, after mason (see the --[[@rs]] setups below)
     dependencies = {
-        --[[@rs $NONE_LS_SPEC, ]]
-        --[[@rs $LSPCONFIG_SPEC, ]]
-        --[[@rs $NULL_LS_SPEC, ]]
-        --[[@rs $NVIM_DAP_SPEC, ]]
+        { "nvimtools/none-ls.nvim", lazy = true },
+        { "mason-org/mason-lspconfig.nvim", lazy = true, dependencies = { "neovim/nvim-lspconfig" } },
+        { "jay-babu/mason-null-ls.nvim", lazy = { event = { "BufReadPre", "BufNewFile" } } },
+        { "jay-babu/mason-nvim-dap.nvim", lazy = true },
     },
 }
-
 M.config = function()
     require("mason").setup({
         log_level = vim.log.levels.INFO,

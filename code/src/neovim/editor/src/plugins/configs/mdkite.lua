@@ -22,7 +22,6 @@ local spec = {
     "selimacerbas/mdkite.nvim",
     dependencies = { "selimacerbas/kitehost.nvim" },
 }
-
 spec.config = function()
     require("mdkite").setup({
         -- all optional; sane defaults shown

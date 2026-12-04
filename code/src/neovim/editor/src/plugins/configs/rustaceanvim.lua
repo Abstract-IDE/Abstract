@@ -13,9 +13,7 @@ A heavily modified fork of rust-tools.nvim
 local spec = {
     "mrcjkb/rustaceanvim",
     version = "^6",
-    lazy = false,
 }
-
 --- The rust-analyzer to run for the current buffer's project.
 ---
 --- Prefers the one that ships with the project's own toolchain

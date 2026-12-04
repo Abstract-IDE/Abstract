@@ -11,9 +11,10 @@ implementation, declaration and references calls in floating windows.
 
 local spec = {
     "rmagatti/goto-preview",
-    event = { "LspAttach" },
+    lazy = {
+        event = { "LspAttach" },
+    },
 }
-
 spec.config = function()
     require("goto-preview").setup({
         width = 80,

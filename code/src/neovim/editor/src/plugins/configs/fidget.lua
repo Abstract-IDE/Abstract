@@ -11,8 +11,9 @@ Source: https://github.com/j-hui/fidget.nvim
 
 return {
     "j-hui/fidget.nvim",
-    lazy = true,
-    event = { "LspAttach" },
+    lazy = {
+        event = { "LspAttach" },
+    },
     opts = {
         notification = {
             window = {

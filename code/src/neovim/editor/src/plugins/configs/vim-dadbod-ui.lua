@@ -1,16 +1,20 @@
 --[[
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ────────────────────────────────────────────────
-Plugin: SchemaStore.nvim
-Source: https://github.com/b0o/SchemaStore.nvim
+Plugin: vim-dadbod-ui
+Source: https://github.com/kristijanhusak/vim-dadbod-ui
 
-A Neovim plugin that provides the SchemaStore
-catalog for use with jsonls and yamlls.
+Simple UI for vim-dadbod (https://github.com/tpope/vim-dadbod),
+the Vim plugin for interacting with databases.
 ────────────────────────────────────────────────
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 --]]
 
 return {
-    "b0o/schemastore.nvim",
+    "kristijanhusak/vim-dadbod-ui",
     lazy = true,
+    -- Before its plugin/ script, which reads it.
+    init = function()
+        vim.g.db_ui_use_nerd_fonts = 1
+    end,
 }

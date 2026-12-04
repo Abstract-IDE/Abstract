@@ -1,3 +1,4 @@
 pub mod configs;
-pub mod lazy;
+pub mod manager;
+pub mod registry;
 pub mod spec;

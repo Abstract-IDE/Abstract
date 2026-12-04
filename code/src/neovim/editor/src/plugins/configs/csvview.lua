@@ -11,9 +11,10 @@ With this plugin, you can easily view and edit CSV files within Neovim.
 --]]
 
 return {
-    'hat0uma/csvview.nvim',
-    lazy = true,
-    ft = "csv",
+    "hat0uma/csvview.nvim",
+    lazy = {
+        ft = "csv",
+    },
     opts = {
         view = {
             ---@type integer

@@ -11,9 +11,8 @@ Neovim plugin to manage the file system and other tree like structures.
 local spec = {
     "nvim-neo-tree/neo-tree.nvim",
     branch = "v3.x",
-    lazy = false, -- neo-tree will lazily load itself
+    -- (neo-tree loads its parts lazily itself)
 }
-
 spec.config = function()
     require("neo-tree").setup({
         default_component_configs = {

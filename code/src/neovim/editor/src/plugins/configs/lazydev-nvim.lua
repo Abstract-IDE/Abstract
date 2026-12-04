@@ -12,9 +12,10 @@ lazily updating your workspace libraries.
 
 local spec = {
     "folke/lazydev.nvim",
-    ft = "lua",
+    lazy = {
+        ft = "lua",
+    },
 }
-
 spec.opts = {
     library = {
         -- See the configuration section for more details

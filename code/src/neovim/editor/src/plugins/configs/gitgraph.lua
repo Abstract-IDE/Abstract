@@ -10,10 +10,11 @@ Git Graph plugin for neovim.
 
 local spec = {
     "isakbm/gitgraph.nvim",
+    lazy = {
+        event = { "CmdlineEnter", "BufRead", "BufNewFile", "InsertEnter" },
+    },
     dependencies = { "sindrets/diffview.nvim" },
-    event = { "CmdlineEnter", "BufRead", "BufNewFile", "InsertEnter" },
 }
-
 spec.config = function()
     require('gitgraph').setup({
         symbols = {

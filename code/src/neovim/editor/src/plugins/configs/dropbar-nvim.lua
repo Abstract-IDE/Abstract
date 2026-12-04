@@ -11,17 +11,14 @@ IDE-like breadcrumbs, out of the box
 
 local spec = {
     "Bekaboo/dropbar.nvim",
-    event = { "BufRead" },
-    lazy = true,
-
-    -- optional, but required for fuzzy finder support
+    lazy = {
+        event = { "BufRead" },
+    },
+    -- fuzzy finding in its menus
     dependencies = {
-        'nvim-telescope/telescope-fzf-native.nvim',
-        build = 'make',
-        lazy = true,
+        { "nvim-telescope/telescope-fzf-native.nvim", build = "make", lazy = true },
     },
 }
-
 spec.config = function()
     local sources = require('dropbar.sources')
 

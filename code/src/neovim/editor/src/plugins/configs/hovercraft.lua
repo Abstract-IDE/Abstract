@@ -12,10 +12,10 @@ It brings a few providers out of the box, such as a LSP, as well as a Dictionary
 
 local spec = {
     "patrickpichler/hovercraft.nvim",
-    lazy = true,
-    --[[@rs keys=$MAPPING, ]]
+    lazy = {
+        --[[@rs keys = $MAPPING, ]]
+    },
 }
-
 spec.config = function()
     return {
         providers = {

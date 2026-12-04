@@ -13,10 +13,11 @@ it manages projects like in intellij but without being slow
 
 local spec = {
     "CRAG666/code_runner.nvim",
-    event = { "BufRead", "BufNewFile", },
-    cmd = "RunCode",
+    lazy = {
+        event = { "BufRead", "BufNewFile" },
+        cmd = "RunCode",
+    },
 }
-
 spec.config = function()
     --[[@rs $MAPPING_SET ]]
 end

@@ -1,44 +1,67 @@
-// ── Plugin Spec System ──
+// ── Plugin Config Chunks ──
 //
-// Two macros to define plugins:
+// A plugin's Lua configuration, as an abspm chunk: produced (templated) and
+// run only when the plugin loads.
 //
-//   lua_spec!("plugin.lua")
-//   lua_spec!("plugin.lua", &[("VAR", "value")])
-//   lua_spec!(raw r#"{ "author/plugin", lazy = true }"#)
+//   lua!("configs/plugin.lua")
+//   lua!("configs/plugin.lua", &[("VAR", "value")])
 //
 // One macro for section extraction:
 //
-//   lua_section!("sub_plugin.lua", "spec")
+//   lua_section!("sub_plugin.lua", "setup")
 //   lua_section!("sub_plugin.lua", "setup", &[("VAR", "value")])
 
 use crate::utils::trace;
 
-pub struct SpecInfo {
-    pub spec: &'static str,
-    pub file: &'static str,
-    pub spec_line: u32,
+/// The config chunk in `$path` (relative to the calling file), its
+/// `--[[@rs $VAR ]]` markers filled from `$args`. Nothing is read or
+/// evaluated until the plugin loads: the args are expressions evaluated
+/// then (they must not capture locals).
+#[macro_export]
+macro_rules! lua {
+    ($path:literal) => {
+        $crate::lua!($path, &[])
+    };
+    ($path:literal, $args:expr) => {
+        ::wp_abspm::Chunk {
+            name: $path,
+            file: file!(),
+            line: line!(),
+            code: || {
+                let parsed = $crate::plugins::spec::parse_lua(include_str!($path), $args, $path, file!(), line!());
+                format!("--@src:{}\n{parsed}", $path)
+            },
+        }
+    };
 }
 
+/// Abstract's plugins, as a [`wp_abspm::Registry`]:
+///
+/// ```ignore
+/// registry! {
+///     "configs/abstract-cs.lua",                          // a Lua spec file
+///     "configs/markview.lua" { MAPPING_SET: value },      // with its `--[[@rs $VAR ]]` values
+///     configs::Nui,                                       // a type implementing `PluginConfig`
+/// }
+/// ```
+///
+/// Each path is read when building (`include_str!`): a wrong one is a
+/// compile error, and rust-analyzer flags it as you type.
 #[macro_export]
-macro_rules! lua_spec {
-    // Inline Lua string (legacy)
-    (raw $spec:expr) => {
-        $crate::plugins::spec::SpecInfo { spec: $spec, file: file!(), spec_line: line!() }
+macro_rules! registry {
+    (@add $r:expr ;) => { $r };
+    (@add $r:expr ; $path:literal { $($var:ident : $val:expr),* $(,)? } $(, $($rest:tt)*)?) => {
+        $crate::registry!(@add $r.lua($crate::lua!($path, &[$((stringify!($var), $val)),*])) ; $($($rest)*)?)
     };
-    // File, no args
-    ($path:literal) => {{
-        let content = include_str!($path);
-        let parsed = $crate::plugins::spec::parse_lua(content, &[], $path, file!(), line!());
-        let tagged = format!("(function()\n--@src:{}\n{parsed}\nend)()", $path);
-        $crate::plugins::spec::SpecInfo { spec: Box::leak(tagged.into_boxed_str()), file: file!(), spec_line: line!() }
-    }};
-    // File with args
-    ($path:literal, $args:expr) => {{
-        let content = include_str!($path);
-        let parsed = $crate::plugins::spec::parse_lua(content, $args, $path, file!(), line!());
-        let tagged = format!("(function()\n--@src:{}\n{parsed}\nend)()", $path);
-        $crate::plugins::spec::SpecInfo { spec: Box::leak(tagged.into_boxed_str()), file: file!(), spec_line: line!() }
-    }};
+    (@add $r:expr ; $path:literal $(, $($rest:tt)*)?) => {
+        $crate::registry!(@add $r.lua($crate::lua!($path)) ; $($($rest)*)?)
+    };
+    (@add $r:expr ; $config:path $(, $($rest:tt)*)?) => {
+        $crate::registry!(@add $r.load($config) ; $($($rest)*)?)
+    };
+    ($($entries:tt)*) => {
+        $crate::registry!(@add ::wp_abspm::Registry::new() ; $($entries)*)
+    };
 }
 
 #[macro_export]

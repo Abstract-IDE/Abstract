@@ -12,17 +12,9 @@ Performant, batteries-included completion plugin for Neovim
 
 local spec = {
     "saghen/blink.cmp",
-    lazy = false,
-    event = { "CmdlineEnter", "InsertEnter" },
-
-    -- use a release tag to download pre-built binaries
-    -- OR build from source, requires nightly-https://rust-lang.github.io/rustup/concepts/channels.html#working-with-nightly-rust
-    -- build = 'cargo build --release',
+    -- Releases ship the prebuilt fuzzy matcher.
     version = "1.*",
-    -- allows extending the providers array elsewhere in your config without having to redefine it
-    opts_extend = { "sources.default" },
 }
-
 spec.opts = {
 
     enabled = function()

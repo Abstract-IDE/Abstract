@@ -20,6 +20,7 @@ local spec = {
         --]]
         {
             "rcarriga/nvim-dap-ui",
+            lazy = true,
             config = function()
                 local dapui = require("dapui")
                 dapui.setup()
@@ -40,20 +41,9 @@ local spec = {
                 end
             end,
         },
-        --[[
-        ────────────────────────────────────────────────
-        Plugin: nvim-dap-virtual-text
-        Source: https://github.com/theHamsta/nvim-dap-virtual-text
-        This plugin adds virtual text support to nvim-dap.
-        ────────────────────────────────────────────────
-        --]]
-        {
-            "theHamsta/nvim-dap-virtual-text",
-            virt_text_pos = 'eol',
-        },
+        "theHamsta/nvim-dap-virtual-text",
     },
 }
-
 spec.config = function()
     --[[@rs $MAPPING_SET ]]
 end

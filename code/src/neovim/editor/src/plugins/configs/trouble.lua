@@ -12,9 +12,10 @@ location list to help you solve all the trouble your code is causing.
 
 local spec = {
     "folke/trouble.nvim",
-    event = { "LspAttach" },
+    lazy = {
+        event = { "LspAttach" },
+    },
 }
-
 spec.config = function()
     --[[@rs $MAPPING_SET ]]
 

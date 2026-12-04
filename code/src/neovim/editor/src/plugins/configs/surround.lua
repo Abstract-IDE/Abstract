@@ -11,8 +11,10 @@ Add/change/delete surrounding delimiter pairs with ease.
 
 return {
     "kylechui/nvim-surround",
+    lazy = {
+        keys = { "c", "s" },
+    },
     version = "*",
-    keys = { "c", "s" },
     opts = {
         keymaps = {
             visual = "S",

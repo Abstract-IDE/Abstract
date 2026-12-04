@@ -11,12 +11,12 @@ Snippet Engine for Neovim written in Lua.
 
 return {
     "L3MON4D3/LuaSnip",
+    lazy = true,
     version = "v2.*",
     build = "make install_jsregexp",
-    lazy = true,
     dependencies = {
-        { "rafamadriz/friendly-snippets", lazy = true },
-        { "Neevash/awesome-flutter-snippets", lazy = true, ft = "dart" },
+        "rafamadriz/friendly-snippets",
+        { "Neevash/awesome-flutter-snippets", lazy = { ft = "dart" } },
     },
     config = function()
         local luasnip = require("luasnip")

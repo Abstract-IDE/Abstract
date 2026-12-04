@@ -11,8 +11,9 @@ Source: https://github.com/pmizio/typescript-tools.nvim
 
 return {
     "pmizio/typescript-tools.nvim",
-    ft = { "javascript", "typescript", "javascriptreact", "typescriptreact" },
-    lazy = true,
+    lazy = {
+        ft = { "javascript", "typescript", "javascriptreact", "typescriptreact" },
+    },
     opts = {
         separate_diagnostic_server = true,
         publish_diagnostic_on = "change",

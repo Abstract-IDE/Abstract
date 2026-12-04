@@ -10,10 +10,11 @@ A simple wrapper around :mksession.
 
 local spec = {
     "Shatur/neovim-session-manager",
-    event = "BufWinEnter",
-    cmd = { "SessionManager" },
+    lazy = {
+        event = "BufWinEnter",
+        cmd = { "SessionManager" },
+    },
 }
-
 spec.config = function()
     require("session_manager").setup({
         sessions_dir = vim.fn.stdpath("data") .. "/.cache/sessions",

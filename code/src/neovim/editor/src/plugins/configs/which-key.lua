@@ -12,10 +12,11 @@ with possible key bindings of the command you started typing.
 
 local spec = {
     "folke/which-key.nvim",
-    event = "VeryLazy",
-    --[[@rs keys = $MAPPING, ]]
+    lazy = {
+        event = "VeryLazy",
+        --[[@rs keys = $MAPPING, ]]
+    },
 }
-
 spec.opts = {
     ---@type false | "classic" | "modern" | "helix"
     preset = "modern",

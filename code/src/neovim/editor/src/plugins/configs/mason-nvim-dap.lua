@@ -6,14 +6,6 @@ mason-nvim-dap bridges mason.nvim with the nvim-dap plugin
 - making it easier to use both plugins together.
 --]==]
 
-local _ = --@spec
-{
-    "jay-babu/mason-nvim-dap.nvim",
-    lazy = true,
-}
---@end
-
-
 --@setup
 require("mason-nvim-dap").setup({
     automatic_installation = false,

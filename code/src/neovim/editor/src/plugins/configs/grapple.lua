@@ -12,8 +12,10 @@ to important files (and their last known cursor location).
 
 return {
     "cbochs/grapple.nvim",
-    event = { "BufReadPost", "BufNewFile" },
-    cmd = "Grapple",
+    lazy = {
+        event = { "BufReadPost", "BufNewFile" },
+        cmd = "Grapple",
+    },
     opts = {
         ---@type boolean
         icons = true,

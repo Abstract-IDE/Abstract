@@ -11,7 +11,8 @@ autopairs for neovim written in lua
 
 return {
     "windwp/nvim-autopairs",
-    lazy = true,
-    event = "InsertEnter",
+    lazy = {
+        event = "InsertEnter",
+    },
     opts = {},
 }

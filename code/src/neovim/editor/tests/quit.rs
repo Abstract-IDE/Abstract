@@ -19,7 +19,7 @@
 //! temporary directory. Plugins and parsers come from the installed ones
 //! (`$XDG_DATA_HOME/nvim/data/{plugins,treesitter}`, or
 //! `ABSTRACT_TEST_PLUGINS` / `ABSTRACT_TEST_TREESITTER`), so nothing is
-//! downloaded: without lazy.nvim installed the test is skipped.
+//! downloaded: without the plugins installed the test is skipped.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -127,8 +127,9 @@ fn quit_with_a_search_and_language_servers_detaching() {
     let treesitter = env::var_os("ABSTRACT_TEST_TREESITTER")
         .map(PathBuf::from)
         .unwrap_or_else(|| installed.join("treesitter"));
-    if !plugins.join("lazy.nvim").is_dir() {
-        eprintln!("skipped: no lazy.nvim in {} (set ABSTRACT_TEST_PLUGINS)", plugins.display());
+    // abspm would clone missing plugins; this test must not download.
+    if !plugins.join("snacks.nvim").is_dir() {
+        eprintln!("skipped: no plugins in {} (set ABSTRACT_TEST_PLUGINS)", plugins.display());
         return;
     }
     build_library();

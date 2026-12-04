@@ -12,10 +12,10 @@ dynamic cursor
 
 local spec = {
     "Abstract-IDE/abstract-cursor",
-    event = { "BufRead" },
-
+    lazy = {
+        event = { "BufRead" },
+    },
 }
-
 spec.opts = {
     Visual = {
         enable = true,
