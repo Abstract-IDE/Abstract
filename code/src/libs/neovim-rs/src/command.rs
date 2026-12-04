@@ -3,7 +3,7 @@
 use nvim_oxi::api::{
     self,
     opts::{CreateCommandOpts, GetCommandsOpts},
-    types::{CommandArgs as OxiArgs, CommandComplete, CommandNArgs, CommandRange},
+    types::{CommandAddr, CommandArgs as OxiArgs, CommandComplete, CommandNArgs, CommandRange},
 };
 
 use crate::backend::{self, CbError, Obj};
@@ -77,6 +77,36 @@ pub enum Complete {
     Fn(Completer),
 }
 
+/// What a command's range or count counts (`-addr=`): lines unless said
+/// otherwise.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Addr {
+    Lines,
+    Arguments,
+    Buffers,
+    LoadedBuffers,
+    Windows,
+    Tabs,
+    Quickfix,
+    /// Anything: numbers are not checked against the buffer's lines.
+    Other,
+}
+
+impl Addr {
+    fn to_backend(self) -> CommandAddr {
+        match self {
+            Addr::Lines => CommandAddr::Lines,
+            Addr::Arguments => CommandAddr::Arguments,
+            Addr::Buffers => CommandAddr::Buffers,
+            Addr::LoadedBuffers => CommandAddr::LoadedBuffers,
+            Addr::Windows => CommandAddr::Windows,
+            Addr::Tabs => CommandAddr::Tabs,
+            Addr::Quickfix => CommandAddr::Quickfix,
+            Addr::Other => CommandAddr::Other,
+        }
+    }
+}
+
 /// What a command's callback is told.
 #[derive(Clone, Debug, Default)]
 pub struct CommandArgs {
@@ -121,6 +151,7 @@ pub struct Command<'a> {
     desc: Option<&'a str>,
     bang: bool,
     range: bool,
+    addr: Option<Addr>,
     bar: bool,
     complete: Option<Complete>,
     buffer: Option<Buffer>,
@@ -128,7 +159,17 @@ pub struct Command<'a> {
 
 impl<'a> Command<'a> {
     pub fn new(name: &'a str) -> Self {
-        Self { name, nargs: None, desc: None, bang: false, range: false, bar: false, complete: None, buffer: None }
+        Self {
+            name,
+            nargs: None,
+            desc: None,
+            bang: false,
+            range: false,
+            addr: None,
+            bar: false,
+            complete: None,
+            buffer: None,
+        }
     }
 
     /// Default: none, or any when it [`complete`](Self::complete)s.
@@ -155,6 +196,12 @@ impl<'a> Command<'a> {
     }
 
     /// Can be followed by `|` and another command.
+    /// What its range counts (`-addr=`).
+    pub fn addr(mut self, addr: Addr) -> Self {
+        self.addr = Some(addr);
+        self
+    }
+
     pub fn bar(mut self) -> Self {
         self.bar = true;
         self
@@ -187,6 +234,9 @@ impl<'a> Command<'a> {
         }
         if self.range {
             o.range(CommandRange::CurrentLine);
+        }
+        if let Some(a) = self.addr {
+            o.addr(a.to_backend());
         }
         if self.bar {
             o.bar(true);

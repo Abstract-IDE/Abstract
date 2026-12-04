@@ -55,9 +55,9 @@ pub mod value;
 pub mod vimscript;
 pub mod window;
 
-pub use autocmd::{Augroup, Autocmd, AutocmdArgs, AutocmdId};
+pub use autocmd::{Augroup, Autocmd, AutocmdArgs, AutocmdId, AutocmdInfo};
 pub use buffer::Buffer;
-pub use command::{Command, CommandArgs, Complete, Nargs};
+pub use command::{Addr, Command, CommandArgs, Complete, Nargs};
 pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};
 pub use highlight::Highlight;

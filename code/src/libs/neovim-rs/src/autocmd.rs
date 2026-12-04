@@ -2,7 +2,7 @@
 
 use nvim_oxi::api::{
     self,
-    opts::{CreateAugroupOpts, CreateAutocmdOpts, ExecAutocmdsOpts},
+    opts::{CreateAugroupOpts, CreateAutocmdOpts, ExecAutocmdsOpts, GetAutocmdsOpts},
     types::AutocmdCallbackArgs,
 };
 
@@ -187,6 +187,101 @@ impl<'a> Autocmd<'a> {
             o.desc(d);
         }
         o
+    }
+}
+
+/// An autocommand, as listed by [`list`].
+#[derive(Clone, Debug)]
+pub struct AutocmdInfo {
+    pub id: Option<AutocmdId>,
+    pub event: String,
+    pub group: Option<Augroup>,
+    pub pattern: String,
+    /// Local to this buffer.
+    pub buffer: Option<Buffer>,
+}
+
+/// The autocommands defined for `events` (every group, every pattern).
+pub fn list<'a>(events: impl IntoIterator<Item = &'a str>) -> Result<Vec<AutocmdInfo>> {
+    let opts = GetAutocmdsOpts::builder().events(events).build();
+    Ok(api::get_autocmds(&opts)?
+        .map(|a| AutocmdInfo {
+            id: a.id.map(AutocmdId),
+            event: a.event,
+            group: a.group.map(Augroup),
+            pattern: a.pattern,
+            buffer: a.buffer.as_ref().map(backend::from_buf),
+        })
+        .collect())
+}
+
+/// Autocommands to fire now, narrowed down: `Exec::new("FileType")
+/// .group(g).buffer(b).data(v).run()`.
+#[must_use = "run() it"]
+pub struct Exec<'a> {
+    event: &'a str,
+    group: Option<Augroup>,
+    buffer: Option<Buffer>,
+    pattern: Option<&'a str>,
+    data: Option<Value>,
+    modeline: bool,
+}
+
+impl<'a> Exec<'a> {
+    pub fn new(event: &'a str) -> Self {
+        Self { event, group: None, buffer: None, pattern: None, data: None, modeline: true }
+    }
+
+    /// Only this group's autocommands.
+    pub fn group(mut self, group: Augroup) -> Self {
+        self.group = Some(group);
+        self
+    }
+
+    /// As if the event happened in this buffer.
+    pub fn buffer(mut self, buf: Buffer) -> Self {
+        self.buffer = Some(buf);
+        self
+    }
+
+    pub fn pattern(mut self, pattern: &'a str) -> Self {
+        self.pattern = Some(pattern);
+        self
+    }
+
+    /// `data` handed to Lua callbacks (`args.data`).
+    pub fn data(mut self, data: Value) -> Self {
+        self.data = Some(data);
+        self
+    }
+
+    /// Whether to process modelines afterwards (default: yes).
+    pub fn modeline(mut self, modeline: bool) -> Self {
+        self.modeline = modeline;
+        self
+    }
+
+    pub fn run(self) -> Result<()> {
+        let mut o = ExecAutocmdsOpts::builder();
+        o.modeline(self.modeline);
+        if let Some(g) = self.group {
+            o.group(g.0);
+        }
+        // Neovim refuses a buffer and a pattern together.
+        match (self.buffer, self.pattern) {
+            (Some(b), _) => {
+                o.buffer(backend::buf(b));
+            },
+            (None, Some(p)) => {
+                o.patterns(p);
+            },
+            (None, None) => {},
+        }
+        if let Some(d) = self.data {
+            o.data(backend::to_object(d));
+        }
+        api::exec_autocmds([self.event], &o.build())?;
+        Ok(())
     }
 }
 
