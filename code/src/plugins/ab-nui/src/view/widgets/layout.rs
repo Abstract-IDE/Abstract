@@ -656,6 +656,8 @@ pub struct Container {
     pad: (u16, u16, u16, u16), // l, t, r, b
     border_hl: Option<Rc<str>>,
     title_hl: Option<Rc<str>>,
+    /// Border and title group while the widget inside has focus.
+    focus_hl: Option<Rc<str>>,
 }
 
 impl Container {
@@ -674,7 +676,15 @@ impl Container {
             pad: (0, 0, 0, 0),
             border_hl: Some(Rc::from(crate::theme::groups::BORDER)),
             title_hl: Some(Rc::from(crate::theme::groups::TITLE)),
+            focus_hl: None,
         }
+    }
+    /// Paint the border and title with `group` while the widget inside has
+    /// focus (for a box around one focusable widget: a field, a dropdown).
+    /// Off by default.
+    pub fn focus_hl(mut self, group: &str) -> Self {
+        self.focus_hl = Some(Rc::from(group));
+        self
     }
     pub fn border(mut self, style: BoxStyle) -> Self {
         self.style = style;
@@ -744,7 +754,7 @@ impl Container {
     }
 
     /// Paint `label` on border row `y`, aligned within the area's top/bottom edge.
-    fn edge_label(&self, canvas: &mut Canvas, area: Area, y: u16, label: &str, pos: EdgeAlign) {
+    fn edge_label(&self, canvas: &mut Canvas, area: Area, y: u16, label: &str, pos: EdgeAlign, hl: Option<Rc<str>>) {
         let label = format!(" {} ", label.trim());
         let lw = crate::text::display_width(&label);
         if lw.saturating_add(2) > area.w {
@@ -755,7 +765,7 @@ impl Container {
             EdgeAlign::Center => area.x + (area.w - lw) / 2,
             EdgeAlign::Right => area.x + area.w - lw - 1,
         };
-        canvas.put_str_clipped(x, y, lw, &label, self.title_hl.clone());
+        canvas.put_str_clipped(x, y, lw, &label, hl.or_else(|| self.title_hl.clone()));
     }
 }
 
@@ -768,6 +778,9 @@ impl Widget for Container {
     }
 
     fn paint(&self, cx: &mut Cx, area: Area, canvas: &mut Canvas) {
+        // Its child is the next to register: focused, when the next one is.
+        let focus = self.focus_hl.clone().filter(|_| cx.will_focus());
+        let border_hl = focus.clone().or_else(|| self.border_hl.clone());
         if let Some(chars) = self.style.chars()
             && area.w >= 2
             && area.h >= 2
@@ -777,23 +790,23 @@ impl Widget for Container {
             let x1 = area.x + area.w - 1;
             let y1 = area.y + area.h - 1;
             for x in x0..=x1 {
-                canvas.set(x, y0, chars.h, self.border_hl.clone());
-                canvas.set(x, y1, chars.h, self.border_hl.clone());
+                canvas.set(x, y0, chars.h, border_hl.clone());
+                canvas.set(x, y1, chars.h, border_hl.clone());
             }
             for y in y0..=y1 {
-                canvas.set(x0, y, chars.v, self.border_hl.clone());
-                canvas.set(x1, y, chars.v, self.border_hl.clone());
+                canvas.set(x0, y, chars.v, border_hl.clone());
+                canvas.set(x1, y, chars.v, border_hl.clone());
             }
-            canvas.set(x0, y0, chars.tl, self.border_hl.clone());
-            canvas.set(x1, y0, chars.tr, self.border_hl.clone());
-            canvas.set(x0, y1, chars.bl, self.border_hl.clone());
-            canvas.set(x1, y1, chars.br, self.border_hl.clone());
+            canvas.set(x0, y0, chars.tl, border_hl.clone());
+            canvas.set(x1, y0, chars.tr, border_hl.clone());
+            canvas.set(x0, y1, chars.bl, border_hl.clone());
+            canvas.set(x1, y1, chars.br, border_hl.clone());
 
             if let Some(title) = &self.title {
-                self.edge_label(canvas, area, y0, title, self.title_pos);
+                self.edge_label(canvas, area, y0, title, self.title_pos, focus.clone());
             }
             if let Some(footer) = &self.footer {
-                self.edge_label(canvas, area, y1, footer, self.footer_pos);
+                self.edge_label(canvas, area, y1, footer, self.footer_pos, focus.clone());
             }
         }
 

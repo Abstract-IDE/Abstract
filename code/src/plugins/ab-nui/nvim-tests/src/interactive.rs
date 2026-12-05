@@ -443,6 +443,124 @@ fn select_esc_is_consumed_when_open_and_hides_when_closed() {
     assert!(!s.is_visible());
 }
 
+#[nvim_oxi::test]
+fn select_searchable_filters_and_bordered_boxes_the_list() {
+    setup();
+    let st = SelectState::new();
+    let chosen = log();
+    let (st2, c2) = (st.clone(), chosen.clone());
+    let (_s, buf) = surf(24, 8, move || {
+        let c2 = c2.clone();
+        col![
+            Select::new(vec!["red".into(), "green".into(), "grey".into()], &st2)
+                .bordered(true)
+                .searchable(true)
+                .on_change(move |i| c2.borrow_mut().push(i.to_string()))
+        ]
+    });
+    feed("<CR>");
+    let rows = trimmed(buf);
+    assert!(rows[1].starts_with('╭'), "boxed: {rows:?}");
+    assert!(rows[2].contains('›'), "the filter row: {rows:?}");
+    // Letters filter (j/k type, they don't move).
+    feed("gr");
+    let rows = trimmed(buf);
+    assert!(rows.iter().any(|r| r.contains("green")) && rows.iter().any(|r| r.contains("grey")));
+    assert!(!rows.iter().any(|r| r.contains("red ")), "red filtered out: {rows:?}");
+    feed("e<BS>ey");
+    let rows = trimmed(buf);
+    assert!(rows.iter().any(|r| r.contains("grey")) && !rows.iter().any(|r| r.contains("green")), "{rows:?}");
+    // <CR> picks the match, by its index among all options.
+    feed("<CR>");
+    assert_eq!(st.selected.get_untracked(), 2);
+    assert_eq!(*chosen.borrow(), v(&["2"]));
+    // <Tab>/<S-Tab> move in the open list (focus stays on the select).
+    feed("<CR><Tab><Tab><S-Tab>");
+    assert!(st.open.get_untracked());
+    feed("<CR>");
+    assert_eq!(st.selected.get_untracked(), 0, "from grey (2): down to red (0), green (1), back to red (0)");
+    // Reopened: the filter starts empty, arrows move.
+    feed("<CR><Down><CR>");
+    assert_eq!(st.selected.get_untracked(), 1, "unfiltered again: down from red (0) is green (1)");
+}
+
+#[nvim_oxi::test]
+fn container_focus_hl_follows_the_focused_child() {
+    setup();
+    let (a, b) = (FieldState::new(""), FieldState::new(""));
+    let (a2, b2) = (a.clone(), b.clone());
+    let (_s, buf) = surf(20, 6, move || {
+        col![
+            Container::new(TextField::new(&a2)).title("A").focus_hl("AbNuiAccent"),
+            Container::new(TextField::new(&b2)).title("B").focus_hl("AbNuiAccent"),
+        ]
+    });
+    assert_eq!(hl_at(buf, 0, 0).as_deref(), Some("AbNuiAccent"));
+    assert_eq!(hl_at(buf, 3, 0).as_deref(), Some("AbNuiBorder"));
+    feed("<Tab>");
+    assert_eq!(hl_at(buf, 0, 0).as_deref(), Some("AbNuiBorder"));
+    assert_eq!(hl_at(buf, 3, 0).as_deref(), Some("AbNuiAccent"));
+}
+
+#[nvim_oxi::test]
+fn text_field_paste_is_opt_in() {
+    setup();
+    let (on, off) = (FieldState::new(""), FieldState::new(""));
+    let (on2, off2) = (on.clone(), off.clone());
+    let (_s, _buf) = surf(20, 2, move || col![TextField::new(&on2).paste(true), TextField::new(&off2)]);
+    let _ = wl_nvim::vimscript::call::<i64>("setreg", ("+", ""));
+    let _ = wl_nvim::vimscript::call::<i64>("setreg", ("\"", "line one\nline two\n"));
+    feed("a<C-v>");
+    assert_eq!(on.value.get_untracked(), "aline one line two");
+    feed("<Tab><C-v>");
+    assert_eq!(off.value.get_untracked(), "", "no paste without .paste(true)");
+}
+
+#[nvim_oxi::test]
+fn key_hints_grid_aligns_columns() {
+    setup();
+    let (_s, buf) = surf(40, 3, || {
+        KeyHints::new(vec![("a", "add"), ("<CR>", "open"), ("dd", "delete it"), ("q", "quit")]).grid(true)
+    });
+    let rows = trimmed(buf);
+    // Cells of `<CR>`'s width + the longest label, 3 apart: 2 per row here.
+    assert_eq!(rows[0], "a    add         <CR> open");
+    assert_eq!(rows[1], "dd   delete it   q    quit");
+}
+
+#[nvim_oxi::test]
+fn surface_on_esc_replaces_hiding() {
+    setup();
+    let asked = log();
+    let a2 = asked.clone();
+    let st = FieldState::new("");
+    let st2 = st.clone();
+    let s = Surface::float(PopupOptions { size: Size::cells(20, 2), ..Default::default() })
+        .unwrap()
+        .on_esc(move || a2.borrow_mut().push("esc".into()));
+    let s = s.show(move || TextField::new(&st2)).unwrap();
+    feed("<Esc>");
+    assert_eq!(*asked.borrow(), v(&["esc"]));
+    assert!(s.is_visible(), "the hook decides; nothing hid the surface");
+}
+
+#[nvim_oxi::test]
+fn paste_goes_to_the_focused_widget_not_the_buffer() {
+    setup();
+    let st = FieldState::new("");
+    let st2 = st.clone();
+    let (_s, buf) = surf(30, 1, move || TextField::new(&st2));
+    lua_run("vim.paste({ 'post', 'gres://h' }, -1)");
+    assert_eq!(st.value.get_untracked(), "post gres://h", "line breaks become spaces");
+    assert_eq!(trimmed(buf), v(&["post gres://h"]), "drawn by the field, not written into the buffer");
+    let modifiable: bool = buf.option("modifiable").unwrap();
+    assert!(!modifiable, "the surface's buffer is locked");
+    // Elsewhere, vim.paste still pastes text.
+    ex("enew");
+    lua_run("vim.paste({ 'plain' }, -1)");
+    assert_eq!(lines(wl_nvim::Buffer::current()), v(&["plain"]));
+}
+
 // ---- TabBar ---------------------------------------------------------------------
 
 #[nvim_oxi::test]

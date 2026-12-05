@@ -244,7 +244,8 @@ impl Widget for Table {
         let state = self.state.clone();
         let on_select = self.on_select.clone();
         let page = body_h.max(1);
-        cx.register(
+        let header = self.header_rows();
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 if n == 0 {
@@ -284,6 +285,18 @@ impl Widget for Table {
                 }
             }),
         );
+        // A click selects the row under it; a double click also confirms it.
+        let (state, on_select) = (self.state.clone(), self.on_select.clone());
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            let Some(row) = click.row.checked_sub(header) else { return };
+            let i = state.offset.get_untracked() + row as usize;
+            if i < n {
+                state.selected.set_if_changed(i);
+                if click.double {
+                    on_select(i);
+                }
+            }
+        });
     }
 }
 

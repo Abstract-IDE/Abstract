@@ -43,16 +43,20 @@ impl Widget for TabBar {
 
         let saved_clip = canvas.push_clip(area);
         let mut x = area.x;
+        // Where each tab is, for clicks: (first column, past its end).
+        let mut spans: Vec<(u16, u16)> = Vec::new();
         for (i, label) in self.labels.iter().enumerate() {
             if i > 0 {
                 x = x.saturating_add(canvas.put_str(x, area.y, "│", Some(Rc::from(groups::BORDER))));
             }
+            let start = x;
             let hl = if i == active {
                 if focused { groups::SELECTION } else { groups::TAB_ACTIVE }
             } else {
                 groups::TAB_INACTIVE
             };
             x = x.saturating_add(canvas.put_str(x, area.y, &format!(" {label} "), Some(Rc::from(hl))));
+            spans.push((start - area.x, x - area.x));
             if x >= area.x.saturating_add(area.w) {
                 break;
             }
@@ -61,7 +65,7 @@ impl Widget for TabBar {
 
         let sig = self.active.clone();
         let on_change = self.on_change.clone();
-        cx.register(
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 if n == 0 {
@@ -78,5 +82,14 @@ impl Widget for TabBar {
                 true
             }),
         );
+        let (sig, on_change) = (self.active.clone(), self.on_change.clone());
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            if let Some(i) = spans.iter().position(|&(a, b)| click.col >= a && click.col < b)
+                && sig.get_untracked() != i
+            {
+                sig.set(i);
+                on_change(i);
+            }
+        });
     }
 }

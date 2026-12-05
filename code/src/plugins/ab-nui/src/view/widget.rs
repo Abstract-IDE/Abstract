@@ -282,6 +282,8 @@ pub struct Cx {
     embeds: Vec<(crate::view::canvas::ScreenMap, Area, crate::view::embed::EmbeddedWindow)>,
     scrolls: Vec<(crate::view::canvas::ScreenMap, Area, ScrollHandler)>,
     clicks: Vec<(crate::view::canvas::ScreenMap, Area, ClickHandler)>,
+    /// Moves the surface's focus to a widget (by its focus id).
+    focuser: Option<Rc<dyn Fn(usize)>>,
 }
 
 /// Handles a mouse-wheel scroll over a widget: `rows` > 0 scrolls down.
@@ -308,7 +310,39 @@ impl Cx {
             embeds: Vec::new(),
             scrolls: Vec::new(),
             clicks: Vec::new(),
+            focuser: None,
         }
+    }
+
+    /// What moves the focus (the surface's runtime sets it each frame).
+    pub(crate) fn set_focuser(&mut self, f: Rc<dyn Fn(usize)>) {
+        self.focuser = Some(f);
+    }
+
+    /// A function moving the focus to the widget of focus id `id` (what
+    /// [`Cx::register`] returned). Does nothing outside a surface.
+    pub fn focuser(&self) -> Rc<dyn Fn(usize)> {
+        self.focuser.clone().unwrap_or_else(|| Rc::new(|_| {}))
+    }
+
+    /// Make `area` (of the canvas `map` came from) a click target of the
+    /// focusable widget `id`: a click focuses it, then `handler` runs.
+    pub fn clickable(
+        &mut self,
+        map: crate::view::canvas::ScreenMap,
+        area: Area,
+        id: usize,
+        handler: impl Fn(Click) + 'static,
+    ) {
+        let focus = self.focuser();
+        self.on_click(
+            map,
+            area,
+            Rc::new(move |click| {
+                focus(id);
+                handler(click);
+            }),
+        );
     }
 
     /// Make `area` (of the canvas `map` came from) react to the mouse wheel
@@ -356,6 +390,11 @@ impl Cx {
             .into_iter()
             .filter_map(|(map, area, win)| map.map(area).map(|a| (win, a)))
             .collect()
+    }
+
+    /// The focus id the next widget to [`Cx::register`] gets.
+    pub fn next_focus_id(&self) -> usize {
+        self.focusables.len()
     }
 
     /// Whether the *next* widget to register will be the focused one.

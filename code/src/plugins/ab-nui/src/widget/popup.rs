@@ -284,6 +284,12 @@ impl Popup {
     }
 
     /// Stack at least at `z` (applied the next time the window is laid out).
+    /// Open at `z` from now on (a backdrop layer, placed under ab-nui's
+    /// floats each time it opens).
+    pub(crate) fn set_zindex(&self, z: u32) {
+        self.opts.borrow_mut().zindex = z;
+    }
+
     pub(crate) fn raise_to(&self, z: u32) {
         let mut opts = self.opts.borrow_mut();
         opts.zindex = opts.zindex.max(z);
@@ -370,7 +376,7 @@ impl Popup {
                 };
                 if external {
                     if let Some(b) = backdrop.borrow().as_ref() {
-                        b.hide();
+                        Backdrop::hide_layer(b);
                     }
                     dismiss_later(&on_dismiss);
                 }
@@ -452,7 +458,7 @@ impl Popup {
             // above (`on_top`), so they aren't faded.
             None => Backdrop::layer(self.base_zindex)?,
         };
-        backdrop.show(&layer)?;
+        backdrop.show(&layer, self.base_zindex)?;
         *self.backdrop.borrow_mut() = Some(layer);
         Ok(())
     }
@@ -483,7 +489,7 @@ impl Popup {
             _ => {},
         }
         if let Some(b) = self.backdrop.borrow().as_ref() {
-            b.hide();
+            Backdrop::hide_layer(b);
         }
     }
 
@@ -507,7 +513,7 @@ impl Popup {
         self.hooks_installed.set(false);
         self.hide();
         if let Some(b) = self.backdrop.borrow_mut().take() {
-            b.close();
+            Backdrop::close_layer(&b);
         }
         if self.owns_buffer && self.buf.is_valid() {
             let _ = self.buf.delete(true);
@@ -640,6 +646,16 @@ fn track(win: Window, open: bool) {
         let mut o = o.borrow_mut();
         if open { o.insert(win) } else { o.remove(&win) }
     });
+}
+
+/// ab-nui's floats open on this tab page, with their `zindex`.
+pub(crate) fn open_floats() -> Vec<(Window, u32)> {
+    let tab = wl_nvim::TabPage::current();
+    let ours: Vec<Window> = OPEN.with(|o| o.borrow().iter().copied().collect());
+    ours.into_iter()
+        .filter(|w| w.is_valid() && w.tabpage().is_ok_and(|t| t == tab))
+        .filter_map(|w| w.config().ok().filter(|c| c.is_float()).and_then(|c| c.zindex).map(|z| (w, z)))
+        .collect()
 }
 
 /// The highest `zindex` of ab-nui's floats open on this tab page (0 without

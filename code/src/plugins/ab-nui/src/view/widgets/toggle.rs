@@ -39,7 +39,7 @@ impl Widget for Checkbox {
 
         let sig = self.checked.clone();
         let on_change = self.on_change.clone();
-        cx.register(
+        let id = cx.register(
             area,
             Rc::new(move |k| match k {
                 Key::Enter | Key::Char(' ') => {
@@ -50,6 +50,11 @@ impl Widget for Checkbox {
                 _ => false,
             }),
         );
+        let (sig, on_change) = (self.checked.clone(), self.on_change.clone());
+        cx.clickable(canvas.screen_map(), area, id, move |_| {
+            sig.update(|v| *v = !*v);
+            on_change(sig.get_untracked());
+        });
     }
 }
 
@@ -87,7 +92,7 @@ impl Widget for Toggle {
 
         let sig = self.on.clone();
         let on_change = self.on_change.clone();
-        cx.register(
+        let id = cx.register(
             area,
             Rc::new(move |k| match k {
                 Key::Enter | Key::Char(' ') => {
@@ -98,6 +103,11 @@ impl Widget for Toggle {
                 _ => false,
             }),
         );
+        let (sig, on_change) = (self.on.clone(), self.on_change.clone());
+        cx.clickable(canvas.screen_map(), area, id, move |_| {
+            sig.update(|v| *v = !*v);
+            on_change(sig.get_untracked());
+        });
     }
 }
 
@@ -145,6 +155,9 @@ impl Widget for RadioGroup {
         let selected = self.selected.get().min(self.options.len().saturating_sub(1));
 
         let saved_clip = canvas.push_clip(area);
+        // Where each option is, for clicks: (first column, past its end).
+        let mut spans: Vec<(u16, u16)> = Vec::new();
+        let mut top = 0;
         if self.horizontal {
             let mut x = area.x;
             for i in 0..self.options.len() {
@@ -153,12 +166,14 @@ impl Widget for RadioGroup {
                 }
                 let text = self.option_text(i, selected);
                 let hl: Option<Rc<str>> = (focused && i == selected).then(|| Rc::from(groups::SELECTION));
-                x = x.saturating_add(canvas.put_str(x, area.y, &text, hl)).saturating_add(2);
+                let end = x.saturating_add(canvas.put_str(x, area.y, &text, hl));
+                spans.push((x - area.x, end - area.x));
+                x = end.saturating_add(2);
             }
         } else {
             // Scroll so the selected option stays visible when they don't all fit.
             let h = area.h as usize;
-            let top = if h == 0 { 0 } else { selected.saturating_sub(h - 1) };
+            top = if h == 0 { 0 } else { selected.saturating_sub(h - 1) };
             for (row, i) in (top..self.options.len().min(top + h)).enumerate() {
                 let text = self.option_text(i, selected);
                 let hl: Option<Rc<str>> = (focused && i == selected).then(|| Rc::from(groups::SELECTION));
@@ -171,7 +186,7 @@ impl Widget for RadioGroup {
         let on_change = self.on_change.clone();
         let n = self.options.len();
         let horizontal = self.horizontal;
-        cx.register(
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 if n == 0 {
@@ -188,5 +203,20 @@ impl Widget for RadioGroup {
                 true
             }),
         );
+        // A click picks the option under it.
+        let (sig, on_change) = (self.selected.clone(), self.on_change.clone());
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            let picked = if horizontal {
+                spans.iter().position(|&(a, b)| click.col >= a && click.col < b)
+            } else {
+                Some(top + click.row as usize).filter(|&i| i < n)
+            };
+            if let Some(i) = picked
+                && sig.get_untracked() != i
+            {
+                sig.set(i);
+                on_change(i);
+            }
+        });
     }
 }

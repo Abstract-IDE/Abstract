@@ -60,6 +60,8 @@ type RenderFn<T> = Rc<dyn Fn(&T, &ItemCx) -> Line>;
 
 /// A collapsible tree. Keys (focused): `j`/`k` move, `l`/`<CR>` expand (or
 /// activate a leaf), `h` collapse (or jump to parent), `<Space>` toggles.
+/// Mouse: a click selects; on the arrow, or a double click, it toggles (a
+/// leaf's double click activates it).
 pub struct Tree<T: Clone + 'static> {
     roots: Rc<Vec<TreeNode<T>>>,
     state: TreeState,
@@ -230,7 +232,8 @@ impl<T: Clone + 'static> Widget for Tree<T> {
         let state = self.state.clone();
         let on_activate = self.on_activate.clone();
         let flat: Rc<Vec<FlatRow<T>>> = Rc::new(rows);
-        cx.register(
+        let (click_state, click_activate, click_flat) = (self.state.clone(), self.on_activate.clone(), flat.clone());
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 let n = flat.len();
@@ -300,5 +303,26 @@ impl<T: Clone + 'static> Widget for Tree<T> {
                 }
             }),
         );
+        // A click selects the row; on its arrow, or a double click, it opens
+        // or closes (a leaf's double click activates it).
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            let i = offset + click.row as usize;
+            let Some(row) = click_flat.get(i) else { return };
+            click_state.selected.set_if_changed(i);
+            let arrow = click.col >= row.depth * 2 && click.col < row.depth * 2 + 2;
+            if row.has_children && (arrow || click.double) {
+                let id = row.id.clone();
+                let open = !row.expanded;
+                click_state.expanded.update(|e| {
+                    if open {
+                        e.insert(id);
+                    } else {
+                        e.remove(&id);
+                    }
+                });
+            } else if !row.has_children && click.double {
+                click_activate(&row.data);
+            }
+        });
     }
 }

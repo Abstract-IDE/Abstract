@@ -88,11 +88,13 @@ impl FieldState {
 
 /// A single-line text field. Focused, it handles chars, `<BS>`/`<Del>`,
 /// `<Left>`/`<Right>`/`<Home>`/`<End>`, `<C-w>` (delete word) and `<C-u>`
-/// (kill to start); `<CR>` fires `on_submit`.
+/// (kill to start); `<CR>` fires `on_submit`. With [`TextField::paste`],
+/// `<C-v>` pastes.
 pub struct TextField {
     state: FieldState,
     placeholder: String,
     mask: Option<char>,
+    paste: bool,
     on_change: Rc<dyn Fn(&str)>,
     on_submit: Rc<dyn Fn(&str)>,
 }
@@ -103,6 +105,7 @@ impl TextField {
             state: state.clone(),
             placeholder: String::new(),
             mask: None,
+            paste: false,
             on_change: Rc::new(|_| {}),
             on_submit: Rc::new(|_| {}),
         }
@@ -114,6 +117,12 @@ impl TextField {
     /// Password entry: paint `ch` for every char.
     pub fn mask(mut self, ch: char) -> Self {
         self.mask = Some(ch);
+        self
+    }
+    /// `<C-v>` inserts the system clipboard (`+`, else the unnamed register),
+    /// line breaks as spaces. Off by default.
+    pub fn paste(mut self, on: bool) -> Self {
+        self.paste = on;
         self
     }
     pub fn on_change(mut self, f: impl Fn(&str) + 'static) -> Self {
@@ -182,7 +191,9 @@ impl Widget for TextField {
         let state = self.state.clone();
         let on_change = self.on_change.clone();
         let on_submit = self.on_submit.clone();
-        cx.register(
+        let paste = self.paste;
+        let shown_from = self.state.scroll.get_untracked().min(chars.len());
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 let len = state.value.get_untracked().chars().count();
@@ -257,11 +268,45 @@ impl Widget for TextField {
                         on_submit(&state.value.get_untracked());
                         true
                     },
+                    Key::Ctrl('v') if paste => {
+                        let text = clipboard();
+                        if !text.is_empty() {
+                            state.value.update(|s| {
+                                let at = byte_at(s, cur);
+                                s.insert_str(at, &text);
+                            });
+                            state.cursor.set(cur + text.chars().count());
+                            changed(&state, &on_change);
+                        }
+                        true
+                    },
                     _ => false,
                 }
             }),
         );
+        // A click focuses the field, the cursor where it lands.
+        let state = self.state.clone();
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            let mut x = 0u16;
+            let mut at = shown_from;
+            for &ch in chars.iter().skip(shown_from) {
+                let w = char_width(ch);
+                if x + w > click.col {
+                    break;
+                }
+                x += w;
+                at += 1;
+            }
+            state.cursor.set(at.min(chars.len()));
+        });
     }
+}
+
+/// The system clipboard (`+`), else the unnamed register, on one line.
+fn clipboard() -> String {
+    let get = |reg: &str| wl_nvim::vimscript::call::<String>("getreg", (reg,)).unwrap_or_default();
+    let text = Some(get("+")).filter(|t| !t.is_empty()).unwrap_or_else(|| get("\""));
+    text.trim_end_matches(['\n', '\r']).replace(['\n', '\r'], " ")
 }
 
 // -----------------------------------------------------------------------------
@@ -382,7 +427,8 @@ impl Widget for TextArea {
         let state = self.state.clone();
         let on_change = self.on_change.clone();
         let page = area.h.max(1) as usize;
-        cx.register(
+        let (top, left) = self.state.scroll.get_untracked();
+        let id = cx.register(
             area,
             Rc::new(move |k| {
                 let lines = state.lines.get_untracked();
@@ -502,6 +548,23 @@ impl Widget for TextArea {
                 }
             }),
         );
+        // A click focuses the editor, the cursor where it lands.
+        let state = self.state.clone();
+        cx.clickable(canvas.screen_map(), area, id, move |click| {
+            let lines = state.lines.get_untracked();
+            let row = (top + click.row as usize).min(lines.len().saturating_sub(1));
+            let chars: Vec<char> = lines.get(row).map(|l| l.chars().collect()).unwrap_or_default();
+            let (mut x, mut col) = (0u16, left.min(chars.len()));
+            for &ch in chars.iter().skip(left) {
+                let w = char_width(ch);
+                if x + w > click.col {
+                    break;
+                }
+                x += w;
+                col += 1;
+            }
+            state.cursor.set((row, col.min(chars.len())));
+        });
     }
 }
 

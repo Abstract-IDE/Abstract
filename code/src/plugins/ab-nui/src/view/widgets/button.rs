@@ -40,7 +40,7 @@ impl Widget for Button {
         canvas.put_str_clipped(area.x, area.y, area.w, &text, hl);
 
         let press = self.on_press.clone();
-        cx.register(
+        let id = cx.register(
             area,
             Rc::new(move |k| match k {
                 Key::Enter | Key::Char(' ') => {
@@ -50,5 +50,7 @@ impl Widget for Button {
                 _ => false,
             }),
         );
+        let press = self.on_press.clone();
+        cx.clickable(canvas.screen_map(), area, id, move |_| press());
     }
 }

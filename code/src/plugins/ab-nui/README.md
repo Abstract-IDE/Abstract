@@ -500,7 +500,7 @@ The widget set:
 | ----------- | ------- |
 | layout      | `Column` `Row` `Stack` `Positioned` `Center` `Align` `Padding` `SizedBox` `Spacer` `Expanded` `Fraction` `Divider` (h/v) `Container` (Single/Rounded/Double/Thick/Custom borders, title + footer, per-side padding) `Frame` (header/body/footer in 1–2 columns, divider through the body only, scrollbar thumb on the divider) `ScrollView` `Scrollbar` |
 | content     | `Text` (multi-span, `wrap`, `align`, `ellipsis`, `max_lines`) `KeyHints` `ProgressBar` `Spinner` (timer-driven `SpinnerState`) |
-| interactive | `Button` `Checkbox` `Toggle` `RadioGroup` `Select` (dropdown via overlay) `TabBar` `List` (custom rows, filter, multi-select, scrollbar, full-width selection bar) `Table` (Fixed/Fraction/Flex columns) `Tree` (collapsible, custom rendering) `TextField` (full cursor editing, mask, on_change/on_submit) `TextArea` |
+| interactive | `Button` `Checkbox` `Toggle` `RadioGroup` `Select` (dropdown via overlay; opt-in bordered list and type-to-filter) `TabBar` `KeyHints` (opt-in aligned grid) `List` (custom rows, filter, multi-select, scrollbar, full-width selection bar) `Table` (Fixed/Fraction/Flex columns) `Tree` (collapsible, custom rendering) `TextField` (full cursor editing, mask, opt-in `<C-v>` paste, on_change/on_submit); `Container` borders can light up while the widget inside has focus (`focus_hl`) `TextArea` |
 | wrappers    | `Keyed` — stable focus keys + per-widget custom key handlers for any child |
 | real buffers | `Embed` (an `EmbeddedWindow` laid over its area) · `BufferInput` (a one-line input edited with Vim itself) · `CodeView` (syntax-highlighted, read-only text with a highlighted line and matches) |
 
@@ -645,6 +645,29 @@ lifetime**:
   it opens) and the command-line window are allowed. `focus()` moves the
   cursor into the surface the same way.
 - **`.hide_on_esc(false)`** — `<Esc>` doesn't hide it (default: it does).
+- **`.on_esc(f)`** — on an `<Esc>` no widget takes, `f` runs instead of
+  hiding (a form asking before it drops edits; `f` hides or closes the
+  surface itself). Off by default.
+- Every interactive widget takes the mouse: a click focuses it and does
+  what `<CR>` would (a text field puts its cursor where you clicked; a
+  dropdown opens or closes, and a click on a row of its list picks it; a
+  radio group, tab bar, table or tree picks what is under the pointer (a
+  tree's arrow, or a double click, opens the node; a text area puts its
+  cursor there too); a checkbox
+  or toggle flips; a button presses). Widgets of your own do the same with
+  `cx.clickable(canvas.screen_map(), area, cx.register(..), |click| ..)`.
+- A paste (the terminal's, `vim.paste`) into a surface goes to its focused
+  widget as typed text (line breaks as spaces); its buffer is locked, so
+  nothing writes text into the UI itself.
+- Backdrops stack: Neovim shows only the editor's text through a blended
+  float, so a backdrop layer always goes under ab-nui's floats, and the
+  floats below a new one are faded by colour (their windows get faded copies
+  of every highlight group) until it closes.
+- A surface is UI, not text: clicks outside its widgets, drags, multi-clicks
+  and the right/middle buttons do nothing over it (their usual thing
+  elsewhere); visual mode is left at once in its window; and its view never
+  moves — a scroll (the wheel, `zl`, a click near the edge with
+  `'sidescrolloff'`) is undone, the cursor back in the first column.
 - **`.scroll_latch(ms)`** — a scroll keeps going to the widget it started on
   until it pauses for `ms`, wherever the pointer moves meanwhile (a touchpad's
   momentum doesn't scroll what it passes over). Off by default.
@@ -847,12 +870,12 @@ Button::new(s).on_press(||..)   Checkbox::new(s, bool_signal)   Toggle::new(s, b
 RadioGroup::new(opts, sel_signal).horizontal()   Select::new(opts, &SelectState::new())
 TabBar::new(labels, active_signal)   List::new(items, &ListState::new()).render(..).filter(..).multi_select()
 Table::new(cols, rows, &state)   Tree::new(nodes, &TreeState::new()).render(..).on_activate(..)
-TextField::new(&FieldState::new("")).placeholder(..).mask('*').on_submit(..)   TextArea::new(&AreaState::new(""))
+TextField::new(&FieldState::new("")).placeholder(..).mask('*').paste(true).on_submit(..)   TextArea::new(&AreaState::new(""))
 Keyed::new(w).focus_key("id").on_key(Key::Char('x'), ||..)   Key::parse("<C-d>") -> Option<Key>
 List::new(..).scroll_selects(false).mouse_select(true)        // wheel scrolls the view; click selects, double click = on_select
 cx.on_click(canvas.screen_map(), area, Rc::new(|c: Click| ..)) // Click { row, col, double }
 // view: runtime & beyond
-Surface::float(opts)?.show(build)?   // .hide() .reopen() .toggle() .close() .closer() .modal(b) .backdrop(Backdrop { blend }) .hide_on_esc(b) .scroll_latch(ms) .focus() .initial_focus(i) .focus_wrap(b) .on_key(..)
+Surface::float(opts)?.show(build)?   // .hide() .reopen() .toggle() .close() .closer() .modal(b) .backdrop(Backdrop { blend }) .hide_on_esc(b) .on_esc(f) .scroll_latch(ms) .focus() .initial_focus(i) .focus_wrap(b) .on_key(..)
 Surface::window(win, WindowOptions::bare())?.show(build)?   // in an existing window
 PopupOptions { window: WindowOptions { cursorline: Some(true), ..Default::default() }, bounds: Bounds::Windows, backdrop: Some(Backdrop { blend: 25 }), on_top: true, .. }
 Frame::new(vec![FrameColumn::new(header, body).footer(f), ..]).split(0.6).scrollbar(total, offset_signal)

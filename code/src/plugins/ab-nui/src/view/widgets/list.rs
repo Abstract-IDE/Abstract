@@ -314,20 +314,17 @@ impl<T: Clone + 'static> Widget for List<T> {
             let (state, on_change, on_select) = (self.state.clone(), self.on_change.clone(), self.on_select.clone());
             let visible = visible.clone();
             let rows = Area { w: area.w.saturating_sub(self.bar_w()), ..area };
-            cx.on_click(
-                canvas.screen_map(),
-                rows,
-                Rc::new(move |click| {
-                    let Some(&idx) = visible.get(state.offset.get_untracked() + click.row as usize) else { return };
-                    if state.selected.get_untracked() != idx {
-                        state.selected.set(idx);
-                        on_change(idx);
-                    }
-                    if click.double {
-                        on_select(idx);
-                    }
-                }),
-            );
+            let id = cx.next_focus_id();
+            cx.clickable(canvas.screen_map(), rows, id, move |click| {
+                let Some(&idx) = visible.get(state.offset.get_untracked() + click.row as usize) else { return };
+                if state.selected.get_untracked() != idx {
+                    state.selected.set(idx);
+                    on_change(idx);
+                }
+                if click.double {
+                    on_select(idx);
+                }
+            });
         }
 
         // Key handling.

@@ -43,6 +43,66 @@ pub struct Surface {
 /// reinstalled when Neovim unloads the buffer.
 type ExtraKey = (String, Rc<dyn Fn()>);
 
+/// What a paste into a surface does with its text.
+type PasteHandler = Rc<dyn Fn(&str)>;
+
+thread_local! {
+    /// Surfaces' buffers → what a paste into them does.
+    static PASTE: RefCell<std::collections::HashMap<i64, PasteHandler>> = RefCell::new(Default::default());
+    /// Whether `vim.paste` is wrapped yet.
+    static PASTE_HOOK: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Route pastes into `buf` (a surface's) to `handler`, wrapping `vim.paste`
+/// on first use: in a surface's buffer the text goes to its focused widget;
+/// anywhere else, `vim.paste` does what it did.
+fn register_paste(buf: crate::nvim::Buffer, handler: PasteHandler) {
+    PASTE.with(|p| {
+        let mut p = p.borrow_mut();
+        p.retain(|id, _| crate::nvim::Buffer::from_id(*id).is_valid());
+        p.insert(buf.id(), handler);
+    });
+    if PASTE_HOOK.with(|h| h.replace(true)) {
+        return;
+    }
+    let installed = (|| -> Result<()> {
+        let l = lua::lua()?;
+        let route = l.create_function(|_, (buf, text): (i64, String)| {
+            let handler = PASTE.with(|p| p.borrow().get(&buf).cloned());
+            Ok(match handler {
+                Some(f) => {
+                    f(&text);
+                    true
+                },
+                None => false,
+            })
+        })?;
+        let wrap: mlua::Function = l.load(PASTE_LUA).set_name("ab-nui/paste").eval()?;
+        wrap.call::<()>(route)?;
+        Ok(())
+    })();
+    if installed.is_err() {
+        PASTE_HOOK.with(|h| h.set(false));
+    }
+}
+
+/// Wraps `vim.paste` (a chunk of a streamed paste continues the line the
+/// previous one ended on, so chunks join as they come).
+const PASTE_LUA: &str = r#"
+return function(route)
+  local orig = vim.paste
+  vim.paste = function(lines, phase)
+    if route(vim.api.nvim_get_current_buf(), table.concat(lines, "\n")) then
+      return true
+    end
+    return orig(lines, phase)
+  end
+end
+"#;
+
+/// What runs on `<Esc>` instead of hiding, when set.
+type EscHook = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
+
 struct SurfaceInner {
     popup: Popup,
     focused: Signal<usize>,
@@ -70,6 +130,8 @@ struct SurfaceInner {
     focus_wrap: Cell<bool>,
     /// Whether `<Esc>` hides the surface (default true).
     hide_on_esc: Rc<Cell<bool>>,
+    /// Runs in place of hiding on `<Esc>` ([`Surface::on_esc`]).
+    esc_hook: EscHook,
     /// The keys mapped in the surface's buffer (`None`: every key a widget
     /// could take). See [`Surface::only_keys`].
     only_keys: RefCell<Option<Vec<String>>>,
@@ -160,7 +222,7 @@ impl Extras {
             None => Backdrop::layer(self.zindex),
         };
         let Ok(backdrop) = made else { return };
-        let _ = self.fade.get().show(&backdrop);
+        let _ = self.fade.get().show(&backdrop, self.zindex);
         *self.backdrop.borrow_mut() = Some(backdrop);
     }
 
@@ -169,7 +231,7 @@ impl Extras {
             win.hide();
         }
         if let Some(b) = self.backdrop.borrow().as_ref() {
-            b.hide();
+            Backdrop::hide_layer(b);
         }
     }
 
@@ -179,7 +241,7 @@ impl Extras {
             win.close();
         }
         if let Some(b) = self.backdrop.borrow_mut().take() {
-            b.close();
+            Backdrop::close_layer(&b);
         }
         // The wheel maps may be on buffers that outlive the surface (one
         // given to an embedded window): take them off.
@@ -329,6 +391,7 @@ impl Surface {
                 focused_key: Rc::new(RefCell::new(None)),
                 focus_wrap: Cell::new(true),
                 hide_on_esc: Rc::new(Cell::new(true)),
+                esc_hook: Rc::new(RefCell::new(None)),
                 only_keys: RefCell::new(None),
                 extra_keys: RefCell::new(Vec::new()),
                 extras: Rc::new(Extras {
@@ -421,6 +484,14 @@ impl Surface {
 
     pub fn hide_on_esc(self, hide: bool) -> Self {
         self.inner.hide_on_esc.set(hide);
+        self
+    }
+
+    /// On `<Esc>` that no widget takes, run `f` instead of hiding (a form
+    /// asking before it throws edits away; `f` hides or closes the surface
+    /// itself when it should). Off by default.
+    pub fn on_esc(self, f: impl Fn() + 'static) -> Self {
+        *self.inner.esc_hook.borrow_mut() = Some(Rc::new(f));
         self
     }
 
@@ -605,6 +676,15 @@ impl Surface {
         let focusables = self.inner.focusables.clone();
         let epoch = self.inner.epoch.clone();
         let focused_key = self.inner.focused_key.clone();
+        // What a click on a widget calls to move the focus to it.
+        let focuser: Rc<dyn Fn(usize)> = {
+            let (focused, focused_key, focusables) =
+                (self.inner.focused.clone(), self.inner.focused_key.clone(), self.inner.focusables.clone());
+            Rc::new(move |i| {
+                *focused_key.borrow_mut() = focusables.borrow().get(i).and_then(|f| f.key.clone());
+                focused.set_if_changed(i);
+            })
+        };
         let painted_size = self.inner.painted_size.clone();
         let extras = self.inner.extras.clone();
 
@@ -632,6 +712,7 @@ impl Surface {
                 loop {
                     canvas.reset(w, h);
                     cx = Cx::new(focus);
+                    cx.set_focuser(focuser.clone());
                     root.paint(&mut cx, area, &mut canvas);
                     cx.run_overlays(area, &mut canvas); // dropdowns/tooltips on top
 
@@ -799,7 +880,25 @@ impl Surface {
                 if let Some(win) = popup.window()
                     && args.matched == win.id().to_string()
                 {
-                    let _ = win.reset_view();
+                    // The cursor to the first column too: near the right
+                    // edge, 'sidescrolloff' would keep the view shifted.
+                    let row = win.cursor().map(|(r, _)| r).unwrap_or(1);
+                    let height = win.height().unwrap_or(1).max(1) as usize;
+                    let view = format!(
+                        "call winrestview({{'topline': 1, 'leftcol': 0, 'lnum': {}, 'col': 0}})",
+                        row.clamp(1, height)
+                    );
+                    let _ = wl_nvim::vimscript::call::<()>("win_execute", (win.id(), view));
+                }
+            })?;
+        }
+        {
+            // Nor a visual selection in the surface's window, whatever
+            // started one (a key, `gv`): the UI isn't text.
+            let popup = self.inner.popup.clone();
+            nvim::autocmd(&["ModeChanged"], Some("*:[vV\x16]*"), Some(group), move |_| {
+                if popup.window() == Some(Window::current()) {
+                    let _ = feed_default("<Esc>");
                 }
             })?;
         }
@@ -837,8 +936,29 @@ impl Surface {
         let hide = popup.clone();
         let hide_extras = self.inner.extras.clone();
         let hide_on_esc = self.inner.hide_on_esc.clone();
+        let esc_hook = self.inner.esc_hook.clone();
         // Weak: a keymap closure must not keep the surface alive (cycle).
         let inner = Rc::downgrade(&self.inner);
+
+        // Text reaches the surface only through its widgets: its buffer is
+        // locked (ab-nui's renderer unlocks it around its own writes), and a
+        // paste goes to the focused widget as typed text.
+        let _ = crate::nvim::BufferExt::lock(popup.buffer());
+        {
+            let (focusables, focused) = (focusables.clone(), focused.clone());
+            register_paste(
+                popup.buffer(),
+                Rc::new(move |text: &str| {
+                    let text = text.replace("\r\n", "\n");
+                    crate::reactive::batch(|| {
+                        for c in text.chars() {
+                            let c = if c.is_control() { ' ' } else { c };
+                            Self::route(&focusables, &focused, Key::Char(c));
+                        }
+                    });
+                }),
+            );
+        }
 
         let keys = match self.inner.only_keys.borrow().as_ref() {
             Some(only) => only.iter().filter_map(|lhs| Key::parse(lhs).map(|k| (lhs.clone(), k.code()))).collect(),
@@ -870,7 +990,13 @@ impl Surface {
                     *focused_key.borrow_mut() = focusables.borrow().get(next).and_then(|f| f.key.clone());
                     focused.set(next);
                 },
-                Key::Esc if hide_on_esc.get() => Self::hide_popup(&hide, &hide_extras),
+                Key::Esc if hide_on_esc.get() => {
+                    let hook = esc_hook.borrow().clone();
+                    match hook {
+                        Some(f) => f(),
+                        None => Self::hide_popup(&hide, &hide_extras),
+                    }
+                },
                 _ => {},
             }
         })
@@ -907,14 +1033,44 @@ fn install_wheel(buf: crate::nvim::Buffer, popup: &Popup, extras: &Rc<Extras>) -
             let (popup, extras) = (popup.clone(), Rc::downgrade(extras));
             nvim::buf_keymap(buf, mode, lhs, nvim::KeymapOpts::default(), move || {
                 let handled = extras.upgrade().is_some_and(|extras| on_click(&popup, &extras, double));
-                if !handled {
-                    // On no click region: what the click does in Neovim.
+                // Elsewhere on the surface: nothing (the UI isn't text to
+                // put the cursor in). Outside it: what the click does.
+                if !handled && !over(&popup) {
+                    let _ = feed_default(lhs);
+                }
+            })?;
+        }
+    }
+    // Nor text to select: drags, multi-clicks, the right and middle buttons
+    // do nothing over the surface (and their usual thing elsewhere).
+    for lhs in [
+        "<LeftDrag>",
+        "<LeftRelease>",
+        "<2-LeftDrag>",
+        "<3-LeftMouse>",
+        "<3-LeftDrag>",
+        "<4-LeftMouse>",
+        "<RightMouse>",
+        "<RightDrag>",
+        "<RightRelease>",
+        "<MiddleMouse>",
+    ] {
+        for mode in ["n", "i", "x"] {
+            let popup = popup.clone();
+            nvim::buf_keymap(buf, mode, lhs, nvim::KeymapOpts::default(), move || {
+                if !over(&popup) {
                     let _ = feed_default(lhs);
                 }
             })?;
         }
     }
     Ok(())
+}
+
+/// Whether the pointer is over `popup`'s window.
+fn over(popup: &Popup) -> bool {
+    let Ok(pos) = wl_nvim::vimscript::call::<wl_nvim::Dict>("getmousepos", ()) else { return false };
+    popup.window().map(Window::id) == Some(pos.get_as::<i64>("winid").unwrap_or(0))
 }
 
 /// Route a click over the surface's window to its widget there.
