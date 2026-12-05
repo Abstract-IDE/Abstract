@@ -1,0 +1,14 @@
+[package]
+name         = "abstract-bigfile"
+description  = "Big files for Abstract: open them without the features that make them slow"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows and autocommands go to Neovim's C API through neovim-rs;
+# `vim.filetype.add` is Lua-only, reached with mlua through neovim-rs' Lua.
+wl_nvim = { workspace = true }
+mlua    = { workspace = true }

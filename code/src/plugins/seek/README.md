@@ -2,7 +2,8 @@
 
 A search hub for Abstract, built on ab-nui (`wp_ui`): project files, file
 contents, open buffers, the lines of the current buffer, recent files,
-commands, keymaps, help tags and projects — in one window, one mode at a time.
+commands, keymaps, help tags, projects and the references to a symbol — in
+one window, one mode at a time.
 
 Searching runs on background threads (ripgrep's `.gitignore`-aware directory
 walker, fzf-style scoring in parallel), so typing stays responsive in large
@@ -24,8 +25,9 @@ syntax highlighting.
 | `<M-g>m`      | keymaps                                 |
 | `<M-g>h`      | help tags                               |
 | `<Leader>mp`  | projects                                |
+| `<Leader>lr`  | references to the symbol under the cursor (LSP) |
 
-Or `:AbstractSeek [files|grep|buffers|lines|recent|commands|keymaps|help|projects] [query]`,
+Or `:AbstractSeek [files|grep|buffers|lines|recent|commands|keymaps|help|projects|references] [query]`,
 or from Lua:
 
 ```lua
@@ -135,6 +137,20 @@ The list modes are read when first shown, then searched like files:
 
 Neovim is read through neovim-rs (its C API) wherever it has the call;
 keymaps come through Lua, which keeps their descriptions.
+
+**References** asks the language servers attached to the buffer for the
+references to the symbol under the cursor (`textDocument/references`, the
+declaration included) and lists them like grep matches — `path:line:col`,
+then the line — searched like the other lists once the servers answer. The
+reference under the cursor itself is left out (only that one: others on the
+same line stay). One reference left: Seek closes and jumps to it. None (or
+no server that finds references, or a server error): it closes and says so.
+An answer arriving after that Seek window was closed, or switched away from
+references, is dropped.
+
+A result in the file already in the window (a reference, a grep match) is
+jumped to without `:edit` — so unsaved changes don't get in the way — and
+`<C-o>` goes back.
 
 **Lines** searches the current buffer when it holds a file (or a help page).
 From a special buffer — a dashboard, a terminal, a file tree — it searches
@@ -334,6 +350,8 @@ orders labels best first.
 | `fuzzy.rs`    | fzf-style matcher and query syntax (public: `wp_seek::fuzzy`) |
 | `picker.rs`   | `Picker`: a list narrowed by typing, on ab-nui's widgets     |
 | `ui_select.rs`| `vim.ui.select` as a `Picker`                                |
+| `sources.rs`  | the list modes: what each lists, previews and does           |
+| `lsp.rs`      | the references mode: asking the language servers             |
 | `preview.rs`  | what a result shows (file, buffer, line), into a `CodeView`  |
 | `actions.rs`  | opening results, quickfix                                    |
 | `config.rs`   | options                                                      |

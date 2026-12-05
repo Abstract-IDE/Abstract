@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-bufdelete"
+description  = "Buffer deletion for Abstract: close buffers without closing their windows"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffer and window calls go to Neovim's C API through neovim-rs; commands and
+# notifications come from our UI library; mlua is only for the Lua values the
+# plugin hands around.
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }

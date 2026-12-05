@@ -55,6 +55,9 @@ pub struct PopupOptions {
     pub border: Border,
     pub title: Option<String>,
     pub title_pos: TitlePos,
+    /// Text on the bottom border (floats with a border).
+    pub footer: Option<String>,
+    pub footer_pos: TitlePos,
     pub focusable: bool,
     pub enter: bool,
     pub zindex: u32,
@@ -76,6 +79,9 @@ pub struct PopupOptions {
     /// fades the editor, not them. Other plugins' overlays (notifications…)
     /// keep their own layers.
     pub on_top: bool,
+    /// Highlight the buffer's text as this treesitter language (`"markdown"`),
+    /// without giving the buffer a filetype (no ftplugin, nothing attaches).
+    pub syntax: Option<String>,
 }
 
 impl Default for PopupOptions {
@@ -88,6 +94,8 @@ impl Default for PopupOptions {
             border: Border::Rounded,
             title: None,
             title_pos: TitlePos::Center,
+            footer: None,
+            footer_pos: TitlePos::Right,
             focusable: true,
             enter: true,
             zindex: 50,
@@ -97,6 +105,7 @@ impl Default for PopupOptions {
             backdrop: None,
             on_top: false,
             window: WindowOptions::default(),
+            syntax: None,
         }
     }
 }
@@ -146,6 +155,10 @@ impl Popup {
     pub fn new(opts: PopupOptions) -> Result<Self> {
         let buf = Buffer::scratch()?;
         buf.set_option("bufhidden", "hide")?;
+        if let Some(lang) = &opts.syntax {
+            // No parser for the language: plain text.
+            let _ = crate::lua::vim_fn("treesitter.start").and_then(|f| Ok(f.call::<()>((buf.id(), lang.as_str()))?));
+        }
         Self::build(buf, opts, true)
     }
 
@@ -257,6 +270,13 @@ impl Popup {
         self.relayout()
     }
 
+    /// Change the text on the bottom border (floats with a border; empty or
+    /// `None` clears it).
+    pub fn set_footer(&self, footer: Option<String>) -> Result<()> {
+        self.opts.borrow_mut().footer = footer.filter(|f| !f.is_empty());
+        self.relayout()
+    }
+
     /// Remove the title from the top border.
     pub fn clear_title(&self) -> Result<()> {
         self.opts.borrow_mut().title = None;
@@ -319,6 +339,8 @@ impl Popup {
             border: opts.border,
             title: opts.title.clone(),
             title_pos: opts.title_pos,
+            footer: opts.footer.clone(),
+            footer_pos: opts.footer_pos,
             focusable: opts.focusable,
             zindex: opts.zindex,
             enter: opts.enter,

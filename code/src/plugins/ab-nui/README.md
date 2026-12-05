@@ -372,14 +372,15 @@ Thin, safe handles over the API — all built on `lua::call_api`:
   buffers can be repainted without the `W10` warning).
 - **`Window(i64)`** — `open_float(buf, &FloatConfig)`, `set_config`,
   `set_option`, `apply_default_highlight`, cursor, `close`, `current()`.
-  `FloatConfig` carries border/title/zindex/etc and builds the `nvim_open_win`
-  table. `set_config` with `title: None` clears an existing title, and
+  `FloatConfig` carries border/title/footer/zindex/etc and builds the
+  `nvim_open_win` table. `set_config` with `title: None` (or `footer: None`)
+  clears an existing one, and
   re-configuring a cursor-relative float keeps it where it is.
 - **`WindowOptions`** — the window options a popup, embedded window or
   surface declares (`number`, `relativenumber`, `cursorline`, `cursorcolumn`,
   `wrap`, `list`, `spell`, `foldenable`, `signcolumn`, `foldcolumn`,
   `statuscolumn`, `colorcolumn`, `winbar`, `sidescrolloff`, `winfixwidth`,
-  `winfixheight`, `virtualedit`),
+  `winfixheight`, `virtualedit`, `conceallevel`),
   each optional: unset is never touched; set ones apply like `:setlocal`, for
   the buffer the window shows only (`Window::set_local_option`).
   `WindowOptions::bare()` is "nothing around the text".
@@ -439,8 +440,12 @@ Imperative components for quick UIs:
   - `inner_size()` — its content size in cells (used by `Surface`).
   - `PopupOptions` also takes `window: WindowOptions` (what to set on the
     window), `bounds: Bounds`, `backdrop: Option<Backdrop>` (fade the editor
-    behind it while it is open), and `on_top` (open above ab-nui's floats on
-    screen; its backdrop stays below them, so they aren't faded).
+    behind it while it is open), `on_top` (open above ab-nui's floats on
+    screen; its backdrop stays below them, so they aren't faded), `footer` /
+    `footer_pos` (text on the bottom border; `Popup::set_footer` changes it)
+    and `syntax` (highlight the buffer as a treesitter language, e.g.
+    `"markdown"`, without giving it a filetype: no ftplugin, nothing
+    attaches).
   - `host: Host::Window(win)` shows the popup's buffer in an existing window
     instead of a float or split (a start screen in the editor's window):
     hiding shows an empty buffer there, and showing something else in that
@@ -574,6 +579,21 @@ untracked).
 Beyond single-window trees: `view::notify` shows stacked auto-dismissing toast
 floats, and `view::Layout`/`Pane` arrange several `Surface`s (telescope-style
 multi-pane UIs) that share state through common `Signal`s.
+
+A toast is a plain box of `width` cells by default. Everything else in
+`NotifyOptions` is opt-in: `hl` (the border/title group instead of the
+level's), `max_width` (grow to the longest line, `width` being the least),
+`max_rows` (10 by default) with `more` (bottom-border text when rows are cut,
+`{}` the count), `padding`, `keep` (stay past the timeout while it returns
+`true`, checked every half second), `rank` (higher ranks stack first),
+`syntax` (treesitter highlighting; nothing is concealed) and
+`timeout_from_shown` (the timeout starts once the toast is first shown, not
+while it waits hidden for room).
+`NotifyHandle::update(msg, opts)` shows new text in the same toast, timer
+restarted (`false` when it is gone); `is_alive()` tells. `set_order(Order)`
+picks whether, among equal ranks, the newest (default) or the oldest goes
+first. Toasts set no editor state: `vim.notify` belongs to whatever plugin
+installs it (Abstract's notifier does, on top of these toasts).
 
 The canvas is unicode-width-aware: double-width glyphs (CJK, emoji) occupy two
 cells (leader + continuation) so columns stay aligned with what Neovim renders.
@@ -884,7 +904,8 @@ BufferInput::new()?.placeholder(s).start_insert(b)  // .value() .text() .set_tex
 CodeView::new()?  // .set_content(&lines, ft) .highlight(Some(line), &[(s, e)]) .scroll_by(n) .widget()
 icons::file(name) -> Option<(icon, hl)>
 Surface::split(SplitConfig::new(SplitDir::Right))?.show(build)?
-notify("msg", NotifyOptions { level: Level::Warn, ..Default::default() })? -> NotifyHandle
+notify("msg", NotifyOptions { level: Level::Warn, ..Default::default() })? -> NotifyHandle  // .update(msg, opts) .dismiss() .is_alive()
+set_order(Order::OldestFirst)                            // toasts of equal rank: oldest first
 Layout::new(size, pos, Pane::col(vec![..])).open()?   // multi-window arrangements
 wp_ui::vim_ui::register_all()?                          // become vim.ui.select / vim.ui.input
 ```

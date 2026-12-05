@@ -4,7 +4,7 @@ use std::ops::{Bound, RangeBounds};
 
 use nvim_oxi::api::{self, opts::BufDeleteOpts};
 
-use crate::backend;
+use crate::backend::{self, CbError};
 use crate::error::Result;
 use crate::option::{self, Scope};
 use crate::value::{FromValue, IntoValue};
@@ -179,6 +179,21 @@ impl Buffer {
 
     pub fn del_var(self, name: &str) -> Result<()> {
         Ok(backend::buf(self).del_var(name)?)
+    }
+
+    /// Run `f` with this buffer current (`nvim_buf_call`); nothing when the
+    /// buffer is gone.
+    pub fn call(self, f: impl FnOnce() -> Result<()> + 'static) -> Result<()> {
+        if !self.is_valid() {
+            return Ok(());
+        }
+        let out = std::rc::Rc::new(std::cell::RefCell::new(Ok(())));
+        let slot = out.clone();
+        backend::buf(self).call::<_, _, ()>(move |()| {
+            *slot.borrow_mut() = f();
+            Ok::<_, CbError>(())
+        })?;
+        std::rc::Rc::try_unwrap(out).map_or(Ok(()), |r| r.into_inner())
     }
 
     /// Delete the buffer; `force` discards unsaved changes.

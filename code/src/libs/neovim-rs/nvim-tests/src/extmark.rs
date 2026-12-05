@@ -284,3 +284,27 @@ fn provider_ephemeral_overlay_on_screen() {
     assert_eq!(screen(1, 2), "a");
     assert!(b.extmarks(ns, None, None).unwrap().is_empty());
 }
+
+#[nvim_oxi::test]
+fn virt_text_at_a_window_column_and_lenient_marks() {
+    let b = buf_with(&["        x", "ab"]);
+    b.set_current().unwrap();
+    vimscript::command("setlocal nonumber norelativenumber signcolumn=no foldcolumn=0").unwrap();
+    let ns = Namespace::create("nrs_win_col");
+    let mark = Extmark {
+        virt_text: vec![Chunk::new("|", None::<String>)],
+        virt_text_pos: VirtTextPos::Overlay,
+        virt_text_win_col: Some(4),
+        ..Default::default()
+    };
+    b.set_extmark(ns, 0, 0, &mark).unwrap();
+    // Past the end of the line: placed (clamped) instead of an error.
+    let past = Extmark { hl_group: Some("Visual".into()), end_col: Some(99), lenient: true, ..Default::default() };
+    assert!(b.set_extmark(ns, 1, 50, &past).is_ok());
+    assert!(b.set_extmark(ns, 1, 50, &Extmark { lenient: false, ..past }).is_err(), "strict by default");
+    vimscript::command("redraw!").unwrap();
+    let pos: wl_nvim::Dict = vimscript::call("screenpos", (Window::current().id(), 1, 1)).unwrap();
+    let (r, c) = (pos.get_as::<i64>("row").unwrap(), pos.get_as::<i64>("col").unwrap());
+    let at = |col: i64| -> String { vimscript::call("screenstring", (r, c + col)).unwrap() };
+    assert_eq!([at(3), at(4), at(5)], [" ", "|", " "]);
+}

@@ -46,13 +46,32 @@ fn ex_path(root: &Path, rel: &str) -> Result<String> {
     Ok(vimscript::call("fnameescape", (shown,))?)
 }
 
+/// Open the file at `rel` (under `root`). Already the current buffer (and
+/// opened in this window): only a jumplist mark — `:edit` would reload it,
+/// or fail on unsaved changes (E37).
+fn edit(how: How, root: &Path, rel: &str) -> Result<()> {
+    if how == How::Edit && is_current_file(&root.join(rel)) {
+        return Ok(vimscript::command("normal! m'")?);
+    }
+    Ok(vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, rel)?))?)
+}
+
+fn is_current_file(path: &Path) -> bool {
+    let current = Buffer::current().name().unwrap_or_default();
+    if current.is_empty() {
+        return false;
+    }
+    let real = |p: &Path| std::fs::canonicalize(p).ok();
+    real(path).is_some_and(|a| real(Path::new(&current)) == Some(a))
+}
+
 /// Open `entry` in the current window (or a split/tab).
 /// `lines_buf` is the buffer lines-mode entries belong to.
 pub fn open(entry: &Entry, how: How, root: &Path, lines_buf: Option<Buffer>) -> Result<()> {
     match &entry.target {
-        Target::File { path } => Ok(vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?),
+        Target::File { path } => edit(how, root, path),
         Target::Match { path, lnum, col } => {
-            vimscript::command(&format!("{} {}", how.file_cmd(), ex_path(root, path)?))?;
+            edit(how, root, path)?;
             nvim::jump(*lnum, *col)
         },
         Target::Buffer { bufnr, .. } => Ok(vimscript::command(&format!("{} {bufnr}", how.buffer_cmd()))?),

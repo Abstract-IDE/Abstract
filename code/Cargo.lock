@@ -82,6 +82,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-bigfile"
+version = "0.1.0"
+dependencies = [
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-bufdelete"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
 name = "abstract-conduit"
 version = "0.1.0"
 dependencies = [
@@ -159,10 +176,21 @@ version = "0.1.0"
 dependencies = [
  "abstract-utils",
  "memmap2",
+ "mlua",
  "neovim-rs",
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "abstract-notifier"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "chrono",
+ "mlua",
+ "neovim-rs",
 ]
 
 [[package]]

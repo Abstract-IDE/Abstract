@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-notifier"
+description  = "Notifications for Abstract: vim.notify as toasts, with a history"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Toasts and the history window are our UI library's; Neovim calls go
+# through neovim-rs; mlua is for the Lua values `vim.notify` hands over.
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }
+chrono  = { workspace = true }

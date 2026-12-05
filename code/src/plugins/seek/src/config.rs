@@ -82,7 +82,7 @@ impl Action {
         }
     }
 
-    const ALL: [Action; 26] = [
+    const ALL: [Action; 27] = [
         Action::Next,
         Action::Prev,
         Action::First,
@@ -109,6 +109,7 @@ impl Action {
         Action::Mode(Mode::Keymaps),
         Action::Mode(Mode::Help),
         Action::Mode(Mode::Projects),
+        Action::Mode(Mode::References),
     ];
 
     /// Keys bound in both insert and normal mode.
@@ -251,8 +252,8 @@ pub struct Config {
     pub preview_media_thumbnail_above: u64,
     /// Line numbers in the preview.
     pub preview_line_numbers: bool,
-    /// Preview images, video frames and PDFs (needs snacks.nvim's image
-    /// module and a kitty-graphics terminal: kitty, Ghostty; not inside tmux).
+    /// Preview images, video frames and PDFs (needs a kitty-graphics
+    /// terminal: kitty, Ghostty; not inside tmux).
     pub preview_media: bool,
     /// Start in insert mode (otherwise normal mode).
     pub start_insert: bool,

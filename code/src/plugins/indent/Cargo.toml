@@ -11,6 +11,7 @@ wl_nvim  = { workspace = true }
 wl_utils = { workspace = true }
 #
 memmap2  = { workspace = true }
+mlua     = { workspace = true }
 serde    = { workspace = true }
 tracing  = { workspace = true }
 

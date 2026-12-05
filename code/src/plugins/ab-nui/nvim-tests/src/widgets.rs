@@ -581,6 +581,77 @@ fn notify_auto_dismisses_after_timeout() {
     assert_eq!(trimmed(floats()[0].buffer().unwrap()), v(&["sticky"]));
 }
 
+#[nvim_oxi::test]
+fn notify_update_shows_new_text_in_the_same_toast() {
+    setup();
+    let h = notify("before", sticky()).unwrap();
+    let win = floats()[0];
+    let opts = NotifyOptions { title: Some("Now".into()), level: Level::Warn, ..sticky() };
+    assert!(h.update("after", opts).unwrap());
+    assert_eq!(floats(), vec![win], "the same window");
+    assert_eq!(trimmed(win.buffer().unwrap()), v(&["after"]));
+    assert_eq!(title_of(win), " Now ");
+    h.dismiss();
+    assert!(!h.is_alive());
+    assert!(!h.update("gone", sticky()).unwrap(), "a dismissed toast isn't brought back");
+    assert_eq!(win_count(), 1);
+}
+
+#[nvim_oxi::test]
+fn notify_cut_rows_say_how_many_on_the_bottom_border() {
+    setup();
+    let opts = NotifyOptions { max_rows: Some(2), more: Some(" +{} ".into()), ..sticky() };
+    let _h = notify("a\nb\nc\nd\ne", opts).unwrap();
+    let c = floats()[0].config().unwrap();
+    assert_eq!(c.height.unwrap(), 2);
+    assert_eq!(c.footer.as_deref(), Some(" +3 "));
+    dismiss_all();
+}
+
+#[nvim_oxi::test]
+fn notify_ranks_stack_first_then_order_by_age() {
+    setup();
+    wp_ui::view::set_order(wp_ui::view::Order::OldestFirst);
+    let _low = notify("low", sticky()).unwrap();
+    let _old = notify("old", NotifyOptions { rank: 1, ..sticky() }).unwrap();
+    let _new = notify("new", NotifyOptions { rank: 1, ..sticky() }).unwrap();
+    let row = |t: &str| -> f64 {
+        let w = floats().into_iter().find(|w| trimmed(w.buffer().unwrap())[0] == t).unwrap();
+        w.config().unwrap().row.unwrap()
+    };
+    assert!(row("old") < row("new"), "oldest first among equal ranks");
+    assert!(row("new") < row("low"), "higher rank above");
+    dismiss_all();
+    wp_ui::view::set_order(wp_ui::view::Order::NewestFirst);
+}
+
+#[nvim_oxi::test]
+fn notify_timeout_from_shown_waits_for_room() {
+    setup();
+    // A sticky toast tall enough to leave no room below it.
+    let (_, lines) = wp_ui::geometry::editor_size().unwrap();
+    let tall = "x\n".repeat(lines as usize);
+    let big = notify(tall, NotifyOptions { max_rows: Some(lines as u16), rank: 1, ..sticky() }).unwrap();
+    let opts = NotifyOptions { timeout_ms: Some(100), timeout_from_shown: true, ..Default::default() };
+    let waiting = notify("waiting", opts).unwrap();
+    wait(400, || false);
+    assert!(waiting.is_alive(), "not timed out while hidden");
+    big.dismiss();
+    assert!(wait(2000, move || !waiting.is_alive()), "times out once shown");
+    dismiss_all();
+}
+
+#[nvim_oxi::test]
+fn notify_grows_to_its_longest_line_with_padding() {
+    setup();
+    let opts = NotifyOptions { width: 20, max_width: Some(60), padding: 1, ..sticky() };
+    let _h = notify("x".repeat(30), opts).unwrap();
+    let toast = floats()[0];
+    assert_eq!(toast.config().unwrap().width.unwrap(), 32);
+    assert_eq!(trimmed(toast.buffer().unwrap()), v(&[&format!(" {}", "x".repeat(30))]), "a cell of padding each side");
+    dismiss_all();
+}
+
 // ---- timers -----------------------------------------------------------------------
 
 #[nvim_oxi::test]

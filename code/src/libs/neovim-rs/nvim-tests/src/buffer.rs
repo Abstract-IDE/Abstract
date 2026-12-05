@@ -206,3 +206,21 @@ fn marks() {
     assert_eq!(b.mark('a').unwrap(), (2, 1));
     assert!(b.mark('?').is_err());
 }
+
+#[nvim_oxi::test]
+fn call_runs_with_the_buffer_current() {
+    let b = buf_with(&["one"]);
+    let before = Buffer::current();
+    assert_ne!(before, b);
+    let seen = std::rc::Rc::new(std::cell::Cell::new(0i64));
+    let s2 = seen.clone();
+    b.call(move || {
+        s2.set(Buffer::current().id());
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(seen.get(), b.id());
+    assert_eq!(Buffer::current(), before, "the current buffer is put back");
+    // An error from the closure comes back.
+    assert!(b.call(|| Err(Error::invalid("boom"))).is_err());
+}

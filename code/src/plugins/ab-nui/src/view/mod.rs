@@ -41,7 +41,7 @@ pub use buffer_input::BufferInput;
 pub use code_view::CodeView;
 pub use embed::{Embed, EmbedOptions, EmbeddedWindow};
 pub use multi::{Layout, Pane};
-pub use notify::{Level, NotifyHandle, NotifyOptions, dismiss_all, notify};
+pub use notify::{Keep, Level, NotifyHandle, NotifyOptions, Order, dismiss_all, notify, set_order};
 pub use runtime::Surface;
 pub use widget::{
     Alignment, Area, Click, ClickHandler, Constraints, CrossAxis, Cx, Element, Focusable, Key, MainAxis, ScrollHandler,

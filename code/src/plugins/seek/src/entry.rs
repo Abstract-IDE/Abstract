@@ -21,10 +21,13 @@ pub enum Mode {
     Help,
     /// Projects files were used in (fuzzy).
     Projects,
+    /// Where the symbol under the cursor is referenced, as the language
+    /// servers say (fuzzy).
+    References,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 9] = [
+    pub const ALL: [Mode; 10] = [
         Mode::Files,
         Mode::Grep,
         Mode::Buffers,
@@ -34,6 +37,7 @@ impl Mode {
         Mode::Keymaps,
         Mode::Help,
         Mode::Projects,
+        Mode::References,
     ];
 
     /// The name used in config, commands and the Lua API.
@@ -48,6 +52,7 @@ impl Mode {
             Mode::Keymaps => "keymaps",
             Mode::Help => "help",
             Mode::Projects => "projects",
+            Mode::References => "references",
         }
     }
 
@@ -62,6 +67,7 @@ impl Mode {
             Mode::Keymaps => "Keymaps",
             Mode::Help => "Help",
             Mode::Projects => "Projects",
+            Mode::References => "References",
         }
     }
 
@@ -76,6 +82,7 @@ impl Mode {
             Mode::Keymaps => "\u{f11c}",
             Mode::Help => "\u{f059}",
             Mode::Projects => "\u{f07b}",
+            Mode::References => "\u{f0c1}",
         }
     }
 

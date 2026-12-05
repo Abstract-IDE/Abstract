@@ -99,6 +99,11 @@ pub struct Extmark {
     pub line_hl_group: Option<String>,
     pub virt_text: Vec<Chunk>,
     pub virt_text_pos: VirtTextPos,
+    /// Put the virtual text at this screen column of the window (instead of
+    /// at the mark's column).
+    pub virt_text_win_col: Option<u32>,
+    /// Repeat the virtual text on the continuation rows of a wrapped line.
+    pub virt_text_repeat_linebreak: bool,
     pub hl_mode: Option<HlMode>,
     /// Whole virtual lines below (or above) the row.
     pub virt_lines: Vec<Vec<Chunk>>,
@@ -111,6 +116,9 @@ pub struct Extmark {
     pub priority: Option<u32>,
     /// For this redraw only: valid inside a [`DecorationProvider`]'s callbacks.
     pub ephemeral: bool,
+    /// Place the mark even when its line or column is past the end
+    /// (`strict = false`, clamped by Neovim).
+    pub lenient: bool,
 }
 
 /// Chunks as nvim-oxi takes them: no group is an empty group list.
@@ -148,6 +156,12 @@ impl Extmark {
                 VirtTextPos::Inline => ExtmarkVirtTextPosition::Inline,
             });
         }
+        if let Some(c) = self.virt_text_win_col {
+            b.virt_text_win_col(c);
+        }
+        if self.virt_text_repeat_linebreak {
+            b.virt_text_repeat_linebreak(true);
+        }
         if let Some(m) = self.hl_mode {
             b.hl_mode(match m {
                 HlMode::Replace => ExtmarkHlMode::Replace,
@@ -175,6 +189,9 @@ impl Extmark {
         }
         if self.ephemeral {
             b.ephemeral(true);
+        }
+        if self.lenient {
+            b.strict(false);
         }
         b.build()
     }

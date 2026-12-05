@@ -21,6 +21,9 @@ pub struct FloatConfig {
     pub border: Border,
     pub title: Option<String>,
     pub title_pos: TitlePos,
+    /// Text on the bottom border.
+    pub footer: Option<String>,
+    pub footer_pos: TitlePos,
     pub focusable: bool,
     pub zindex: u32,
     /// Whether the cursor enters the window on open.
@@ -43,6 +46,8 @@ impl FloatConfig {
             border: Border::default(),
             title: None,
             title_pos: TitlePos::default(),
+            footer: None,
+            footer_pos: TitlePos::default(),
             focusable: true,
             zindex: 50,
             enter: true,
@@ -87,6 +92,14 @@ impl FloatConfig {
                 },
                 // An absent title leaves the old one in place: clear it.
                 None if update => c.title = Some(String::new()),
+                None => {},
+            }
+            match self.footer.as_deref().filter(|t| !t.is_empty()) {
+                Some(footer) => {
+                    c.footer = Some(crate::nvim::render::single_line(footer).into_owned());
+                    c.footer_pos = Some(self.footer_pos);
+                },
+                None if update => c.footer = Some(String::new()),
                 None => {},
             }
         }
@@ -190,6 +203,8 @@ pub struct WindowOptions {
     /// Where the cursor may go past the text (`"all"`: anywhere, so the
     /// window can scroll sideways past short lines).
     pub virtualedit: Option<&'static str>,
+    /// How concealed text shows (`2`: hidden, unless it has a replacement).
+    pub conceallevel: Option<i64>,
 }
 
 impl WindowOptions {
@@ -214,6 +229,7 @@ impl WindowOptions {
             winfixwidth: None,
             winfixheight: None,
             virtualedit: None,
+            conceallevel: None,
         }
     }
 
@@ -251,6 +267,9 @@ impl WindowOptions {
         }
         if let Some(n) = self.sidescrolloff {
             win.set_local_option("sidescrolloff", n)?;
+        }
+        if let Some(n) = self.conceallevel {
+            win.set_local_option("conceallevel", n)?;
         }
         Ok(())
     }

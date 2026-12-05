@@ -425,7 +425,7 @@ mod tests {
     #[test]
     fn names_and_urls() {
         assert_eq!(name_of("saghen/blink.cmp"), "blink.cmp");
-        assert_eq!(name_of("https://github.com/folke/snacks.nvim.git"), "snacks.nvim");
+        assert_eq!(name_of("https://github.com/folke/which-key.nvim.git"), "which-key.nvim");
         assert_eq!(name_of("git@github.com:owner/repo.git"), "repo");
         assert_eq!(url_of("saghen/blink.cmp"), "https://github.com/saghen/blink.cmp.git");
         assert_eq!(url_of("https://codeberg.org/a/b"), "https://codeberg.org/a/b");

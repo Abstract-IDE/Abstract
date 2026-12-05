@@ -103,7 +103,13 @@ fn toast(msg: &str, level: &NotifyLevel) -> bool {
     };
     // The toast is already titled "Abstract".
     let msg = msg.trim().strip_prefix("[Abstract]").unwrap_or(msg).trim();
-    let opts = NotifyOptions { title: Some("Abstract".into()), level, timeout_ms: Some(timeout_ms), width: 60 };
+    let opts = NotifyOptions {
+        title: Some("Abstract".into()),
+        level,
+        timeout_ms: Some(timeout_ms),
+        width: 60,
+        ..Default::default()
+    };
     notify(msg, opts).is_ok()
 }
 

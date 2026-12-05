@@ -82,9 +82,18 @@ pub fn defer(ms: u64, f: impl FnOnce() + 'static) -> Result<()> {
     Ok(())
 }
 
-/// Notify through `vim.notify` (whatever plugin provides it).
+/// Notify through `vim.notify` (whatever plugin provides it). Looked up on
+/// each call, not cached: plugins replace `vim.notify` after startup.
 pub fn notify(msg: &str, level: Level) -> Result<()> {
-    vim_fn("notify")?.call::<()>((msg, level as i64))?;
+    vim()?.get::<Function>("notify")?.call::<()>((msg, level as i64))?;
+    Ok(())
+}
+
+/// [`notify`] with a title (`vim.notify(msg, level, { title = title })`).
+pub fn notify_titled(msg: &str, level: Level, title: &str) -> Result<()> {
+    let opts = lua().create_table()?;
+    opts.set("title", title)?;
+    vim()?.get::<Function>("notify")?.call::<()>((msg, level as i64, opts))?;
     Ok(())
 }
 

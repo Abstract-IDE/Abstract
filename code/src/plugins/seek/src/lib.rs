@@ -32,6 +32,7 @@ mod config;
 mod engine;
 mod entry;
 pub mod fuzzy;
+mod lsp;
 mod nvim;
 mod picker;
 mod preview;

@@ -13,8 +13,6 @@
 //!   key, [`Action`]), menu width and footer ([`footer`] has ready-made
 //!   lines)
 //! - Highlights: `AbstractDashboard{Header,Icon,Desc,Key,Footer,Special}`
-//!
-//! Replaces snacks.nvim's dashboard.
 
 mod config;
 mod dashboard;

@@ -396,7 +396,9 @@ fn report_runaway(id: Id) {
          update (a reactive cycle that never settles) and was disposed"
     );
     if crate::lua::is_initialized()
-        && let Ok(notify) = crate::lua::vim_fn("notify")
+        // Not `vim_fn`: that caches, and plugins replace `vim.notify`.
+        && let Ok(vim) = crate::lua::vim()
+        && let Ok(notify) = vim.get::<mlua::Function>("notify")
         && notify.call::<()>((msg.as_str(), 4)).is_ok()
     {
         return;

@@ -2,7 +2,8 @@
 
 Finds the indentation a buffer already uses — spaces (and how many), or
 tabs — and sets the buffer's options to match, so what you type is indented
-the way the rest of the file is.
+the way the rest of the file is. And draws **indent guides**, with the scope
+the cursor is in drawn brighter (see [Indent guides](#indent-guides)).
 
 ## What it does
 
@@ -57,8 +58,8 @@ invalid UTF-8 doesn't stop it.
 
 ## Using it
 
-There are no commands, options or Lua module: once set up, it works on every
-buffer you open. Abstract calls `wp_indent::setup()` at startup.
+Detection has no commands, options or Lua module: once set up, it works on
+every buffer you open. Abstract calls `wp_indent::setup()` at startup.
 
 From Rust:
 
@@ -102,6 +103,71 @@ do the same without an `Indent`. Errors are `IndentError`.
 A whole file is memory-mapped when it can be, and read through a buffer
 otherwise.
 
+## Indent guides
+
+A `│` at each indentation level, on the lines in view, and the **scope** the
+cursor is in drawn brighter, its first line underlined. When the scope
+changes, its guide grows out from the cursor (300 ms at most).
+
+- **Levels** are `shiftwidth` apart (`tabstop` when it is 0). A blank line
+  takes the smaller indentation of the lines around it, one level more when
+  they differ — so blank lines inside a block keep its guides. Going down the
+  view, a line gets at most one level more than the run of lines before it:
+  a continuation aligned far to the right isn't given a guide for every
+  level it skipped. Scrolled sideways, the guides scroll with the text; on
+  wrapped lines with `breakindent`, they repeat.
+- **The scope** comes from treesitter when the buffer has a parser: the
+  syntax node at the cursor's line, grown to the biggest node on the same
+  lines that isn't a field of its parent (a condition, a name), then to the
+  smallest one of two lines or more. Its guide is at the indentation of its
+  first and last lines (a node ending at the start of a line ends on the
+  line before). The injected languages on the cursor's line are parsed
+  first, so a code block in markdown has its own scopes. Without a parser, the scope is by indentation: the
+  lines around the cursor indented at least as far, with the lines that open
+  and close them. A blank line belongs to the deeper of its neighbours; the
+  cursor in the indentation narrows the scope to its column. The scope is
+  found again 30 ms after the cursor stops.
+- **Where**: buffers with no `buftype` (files), unless
+  `vim.g.abstract_indent_guides` or `vim.b.abstract_indent_guides` is
+  `false`. A scope whose first line is in a closed fold isn't drawn (in
+  other windows: as the fold was when the scope was found).
+- **Colours**: `AbstractIndent` and `AbstractIndentScope` link to the
+  colorscheme's `Indent` and `IndentScope` when it has them, to `NonText`
+  and `Special` otherwise (unless something defined them already); the
+  underline (`AbstractIndentScopeUnderline`) takes the scope's colour.
+
+Drawn while Neovim redraws (a decoration provider), on the lines in view
+only: nothing is stored in the buffer, and the indents of a buffer are
+worked out once per change (`changedtick`).
+
+`:AbstractIndentGuides toggle | enable | disable`. From Rust:
+
+```rust
+use wp_indent::guides::{self, GuidesConfig, Switch};
+
+guides::setup(GuidesConfig::default());
+guides::set_enabled(Switch::Toggle)?; // returns whether they are on
+```
+
+| `GuidesConfig` field | Default | What                                          |
+| -------------------- | ------- | --------------------------------------------- |
+| `indent.enabled`     | `true`  | the guides at each level                      |
+| `indent.char`        | `"│"`   |                                               |
+| `indent.only_scope`  | `false` | only the guides inside the scope              |
+| `indent.only_current`| `false` | only in the current window                    |
+| `scope.enabled`      | `true`  | the scope's guide                             |
+| `scope.char`         | `"│"`   |                                               |
+| `scope.underline`    | `true`  | underline the scope's first line              |
+| `scope.only_current` | `false` | only in the current window                    |
+| `animate.enabled`    | `true`  | grow a new scope's guide                      |
+| `animate.style`      | `Out`   | `Out` from the cursor, `Up`, `Down`, `UpDown` (towards the farther end) |
+| `animate.step_ms` / `total_ms` | `20` / `300` | ms per line, and in all at most |
+| `treesitter`         | `true`  | find the scope with treesitter when there is a parser |
+| `debounce_ms`        | `30`    | wait after the cursor stops                   |
+
+Priorities (`indent.priority` 1, `scope.priority` 200) put the scope over
+the guides.
+
 ## Layout of the code
 
 | File               | What                                                         |
@@ -112,6 +178,15 @@ otherwise.
 | `core/analyzer.rs` | the votes and the width                                      |
 | `core/types.rs`    | `IndentStyle`, `IndentConfig`, `SampleMode`                  |
 | `core/error.rs`    | `IndentError`                                                |
+| `guides/setup.rs`  | the guides: provider, scope tracking, highlights, `:AbstractIndentGuides` |
+| `guides/render.rs` | drawing a window while it redraws: guides, scope, underline  |
+| `guides/levels.rs` | which guides a line gets (pure, tested)                      |
+| `guides/scope.rs`  | the scope by indentation, and growing any scope (pure, tested) |
+| `guides/treesitter.rs` | the scope by treesitter                                  |
+| `guides/animate.rs`| growing a new scope's guide                                  |
+| `guides/source.rs` | lines and Vim's measures of them (`indent()`, `virtcol()`, ...) |
+| `guides/state.rs`  | what the guides keep between redraws                         |
+| `guides/config.rs` | `GuidesConfig`                                               |
 | `lib.rs`           | the public modules and re-exports                            |
 
 `tests/core_tests.rs` runs the detection on files and bytes.

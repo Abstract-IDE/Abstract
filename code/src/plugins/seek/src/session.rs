@@ -27,6 +27,7 @@ use crate::actions::{self, How};
 use crate::config::{Action, Config, Walk};
 use crate::engine::{self, EmptyOrder, Event, Matcher, Remember};
 use crate::entry::{Entry, Mode, Target};
+use crate::lsp;
 use crate::nvim as helpers;
 use crate::preview::{self, Preview};
 use crate::sources;
@@ -119,6 +120,12 @@ pub struct Session {
     pump: RefCell<Option<Timer>>,
     effects: RefCell<Vec<EffectHandle>>,
     closed: Cell<bool>,
+    /// Which window this is, of all opened (answers arriving late check it).
+    serial: u64,
+}
+
+thread_local! {
+    static SERIAL: Cell<u64> = const { Cell::new(0) };
 }
 
 /// What `open` was asked for.
@@ -186,6 +193,10 @@ impl Session {
             pump: RefCell::new(None),
             effects: RefCell::new(Vec::new()),
             closed: Cell::new(false),
+            serial: SERIAL.with(|n| {
+                n.set(n.get() + 1);
+                n.get()
+            }),
             cfg,
         });
         // Named, so other plugins can tell seek's prompt apart (the status
@@ -341,6 +352,11 @@ impl Session {
         self.mode.get_untracked()
     }
 
+    /// Which window this is, of all opened.
+    pub fn serial(&self) -> u64 {
+        self.serial
+    }
+
     pub fn set_query(&self, query: &str) -> Result<()> {
         *self.query_from_code.borrow_mut() = Some(query.replace(['\n', '\r'], " "));
         self.input.set_text(query)
@@ -491,6 +507,12 @@ impl Session {
                 let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
                 m.extend(sources::list(mode, self.origin_buf.id()));
                 m.complete();
+                m
+            },
+            // Filled when the language servers answer.
+            Mode::References => {
+                let m = Matcher::spawn(EmptyOrder::Corpus, self.events.clone());
+                lsp::references(self.serial, self.origin_win, self.origin_buf, &self.root, m.clone());
                 m
             },
             // Grep searches files directly and never asks for a matcher.
@@ -1079,6 +1101,7 @@ fn placeholder(mode: Mode) -> &'static str {
         Mode::Keymaps => "Search keymaps…",
         Mode::Help => "Search help…",
         Mode::Projects => "Search projects…",
+        Mode::References => "Search references…",
     }
 }
 

@@ -563,6 +563,26 @@ impl Window {
         Ok(true)
     }
 
+    /// Redraw rows `from..=to` (0-based) of the window, in the next redraw:
+    /// for decorations drawn while redrawing (a [`DecorationProvider`]) that
+    /// changed while the text did not. Lua-only (`nvim__redraw`).
+    ///
+    /// [`DecorationProvider`]: crate::DecorationProvider
+    pub fn redraw_lines(self, from: usize, to: usize) -> Result<()> {
+        if !self.is_valid() {
+            return Ok(());
+        }
+        let l = crate::lua::lua();
+        let opts = l.create_table()?;
+        opts.set("win", self.id())?;
+        opts.set("range", [from as i64, to as i64 + 1])?;
+        opts.set("valid", true)?;
+        opts.set("flush", false)?;
+        let api: mlua::Table = crate::lua::vim()?.get("api")?;
+        api.get::<mlua::Function>("nvim__redraw")?.call::<()>(opts)?;
+        Ok(())
+    }
+
     /// The window's top-left screen cell, 1-based `(row, col)`, as
     /// `win_screenpos()` reports it.
     pub fn screen_pos(self) -> Result<(i64, i64)> {
