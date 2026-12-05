@@ -24,16 +24,9 @@ use crate::utils::constants;
 use crate::{lua_section, registry};
 
 pub fn plugins() -> Registry {
-    // which-key lists snacks' keys once both are up (see init.rs).
-    MAPPING.signal(Key::Snacks);
-
     registry! {
         // ── Startup: the look, and what must be there from the first screen ──
         "configs/abstract-cs.lua",
-        "configs/snack.lua" {
-            MAPPING_BUFDELETE: MAPPING.set_map_str(Key::SnacksBufdelete),
-            MAPPING_PICKER: MAPPING.set_map_str(Key::SnacksPicker),
-        },
         "configs/treesitter.lua" { NVIM_TS_HOME: &constants::NVIM_TREESITTER_HOME },
         "configs/blink.lua",
         "configs/colorful-menu.lua",

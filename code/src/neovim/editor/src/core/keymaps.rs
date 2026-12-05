@@ -13,6 +13,8 @@ const KEYMAPS: &str = include_str!("keymaps.lua");
 pub enum Key {
     Builtin,
     //
+    AbstractBufdelete,
+    AbstractNotifier,
     AbstractSeek,
     AbstractTerminal,
     CodeRunner,
@@ -27,12 +29,6 @@ pub enum Key {
     Markview,
     Oil,
     SessionManager,
-    Snacks,
-    SnacksBufdelete,
-    SnacksGh,
-    SnacksGitBrowse,
-    SnacksLazygit,
-    SnacksPicker,
     Trouble,
     WhichKey,
 }

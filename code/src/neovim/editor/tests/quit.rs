@@ -128,7 +128,7 @@ fn quit_with_a_search_and_language_servers_detaching() {
         .map(PathBuf::from)
         .unwrap_or_else(|| installed.join("treesitter"));
     // abspm would clone missing plugins; this test must not download.
-    if !plugins.join("snacks.nvim").is_dir() {
+    if !plugins.join("which-key.nvim").is_dir() {
         eprintln!("skipped: no plugins in {} (set ABSTRACT_TEST_PLUGINS)", plugins.display());
         return;
     }

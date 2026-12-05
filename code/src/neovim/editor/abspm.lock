@@ -401,13 +401,6 @@ branch = "main"
 commit = "2f2e148685edd0ad9045b652ae0ce6a94bc94a4a"
 
 [[plugin]]
-name = "snacks.nvim"
-source = "https://github.com/folke/snacks.nvim.git"
-follows = "default"
-branch = "main"
-commit = "882c996cf28183f4d63640de0b4c02ec886d01f2"
-
-[[plugin]]
 name = "spring-boot.nvim"
 source = "https://github.com/JavaHello/spring-boot.nvim.git"
 follows = "commit:218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"

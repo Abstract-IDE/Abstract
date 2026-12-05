@@ -19,9 +19,6 @@ _G.ABSTRACT_PLUGIN_GROUP = {
     close     = "Close",
     ui        = "UI",
     trouble   = "Trouble",
-    lazygit   = "Lazygit",
-    git_repos = "Git - Repos",
-    more_git  = "More git",
     go        = "Go",
 }
 
@@ -67,7 +64,7 @@ M.lsp_config = --@lsp_config
     { "<Leader>lh", function() vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled()) end, desc = "Inlay hints /toggle" },
     { "<Leader>ln", function() vim.diagnostic.jump({ count = 1, float = true }) end,               desc = "Move to next diagnostic" },
     { "<Leader>lb", function() vim.diagnostic.jump({ count = -1, float = true }) end,              desc = "Move to previous diagnostic" },
-    { "<Leader>lr", function() require('snacks').picker.lsp_references() end,                      nowait = true,                             desc = "References" },
+    { "<Leader>lr", function() require('seek').open({ mode = 'references' }) end,                   nowait = true,                             desc = "References" },
     { "<Leader>lR", function() require('renamer').rename({}) end,                                  desc = "Rename symbol" },
     {
         { "<Leader>lw",  group = _G.ABSTRACT_PLUGIN_GROUP.workspace },
@@ -160,55 +157,17 @@ M.kulala = --@kulala
 }
 --@end
 
-M.snacks = --@snacks
+M.abstract_notifier = --@abstract_notifier
 {
-    { "<Leader>L",  group = _G.ABSTRACT_PLUGIN_GROUP.logs },
-    { "<Leader>Ln", "<CMD>lua Snacks.notifier.show_history()<CR>", desc = "Notification history /snacks" },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<Leader>L", group = _G.ABSTRACT_PLUGIN_GROUP.logs },
 }
 --@end
 
-M.snacks_bufdelete = --@snacks_bufdelete
+M.abstract_bufdelete = --@abstract_bufdelete
 {
-    { "<M-q>",      group = _G.ABSTRACT_PLUGIN_GROUP.close },
-    { "<M-q><M-q>", "<CMD>lua Snacks.bufdelete()<CR>",       desc = "Delete current buffer" },
-    { "<M-q><S-q>", "<CMD>lua Snacks.bufdelete.other()<CR>", desc = "Delete all buffers except the current one" },
-}
---@end
-
-M.snacks_lazygit = --@snacks_lazygit
-{
-    { "<Leader>vL",  group = _G.ABSTRACT_PLUGIN_GROUP.lazygit },
-    { "<Leader>vl",  "<CMD>lua Snacks.lazygit()<CR>",          desc = "open lazygit" },
-    { "<Leader>vLl", "<CMD>lua Snacks.lazygit.log()<CR>",      desc = "log view" },
-    { "<Leader>vLf", "<CMD>lua Snacks.lazygit.log_file()<CR>", desc = "log of the current file" },
-}
---@end
-
-M.snacks_gh = --@snacks_gh
-{
-    { "<Leader>vg",  group = _G.ABSTRACT_PLUGIN_GROUP.git_repos },
-    { "<Leader>vgp", "<CMD>lua Snacks.picker.gh_pr()<CR>",                     desc = "Browse open pull requests" },
-    { "<Leader>vgP", "<CMD>lua Snacks.picker.gh_pr({state='all'})<CR>",        desc = "Browse open pull requests (All)" },
-    { "<Leader>vgi", "<CMD>lua Snacks.picker.gh_issue()<CR>",                  desc = "Browse open issues" },
-    { "<Leader>vgI", "<CMD>lua Snacks.picker.gh_issue({ state = 'all' })<CR>", desc = "Browse open issues (All)" },
-}
---@end
-
-M.snacks_gitbrowse = --@snacks_gitbrowse
-{
-    { "<Leader>vm",  group = _G.ABSTRACT_PLUGIN_GROUP.more_git },
-    { "<Leader>vmb", "<CMD>lua Snacks.gitbrowse()<CR>",        desc = "Git Browse" },
-}
---@end
-
-M.snacks_picker = --@snacks_picker
-{
-    -- Files, buffers, grep, lines, recent files, commands, keymaps, help and
-    -- projects are Seek's (M.abstract_seek).
-    {
-        { "<M-g>",  group = _G.ABSTRACT_PLUGIN_GROUP.find },
-        { "<M-g>p", "<CMD>lua Snacks.picker.pick()<CR>",      desc = "Snacks builtin cmds" },
-    },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<M-q>", group = _G.ABSTRACT_PLUGIN_GROUP.close },
 }
 --@end
 

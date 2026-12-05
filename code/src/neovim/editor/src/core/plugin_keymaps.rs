@@ -80,6 +80,18 @@ const CONDUIT: &[Key] = &[
     key(&[N], ";D", "Query results (toggle)", wp_conduit::toggle_results),
 ];
 
+const NOTIFIER: &[Key] = &[key(&[N], "<Leader>Ln", "Notification history", wp_notifier::show_history)];
+
+/// The window stays; another buffer takes its place.
+const BUFDELETE: &[Key] = &[
+    key(&[N], "<M-q><M-q>", "Delete current buffer", || bufdelete(wp_bufdelete::delete)),
+    key(&[N], "<M-q><S-q>", "Delete all buffers except the current one", || bufdelete(wp_bufdelete::other)),
+];
+
+fn bufdelete(f: fn(wp_bufdelete::Opts) -> wl_nvim::Result<()>) -> Result<()> {
+    f(Default::default()).map_err(|e| wp_ui::Error::invalid(e.to_string()))
+}
+
 const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
 
 const TERMINAL: &[Key] = &[
@@ -120,6 +132,14 @@ pub fn explorer_keys() -> wl_nvim::Result<()> {
 
 pub fn conduit_keys() -> wl_nvim::Result<()> {
     map("Conduit", CONDUIT)
+}
+
+pub fn notifier_keys() -> wl_nvim::Result<()> {
+    map("Notifier", NOTIFIER)
+}
+
+pub fn bufdelete_keys() -> wl_nvim::Result<()> {
+    map("Bufdelete", BUFDELETE)
 }
 
 pub fn window_keys() -> wl_nvim::Result<()> {

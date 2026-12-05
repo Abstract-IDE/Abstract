@@ -2,7 +2,6 @@ use std::panic;
 
 use wl_utils::panic::panic_test;
 use wp_autogood::{self};
-use wp_indent::{self};
 use wp_root::{self};
 use wp_seek::{self};
 use wp_statusline::{self};
@@ -71,10 +70,12 @@ fn plugins_init() -> wl_nvim::Result<()> {
     if let Err(e) = wp_ui::theme::setup() {
         tracing::warn!("ab-nui theme setup failed: {e}");
     }
-    // ab-nui provides vim.ui.input, Seek vim.ui.select (below); snacks' are disabled in snack.lua.
+    // ab-nui provides vim.ui.input, Seek vim.ui.select (below).
     if let Err(e) = wp_ui::vim_ui::register_input() {
         tracing::warn!("ab-nui vim.ui registration failed: {e}");
     }
+    // vim.notify, before anything has something to say.
+    plugins::configs::notifier::setup();
     plugins_setup()?;
     runtime::spawn(async {
         let _ = async_setup().await;
@@ -85,10 +86,18 @@ fn plugins_init() -> wl_nvim::Result<()> {
 
 fn plugins_setup() -> wl_nvim::Result<()> {
     wp_autogood::Init::new().keymaps().autocmds();
+    // Big files skip what makes them slow; set before anything is opened.
+    plugins::configs::bigfile::setup();
     plugins::manager::setup()?;
 
-    // Detects each buffer's indentation.
-    wp_indent::setup();
+    plugin_keymaps::notifier_keys()?;
+    keymaps::MAPPING.signal(keymaps::Key::AbstractNotifier);
+    // Deletes buffers, keeping their windows.
+    wp_bufdelete::setup();
+    plugin_keymaps::bufdelete_keys()?;
+    keymaps::MAPPING.signal(keymaps::Key::AbstractBufdelete);
+    // Detects each buffer's indentation; draws the indent guides.
+    plugins::configs::indent::setup();
     // Keeps the cwd at the current file's project root.
     wp_root::setup(Default::default());
     // How much of the editor shows through behind the terminal (percent).
