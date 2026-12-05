@@ -38,6 +38,14 @@ const NAVIGATION: &[&str] = &[
     "<CR>",
 ];
 
+/// Keys that would edit the menu, or start to (insert, change, delete, put,
+/// undo, visual): they do nothing here. Its own keys (an item's, the
+/// navigation's) are left out, whatever they are set to.
+const NO_EDIT: &[&str] = &[
+    "i", "I", "a", "A", "o", "O", "s", "S", "c", "C", "x", "X", "d", "D", "p", "P", "r", "R", "u", "U", "<C-r>", "J",
+    "~", ".", "<Del>", "<C-a>", "<C-x>", "v", "V", "<C-v>",
+];
+
 #[derive(Default)]
 pub(crate) struct State {
     pub config: Config,
@@ -47,6 +55,8 @@ pub(crate) struct State {
     surface: Option<Surface>,
     /// `laststatus` from before the dashboard hid the status line.
     laststatus: Option<i64>,
+    /// `guicursor` from before the dashboard hid the cursor.
+    guicursor: Option<String>,
 }
 
 thread_local! {
@@ -98,16 +108,24 @@ pub fn open() -> Result<()> {
     keys.extend(NAVIGATION.iter().map(|k| k.to_string()));
     let surface = Surface::window(win, WindowOptions::bare())?
         .hide_on_esc(false)
-        .only_keys(keys)
+        .only_keys(keys.clone())
         .show(move || view::tree(&config, &footer, &menu, run.clone()))?;
 
     let buf = surface.popup().buffer();
     buf.set_option("filetype", FILETYPE)?;
+    // Nothing to edit: no typing into the menu, and no undo to take its text
+    // back to empty (ab-nui still draws into it).
+    buf.set_option("modifiable", false)?;
+    buf.set_option("undolevels", -1)?;
+    for lhs in NO_EDIT.iter().filter(|k| !keys.iter().any(|own| own == *k)) {
+        nvim::buf_keymap(buf, "n", lhs, nvim::KeymapOpts::default(), || {})?;
+    }
     with_state(|s| s.surface = Some(surface));
     // Shown somewhere else (`:edit`, a file opened from it): it's done.
     let group = nvim::unique_augroup("AbstractDashboardBuffer")?;
     nvim::buf_autocmd(&["BufWinLeave"], buf, Some(group), move || {
         restore_statusline();
+        show_cursor();
         let _ = nvim::schedule(move || {
             if let Some(surface) = with_state(|s| s.surface.take()).flatten() {
                 surface.close();
@@ -116,6 +134,13 @@ pub fn open() -> Result<()> {
         });
     })?;
     hide_statusline();
+    // The cursor: hidden while it is here, whichever way it came (opened
+    // from `UIEnter`, it arrived with no `BufEnter`: hidden now).
+    nvim::buf_autocmd(&["BufEnter", "WinEnter"], buf, Some(group), hide_cursor)?;
+    nvim::buf_autocmd(&["BufLeave", "WinLeave"], buf, Some(group), show_cursor)?;
+    if Buffer::current() == buf {
+        hide_cursor();
+    }
 
     if replaced != buf && is_blank(replaced) {
         let _ = replaced.delete(true);
@@ -163,6 +188,35 @@ fn hide_statusline() {
 fn restore_statusline() {
     if let Some(prev) = with_state(|s| s.laststatus.take()).flatten() {
         let _ = option::set("laststatus", prev);
+    }
+}
+
+// ============================================================================
+// The cursor
+// ============================================================================
+
+/// The modes the cursor is hidden in (the command line keeps it).
+const CURSOR_HIDDEN_IN: &str = "n-v-ve-o-sm";
+
+fn hide_cursor() {
+    let hide = with_state(|s| s.config.hide_cursor && s.guicursor.is_none()).unwrap_or(false);
+    if !hide {
+        return;
+    }
+    let Ok(prev) = option::get::<String>("guicursor") else { return };
+    let hidden = format!("{CURSOR_HIDDEN_IN}:block-{}", crate::hl::HIDDEN_CURSOR);
+    let value = if prev.is_empty() { hidden } else { format!("{prev},{hidden}") };
+    with_state(|s| s.guicursor = Some(prev));
+    let _ = option::set("guicursor", value);
+}
+
+fn show_cursor() {
+    if let Some(prev) = with_state(|s| s.guicursor.take()).flatten() {
+        // Every mode reset first: a terminal can keep the hidden cursor's
+        // attributes otherwise.
+        let _ = option::set("guicursor", "a:");
+        let _ = vimscript::command("redrawstatus");
+        let _ = option::set("guicursor", prev);
     }
 }
 

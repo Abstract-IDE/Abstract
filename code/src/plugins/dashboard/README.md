@@ -18,7 +18,10 @@ It is built with ab-nui: a `Surface` shown in an existing window
 `List` (each item's key bound through `Keyed`), the footer as `Text`, centred
 with `Center`. The window shows no line numbers, signs or cursor line for the
 dashboard's buffer only (`WindowOptions::bare()`); a file opened in that
-window gets its usual options back.
+window gets its usual options back. Nothing on it can be edited: its buffer
+is not modifiable and keeps no undo, the keys that would edit (`i`, `a`, `o`,
+`x`, `d`, `p`, `u`, `v`…) do nothing unless an item uses them, and the cursor
+is hidden there (`hide_cursor`) — the selection shows where you are.
 
 ## Using it
 
@@ -56,6 +59,7 @@ wp_dashboard::setup(Config {
     width: 32,                                     // the menu's width in cells
     footer: std::rc::Rc::new(|| vec![footer::info()]), // lines under the menu, read when it opens
     hide_statusline: true,                         // while it is on screen
+    hide_cursor: true,                             // while the cursor is in it (normal mode)
     on_startup: true,                              // show it when Neovim starts with nothing to edit
 });
 ```

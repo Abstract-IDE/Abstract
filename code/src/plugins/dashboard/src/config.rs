@@ -65,6 +65,10 @@ pub struct Config {
     pub footer: Footer,
     /// Hide the status line while the dashboard is on screen.
     pub hide_statusline: bool,
+    /// Hide the cursor while it is in the dashboard (normal mode; the
+    /// selection shows where you are). It shows again on the command line
+    /// and when you leave.
+    pub hide_cursor: bool,
     /// Show the dashboard when Neovim starts without files to edit.
     pub on_startup: bool,
 }
@@ -76,6 +80,7 @@ impl fmt::Debug for Config {
             .field("items", &self.items)
             .field("width", &self.width)
             .field("hide_statusline", &self.hide_statusline)
+            .field("hide_cursor", &self.hide_cursor)
             .field("on_startup", &self.on_startup)
             .finish_non_exhaustive()
     }
@@ -92,6 +97,7 @@ impl Default for Config {
             width: 32,
             footer: Rc::new(|| vec![footer::info()]),
             hide_statusline: true,
+            hide_cursor: true,
             on_startup: true,
         }
     }
