@@ -69,6 +69,8 @@ const SEEK: &[Key] = &[
     key(&[N], "<Leader>mp", "Projects", || seek(Seek::Projects)),
 ];
 
+const EXPLORER: &[Key] = &[key(&[N], ";f", "File Explorer(toggle)", wp_explorer::toggle)];
+
 const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
 
 const TERMINAL: &[Key] = &[
@@ -101,6 +103,10 @@ fn report(plugin: &str, res: Result<()>) {
 
 pub fn seek_keys() -> wl_nvim::Result<()> {
     map("Seek", SEEK)
+}
+
+pub fn explorer_keys() -> wl_nvim::Result<()> {
+    map("Explorer", EXPLORER)
 }
 
 pub fn window_keys() -> wl_nvim::Result<()> {

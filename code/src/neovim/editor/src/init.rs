@@ -98,6 +98,9 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
     wp_window::setup();
     plugin_keymaps::window_keys()?;
+    // The file explorer (also in place of netrw).
+    plugins::configs::explorer::setup();
+    plugin_keymaps::explorer_keys()?;
     wp_whitespace::setup(Default::default());
     // Seek's prompt doesn't take the status line over.
     wp_statusline::setup(wp_statusline::Config {

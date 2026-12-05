@@ -182,3 +182,23 @@ fn test_only_one_space_steps_detects_nothing() {
     let content = b"a\n b\n  c\n";
     assert_eq!(detect(content), IndentStyle::None);
 }
+
+#[test]
+fn test_binary_detection_mostly_non_text_bytes() {
+    // Not UTF-8, no NUL, low entropy, almost no printable ASCII.
+    let content: Vec<u8> = (0..1024).map(|i| if i % 64 == 63 { b'\n' } else { 0x80 + (i % 3) as u8 }).collect();
+    assert_eq!(detect(&content), IndentStyle::Binary);
+}
+
+#[test]
+fn test_utf8_text_in_any_script_is_text() {
+    let content = "第一行\n    第二行：缩进\n    第三行\n".repeat(20);
+    assert_eq!(detect(content.as_bytes()), IndentStyle::Space(4));
+}
+
+#[test]
+fn test_latin1_text_is_text() {
+    // "caf\xe9" is not UTF-8, but the file is mostly ASCII.
+    let content = b"menu:\n  caf\xe9\n  th\xe9\n".repeat(20);
+    assert_eq!(detect(&content), IndentStyle::Space(2));
+}

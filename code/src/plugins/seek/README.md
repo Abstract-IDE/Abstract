@@ -62,13 +62,24 @@ whatever `on_reopen` says.
   the end of what is loaded; `G` loads up to the last one. With the preview
   hidden, it is at the end of the prompt.
 - The empty prompt's placeholder names the mode ("Search files…").
-- Seek is **modal**: the editor behind is dimmed and doesn't react to clicks
-  or scrolling, and the cursor stays in the prompt.
-- The touchpad/wheel moves through the results (over the list) and scrolls
-  the preview (over it).
+- Seek is **modal**: the editor behind is faded (`layout.backdrop`: how much
+  of it shows through) and doesn't react to clicks or scrolling, and the
+  cursor stays in the prompt. Its own background is the editor's, so there is
+  no band of another colour around its border.
+- **Mouse**: the wheel / touchpad scrolls the list (the selection stays put;
+  moving it brings the list back to it) and the preview; a click selects a
+  result, a double click opens it. A scroll keeps going to what it started on
+  until it pauses (`layout.scroll_latch_ms`), so a touchpad's momentum doesn't
+  scroll whatever the pointer passes over. Scrolling near the end of what is
+  loaded loads more.
 - Long paths lose characters on the left (`…/src/nvim/buffer.rs`) so the file
-  name stays visible; on the selected row the matched characters and the
-  file icon keep their colours.
+  name stays visible; on the selected row the matched characters, the file
+  icon and the directory keep their colours.
+- `<C-h>` includes hidden (dot) and git-ignored files in files and grep, or
+  leaves them out again; `hidden` shows next to the counts while they are in.
+- The prompt's buffer has the filetype `seek` (`wp_seek::FILETYPE`): other
+  plugins can tell it apart (Abstract's status line keeps describing the
+  window Seek was opened from).
 
 ## In the window
 
@@ -208,6 +219,8 @@ require("seek").setup({
         preview_ratio = 0.5,         -- width share of the preview (0.5: half and half)
         min_width_for_preview = 100, -- hide the preview in narrower editors
         preview = true,              -- show it initially
+        backdrop = 45,               -- how much of the editor shows through behind (0–100)
+        scroll_latch_ms = 200,       -- a scroll stays on the list / preview it started on until it pauses this long (0: off)
     },
     modes = { "files", "grep", "buffers", "lines" }, -- enabled, in this order
     default_mode = "files",
@@ -286,6 +299,30 @@ line and matches use ab-nui's `AbNuiCodeLine` (CursorLine) and
 colour; the dimmed background is
 `AbNuiBackdrop`.
 
+## The picker (`vim.ui.select`)
+
+Seek also has a filterable list for other code to use: `wp_seek::Picker`, a
+prompt over a list that narrows as you type, with Seek's fuzzy matching (the
+query syntax above), the best matches first and the matched characters
+highlighted. `<Down>`/`<C-n>`/`<C-j>`/`<Tab>` and `<Up>`/`<C-p>`/`<C-k>`/`<S-Tab>`
+move, `<CR>` chooses, `<Esc>`/`<C-c>` cancel; a click selects, a double click
+chooses.
+
+`wp_seek::register_ui_select()` installs it as `vim.ui.select` (Abstract does,
+so session pickers, code actions and the like can be filtered).
+
+```rust
+use wp_seek::{Picker, PickerOptions};
+use wp_ui::widget::MenuItem;
+
+Picker::new(vec![MenuItem::new("first", 1), MenuItem::new("second", 2)], PickerOptions::default())
+    .open(|choice| { /* Some(value), or None when cancelled */ })?;
+```
+
+The matcher itself is public: `wp_seek::fuzzy::Pattern::parse(query)` with
+`score(text, &mut Scratch)` and `positions(text)`; `wp_seek::rank(labels, query)`
+orders labels best first.
+
 ## Layout of the code
 
 | File          | What                                                         |
@@ -294,11 +331,13 @@ colour; the dimmed background is
 | `session.rs`  | one open window: state, searches, widget tree, actions       |
 | `engine.rs`   | background threads: matcher, ranking, file walker, grep      |
 | `store.rs`    | what Seek remembers, in SQLite: visits, picks, history, file lists |
-| `fuzzy.rs`    | fzf-style matcher and query syntax                           |
+| `fuzzy.rs`    | fzf-style matcher and query syntax (public: `wp_seek::fuzzy`) |
+| `picker.rs`   | `Picker`: a list narrowed by typing, on ab-nui's widgets     |
+| `ui_select.rs`| `vim.ui.select` as a `Picker`                                |
 | `preview.rs`  | what a result shows (file, buffer, line), into a `CodeView`  |
 | `actions.rs`  | opening results, quickfix                                    |
 | `config.rs`   | options                                                      |
 | `nvim.rs`     | what Seek asks Neovim (buffers, filetype, jumps, quickfix)   |
 
-All of the UI — the modal window, frame, prompt, preview, icons — comes from
-ab-nui (`Surface`, `Frame`, `BufferInput`, `CodeView`, `icons`).
+All of the UI — the modal window, frame, prompt, list, preview, icons — comes
+from ab-nui (`Surface`, `Frame`, `BufferInput`, `List`, `CodeView`, `icons`).

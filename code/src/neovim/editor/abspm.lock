@@ -233,13 +233,6 @@ branch = "main"
 commit = "5d58117d176c133f4cb5585ec8cb3450881c89a0"
 
 [[plugin]]
-name = "neo-tree.nvim"
-source = "https://github.com/nvim-neo-tree/neo-tree.nvim.git"
-follows = "branch:v3.x"
-branch = "v3.x"
-commit = "1a14083046d96e88e361d1da00761c40d45012f3"
-
-[[plugin]]
 name = "neotest"
 source = "https://github.com/nvim-neotest/neotest.git"
 follows = "default"

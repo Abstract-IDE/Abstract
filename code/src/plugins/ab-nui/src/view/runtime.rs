@@ -70,6 +70,9 @@ struct SurfaceInner {
     focus_wrap: Cell<bool>,
     /// Whether `<Esc>` hides the surface (default true).
     hide_on_esc: Rc<Cell<bool>>,
+    /// The keys mapped in the surface's buffer (`None`: every key a widget
+    /// could take). See [`Surface::only_keys`].
+    only_keys: RefCell<Option<Vec<String>>>,
     /// Maps added with [`Surface::on_key`].
     extra_keys: RefCell<Vec<ExtraKey>>,
     /// Embedded windows and modality (shared with the render effect and autocmds).
@@ -326,6 +329,7 @@ impl Surface {
                 focused_key: Rc::new(RefCell::new(None)),
                 focus_wrap: Cell::new(true),
                 hide_on_esc: Rc::new(Cell::new(true)),
+                only_keys: RefCell::new(None),
                 extra_keys: RefCell::new(Vec::new()),
                 extras: Rc::new(Extras {
                     embeds: RefCell::new(Embeds::default()),
@@ -406,6 +410,15 @@ impl Surface {
 
     /// Whether `<Esc>` hides the surface (default `true`). Off for a surface
     /// that is a window's content rather than something over it.
+    /// Map only these keys in the surface's buffer (each one key: `"j"`,
+    /// `"<CR>"`, `"<C-d>"`) instead of every key a widget could take. The
+    /// rest keep doing what they do — global mappings (`;f`, `<leader>…`)
+    /// included. Set before [`show`](Self::show).
+    pub fn only_keys<S: Into<String>>(self, keys: impl IntoIterator<Item = S>) -> Self {
+        *self.inner.only_keys.borrow_mut() = Some(keys.into_iter().map(Into::into).collect());
+        self
+    }
+
     pub fn hide_on_esc(self, hide: bool) -> Self {
         self.inner.hide_on_esc.set(hide);
         self
@@ -827,7 +840,11 @@ impl Surface {
         // Weak: a keymap closure must not keep the surface alive (cycle).
         let inner = Rc::downgrade(&self.inner);
 
-        nvim::buf_keymap_table(popup.buffer(), "n", Key::bindings(), move |code| {
+        let keys = match self.inner.only_keys.borrow().as_ref() {
+            Some(only) => only.iter().filter_map(|lhs| Key::parse(lhs).map(|k| (lhs.clone(), k.code()))).collect(),
+            None => Key::bindings(),
+        };
+        nvim::buf_keymap_table(popup.buffer(), "n", keys, move |code| {
             let Some(key) = Key::from_code(code) else { return };
             // The focused widget gets first refusal on every key (tables and
             // text areas use Tab; dropdowns use Esc).

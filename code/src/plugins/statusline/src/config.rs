@@ -31,7 +31,6 @@ impl Default for Config {
                 "Outline",
                 "TelescopePrompt",
                 "Trouble",
-                "neo-tree",
                 "dashboard",
                 "lir",
                 "neogitstatus",

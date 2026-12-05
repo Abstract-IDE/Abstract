@@ -158,15 +158,18 @@ impl Scanner {
             return true;
         }
 
-        // Check ratio of printable ASCII characters + common whitespace
-        let printable_count =
-            buffer.iter().filter(|&&b| b == 0x09 || b == 0x0A || b == 0x0D || (0x20..0x7F).contains(&b)).count();
-
-        // If less than 30% of the buffer is standard text, assume it's binary
-        if (printable_count as f64) < 0.3 {
-            return true;
+        // Valid UTF-8 is text, whatever its script (only its last character
+        // may be cut off by the sample's end).
+        match std::str::from_utf8(buffer) {
+            Ok(_) => return false,
+            Err(e) if e.error_len().is_none() => return false,
+            Err(_) => {},
         }
 
-        false
+        // Otherwise: less than 30% printable ASCII and common whitespace is
+        // not text (Latin-1 and the like, mostly ASCII, still are).
+        let printable_count =
+            buffer.iter().filter(|&&b| b == 0x09 || b == 0x0A || b == 0x0D || (0x20..0x7F).contains(&b)).count();
+        printable_count as f64 / len < 0.3
     }
 }

@@ -104,12 +104,6 @@ M.trouble = --@trouble
 }
 --@end
 
-M.neo_tree = --@neo_tree
-{
-    { ";f", ":Neotree toggle<CR>", desc = "File Explorer(toggle)" },
-}
---@end
-
 M.hop = --@hop
 {
     { "f", "<CMD>lua require'hop'.hint_words()<CR>", desc = "Jump anywhere" },

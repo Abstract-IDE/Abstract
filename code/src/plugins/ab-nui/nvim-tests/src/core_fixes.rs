@@ -26,7 +26,11 @@ fn menu(items: &[&str], got: &Answer<String>) -> Popup {
 }
 
 fn input(initial: &str, got: &Answer<String>) -> Popup {
-    let input = Input::new(InputOptions { initial: initial.into(), ..Default::default() }).unwrap();
+    input_with(InputOptions { initial: initial.into(), ..Default::default() }, got)
+}
+
+fn input_with(opts: InputOptions, got: &Answer<String>) -> Popup {
+    let input = Input::new(opts).unwrap();
     let popup = input.popup().clone();
     let g = got.clone();
     input.open(move |v| g.borrow_mut().push(v)).unwrap();
@@ -213,6 +217,55 @@ fn vim_ui_select_and_input_work_from_insert_mode() {
     assert_eq!(lua_eval::<String>("return _G.v"), "xyz");
     assert!(floats().is_empty());
     assert_eq!(lines(current_win().buffer().unwrap()), v(&[""]));
+}
+
+#[nvim_oxi::test]
+fn input_with_vim_modes_edits_in_normal_mode() {
+    setup();
+    let vim = |initial: &str| InputOptions { initial: initial.into(), vim_modes: true, ..Default::default() };
+
+    // <Esc> in insert mode goes to normal mode; the input stays open.
+    let got = answers();
+    let popup = input_with(vim("hello world"), &got);
+    feed(&format!("{}<Esc>", append_prefix()));
+    assert!(popup.is_open());
+    assert!(got.borrow().is_empty());
+    assert_eq!(lua_eval::<String>("return vim.api.nvim_get_mode().mode"), "n");
+    // Normal-mode edits, then <CR> from normal mode submits the edited text.
+    feed("0dw");
+    feed("<CR>");
+    assert!(wait(500, {
+        let g = got.clone();
+        move || !g.borrow().is_empty()
+    }));
+    assert_eq!(*got.borrow(), vec![Some("world".to_string())]);
+    assert!(!popup.is_open());
+
+    // <Esc> then <Esc> cancels; so does <Esc> then q.
+    for keys in ["<Esc>", "q"] {
+        let got = answers();
+        let popup = input_with(vim("x"), &got);
+        feed(&format!("{}<Esc>", append_prefix()));
+        assert!(popup.is_open(), "closed by the first <Esc>");
+        feed(keys);
+        assert!(wait(500, {
+            let g = got.clone();
+            move || !g.borrow().is_empty()
+        }));
+        assert_eq!(*got.borrow(), vec![None], "after <Esc>{keys}");
+        assert!(!popup.is_open());
+    }
+
+    // Off (the default): <Esc> in insert mode cancels at once.
+    let got = answers();
+    let popup = input("x", &got);
+    feed(&format!("{}<Esc>", append_prefix()));
+    assert!(wait(500, {
+        let g = got.clone();
+        move || !g.borrow().is_empty()
+    }));
+    assert_eq!(*got.borrow(), vec![None]);
+    assert!(!popup.is_open());
 }
 
 // ---- 5. line breaks in content --------------------------------------------------

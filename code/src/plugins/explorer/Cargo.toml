@@ -1,0 +1,20 @@
+[package]
+name         = "abstract-explorer"
+description  = "Abstract's file explorer: a sidebar tree of files, buffers or git changes"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Windows, buffers and autocmds through neovim-rs (the C API); the window,
+# its rendering, prompts, menus and notifications from our UI library;
+# fuzzy filtering from seek's matcher; the filter's walk with ripgrep's
+# walker (.gitignore aware); mlua for `require("explorer")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+wp_seek  = { workspace = true }
+mlua     = { workspace = true }
+ignore   = { workspace = true }

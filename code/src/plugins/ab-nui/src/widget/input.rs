@@ -1,4 +1,5 @@
-//! `Input` — a single-line text prompt. `<CR>` submits, `<Esc>` cancels, and an
+//! `Input` — a single-line text prompt. `<CR>` submits, `<Esc>` cancels (or,
+//! with [`InputOptions::vim_modes`], goes to normal mode first), and an
 //! optional [`Input::on_change`] callback fires on every edit. The current text
 //! is exposed as a reactive [`Signal`].
 
@@ -20,6 +21,10 @@ pub struct InputOptions {
     pub border: Border,
     /// Pre-filled text. Line breaks become spaces (the input is one line).
     pub initial: String,
+    /// Edit it the Vim way: `<Esc>` in insert mode goes to normal mode (motions,
+    /// visual mode, operators all work), `<Esc>` or `q` there cancels, `<CR>`
+    /// submits in either. Off: `<Esc>` cancels at once.
+    pub vim_modes: bool,
 }
 
 impl Default for InputOptions {
@@ -30,6 +35,7 @@ impl Default for InputOptions {
             position: Position::Center,
             border: Border::Rounded,
             initial: String::new(),
+            vim_modes: false,
         }
     }
 }
@@ -42,6 +48,7 @@ pub struct Input {
     popup: Popup,
     value: Signal<String>,
     on_change: Option<ChangeHandler>,
+    vim_modes: bool,
 }
 
 impl Input {
@@ -61,7 +68,7 @@ impl Input {
             ..Default::default()
         })?;
         let initial = opts.initial.replace("\r\n", " ").replace(['\n', '\r'], " ");
-        Ok(Self { popup, value: Signal::new(initial), on_change: None })
+        Ok(Self { popup, value: Signal::new(initial), on_change: None, vim_modes: opts.vim_modes })
     }
 
     /// The reactive current text.
@@ -156,10 +163,13 @@ impl Input {
             })?;
         }
 
-        // Cancel.
-        for mode in ["i", "n"] {
+        // Cancel: with Vim's modes, from normal mode only (insert mode's
+        // `<Esc>` goes there).
+        let cancel: &[(&str, &str)] =
+            if self.vim_modes { &[("n", "<Esc>"), ("n", "q")] } else { &[("i", "<Esc>"), ("n", "<Esc>")] };
+        for &(mode, lhs) in cancel {
             let finish = finish.clone();
-            self.popup.on_key(mode, "<Esc>", move || finish(None))?;
+            self.popup.on_key(mode, lhs, move || finish(None))?;
         }
 
         // Closed or left some other way: that is a cancel too.

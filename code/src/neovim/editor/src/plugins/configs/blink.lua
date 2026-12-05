@@ -25,8 +25,6 @@ spec.opts = {
         if
             buftype == "prompt"
             or buftype == "alpha"
-            or buftype == "neo-tree"
-            or buftype == "neo-tree-popup"
             or buftype == "nofile"
             or buftype == "TelescopePrompt"
         then

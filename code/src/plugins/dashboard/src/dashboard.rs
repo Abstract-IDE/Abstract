@@ -19,6 +19,25 @@ use crate::view;
 
 pub const FILETYPE: &str = "abstract_dashboard";
 
+/// The menu's keys besides the items' own (what ab-nui's `List` moves with).
+const NAVIGATION: &[&str] = &[
+    "j",
+    "k",
+    "<Down>",
+    "<Up>",
+    "g",
+    "G",
+    "<Home>",
+    "<End>",
+    "<C-d>",
+    "<C-u>",
+    "<C-f>",
+    "<C-b>",
+    "<PageDown>",
+    "<PageUp>",
+    "<CR>",
+];
+
 #[derive(Default)]
 pub(crate) struct State {
     pub config: Config,
@@ -73,8 +92,13 @@ pub fn open() -> Result<()> {
     let run: Rc<dyn Fn(usize)> = Rc::new(activate);
     // Just the dashboard: no line numbers, signs, cursor line… (for its
     // buffer only; a file opened in this window gets the usual ones).
+    // Only the keys it uses: every other key (`;f`, `<leader>…`) keeps
+    // doing what it does elsewhere.
+    let mut keys: Vec<String> = config.items.iter().map(|i| i.key.clone()).collect();
+    keys.extend(NAVIGATION.iter().map(|k| k.to_string()));
     let surface = Surface::window(win, WindowOptions::bare())?
         .hide_on_esc(false)
+        .only_keys(keys)
         .show(move || view::tree(&config, &footer, &menu, run.clone()))?;
 
     let buf = surface.popup().buffer();

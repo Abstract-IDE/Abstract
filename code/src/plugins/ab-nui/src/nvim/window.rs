@@ -183,6 +183,13 @@ pub struct WindowOptions {
     pub colorcolumn: Option<&'static str>,
     pub winbar: Option<&'static str>,
     pub sidescrolloff: Option<i64>,
+    /// Keep the window's width when others are resized (`<C-w>=`).
+    pub winfixwidth: Option<bool>,
+    /// Keep the window's height when others are resized.
+    pub winfixheight: Option<bool>,
+    /// Where the cursor may go past the text (`"all"`: anywhere, so the
+    /// window can scroll sideways past short lines).
+    pub virtualedit: Option<&'static str>,
 }
 
 impl WindowOptions {
@@ -204,6 +211,9 @@ impl WindowOptions {
             colorcolumn: Some(""),
             winbar: Some(""),
             sidescrolloff: None,
+            winfixwidth: None,
+            winfixheight: None,
+            virtualedit: None,
         }
     }
 
@@ -218,6 +228,8 @@ impl WindowOptions {
             ("list", self.list),
             ("spell", self.spell),
             ("foldenable", self.foldenable),
+            ("winfixwidth", self.winfixwidth),
+            ("winfixheight", self.winfixheight),
         ];
         for (name, value) in flags {
             if let Some(v) = value {
@@ -230,6 +242,7 @@ impl WindowOptions {
             ("statuscolumn", self.statuscolumn),
             ("colorcolumn", self.colorcolumn),
             ("winbar", self.winbar),
+            ("virtualedit", self.virtualedit),
         ];
         for (name, value) in strings {
             if let Some(v) = value {

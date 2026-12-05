@@ -50,6 +50,7 @@ dependencies = [
  "abstract-autogood",
  "abstract-dashboard",
  "abstract-db",
+ "abstract-explorer",
  "abstract-indent",
  "abstract-root",
  "abstract-seek",
@@ -96,6 +97,18 @@ dependencies = [
  "rusqlite",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "abstract-explorer"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-seek",
+ "abstract-utils",
+ "ignore",
+ "mlua",
+ "neovim-rs",
 ]
 
 [[package]]

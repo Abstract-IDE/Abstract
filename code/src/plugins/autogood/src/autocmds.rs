@@ -41,15 +41,6 @@ impl AutoCmds {
         Self::run([Events::BufWritePre], group_id, "remove whitespaces on save", "%s/\\s\\+$//e".to_string())
     }
 
-    fn _no_autocomment_newline(group_id: Augroup) -> Result<()> {
-        Self::run(
-            [Events::BufEnter, Events::FileType],
-            group_id,
-            "don't auto comment new line",
-            "setlocal formatoptions-=c formatoptions-=r formatoptions-=o".to_string(),
-        )
-    }
-
     fn clear_last_used_search(group_id: Augroup) -> Result<()> {
         Self::run([Events::BufWinEnter], group_id, "clear the last used search pattern", "let @/ = ''".to_string())
     }

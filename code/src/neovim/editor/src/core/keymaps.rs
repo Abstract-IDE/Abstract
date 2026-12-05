@@ -25,7 +25,6 @@ pub enum Key {
     Kulala,
     LspConfig,
     Markview,
-    NeoTree,
     Oil,
     SessionManager,
     Snacks,

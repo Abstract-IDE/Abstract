@@ -40,7 +40,6 @@ pub fn plugins() -> Registry {
         "configs/bqf.lua",
         "configs/flutter-tools.lua",
         "configs/markview.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Markview) },
-        "configs/neo-tree.lua" { MAPPING_SET: MAPPING.set_map_str(Key::NeoTree) },
         "configs/rustaceanvim.lua",
         "configs/mini_comment.lua" {
             HOOK_SETUP: lua_section!("configs/ts-context-commentstring.lua", "setup"),

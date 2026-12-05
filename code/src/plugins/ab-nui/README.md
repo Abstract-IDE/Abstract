@@ -50,6 +50,12 @@ pin can't drift.)
 5. **Lifetime = handle.** A live UI is owned by a handle. Keep it → it persists
    (even hidden). Drop it → it is fully freed. Nothing leaks for the life of the
    process unless you intentionally make it global.
+6. **Nothing is set that wasn't asked for.** ab-nui is a library: window
+   options come only from the `WindowOptions` the caller declares (set like
+   `:setlocal`, for the popup's buffer only), and every capability beyond the
+   basics (a backdrop, latching scrolls, clicks, placement above the status
+   line…) is opt-in, off by default. Features built *with* it — fuzzy finding,
+   pickers, file trees — live in the plugins that use it.
 
 ---
 
@@ -344,7 +350,13 @@ A popup's `Size` is its **content** size; the border is added around it.
 plus border) inside `usable_area()` — the editor minus the command line and a
 visible tabline — so a `Size::ratio(1.0, 1.0)` popup fills the screen without
 being clipped and `Center` is truly centred. `Rect::resolve(size, pos)` is the
-border-less form. `split_h`/`split_v` carve a rect into panes (for multi-window
+border-less form.
+
+`Bounds` says what a float's size and position are measured against:
+`Bounds::Editor` (the default: `usable_area()`, which may cover status lines)
+or `Bounds::Windows` (`windows_area()`: also without the status line along
+the bottom, so a float anchored at the bottom sits above it).
+`Rect::resolve_in(bounds, size, pos, frame)`; `PopupOptions::bounds`. `split_h`/`split_v` carve a rect into panes (for multi-window
 layouts).
 
 > Note: `geometry::Size` (float sizing, `Dim`-based) is distinct from
@@ -363,6 +375,14 @@ Thin, safe handles over the API — all built on `lua::call_api`:
   `FloatConfig` carries border/title/zindex/etc and builds the `nvim_open_win`
   table. `set_config` with `title: None` clears an existing title, and
   re-configuring a cursor-relative float keeps it where it is.
+- **`WindowOptions`** — the window options a popup, embedded window or
+  surface declares (`number`, `relativenumber`, `cursorline`, `cursorcolumn`,
+  `wrap`, `list`, `spell`, `foldenable`, `signcolumn`, `foldcolumn`,
+  `statuscolumn`, `colorcolumn`, `winbar`, `sidescrolloff`, `winfixwidth`,
+  `winfixheight`, `virtualedit`),
+  each optional: unset is never touched; set ones apply like `:setlocal`, for
+  the buffer the window shows only (`Window::set_local_option`).
+  `WindowOptions::bare()` is "nothing around the text".
 - **`Namespace(i64)`** — `create`, `clear`, `highlight(row, start, end, group)`
   via extmarks.
 - **events** — `buf_keymap(buf, mode, lhs, opts, Fn)` (a Rust callback as a Lua
@@ -417,6 +437,18 @@ Imperative components for quick UIs:
     terminal, a file) instead of a scratch one; the popup manages only the
     window and never touches or deletes the buffer,
   - `inner_size()` — its content size in cells (used by `Surface`).
+  - `PopupOptions` also takes `window: WindowOptions` (what to set on the
+    window), `bounds: Bounds`, `backdrop: Option<Backdrop>` (fade the editor
+    behind it while it is open), and `on_top` (open above ab-nui's floats on
+    screen; its backdrop stays below them, so they aren't faded).
+  - `host: Host::Window(win)` shows the popup's buffer in an existing window
+    instead of a float or split (a start screen in the editor's window):
+    hiding shows an empty buffer there, and showing something else in that
+    window (`:edit`) closes the popup, as `:q` closes a float.
+- **`Backdrop { blend }`** — a layer over the editor behind a float, in
+  `AbNuiBackdrop` (the editor's own background by default): the text behind
+  fades, the background keeps its colour; clicks and scrolls on it do nothing.
+  `blend` is how much of the editor shows through (`winblend`), 45 by default.
   - Each popup owns a unique autocmd group; `WinClosed` keeps `is_open()`
     truthful after an external `:q`, and `VimResized` re-anchors it.
 - **`Menu`** — selectable list over `Popup`. The cursor row *is* the selection
@@ -604,13 +636,23 @@ lifetime**:
 - A surface's view is pinned: if its window is scrolled (mouse wheel, touchpad,
   `zl`, `<C-e>`), it snaps back to its first line and column
   (`Window::reset_view`), so the UI never shows shifted or half-painted.
-- **Modal** (`.modal(true)`): while shown, a backdrop (`AbNuiBackdrop`, dimmed
-  with true colour) covers the rest of the editor and catches the mouse, so
-  clicks and scrolls behind do nothing; and if the cursor lands in a window
+- **Modal** (`.modal(true)`): while shown, a backdrop (a `Backdrop`; how much
+  of the editor shows through with `.backdrop(Backdrop { blend })`) covers the
+  rest of the editor and catches the mouse, so clicks and scrolls behind do
+  nothing; and if the cursor lands in a window
   behind (`<C-w>w`, a plugin), it is put back — into the first focusable
   embedded window, else the surface. Floats stacked above the surface (a menu
   it opens) and the command-line window are allowed. `focus()` moves the
   cursor into the surface the same way.
+- **`.hide_on_esc(false)`** — `<Esc>` doesn't hide it (default: it does).
+- **`.scroll_latch(ms)`** — a scroll keeps going to the widget it started on
+  until it pauses for `ms`, wherever the pointer moves meanwhile (a touchpad's
+  momentum doesn't scroll what it passes over). Off by default.
+- **`Surface::window(win, options)`** — a surface shown in an existing window
+  (`Host::Window`), with `options` set there for its buffer only.
+- **Clicks**: `<LeftMouse>` / `<2-LeftMouse>` go to the innermost click region
+  under the pointer (`Cx::on_click`); a click on none does what it does in
+  Neovim.
 - **Closing from inside the tree.** Capturing the `Surface` in its own `build`
   or key handlers creates a reference cycle (it would never be freed). Use
   `surface.closer()` instead: a `Fn()` holding a weak reference that closes the
@@ -626,7 +668,8 @@ A handful of highlight groups (`AbNuiNormal`, `AbNuiBorder`, `AbNuiTitle`,
 `AbNuiSelection`, `AbNuiField`, `AbNuiFocus`, …) linked to standard Neovim groups
 by default, so widgets look right in any colorscheme. `theme::setup()` installs
 them (with `default = true`, so user overrides win); `theme::set_hl`/`link`
-restyle.
+restyle. `AbNuiBackdrop` links to `Normal`: a backdrop fades what is
+behind it without changing its background's colour.
 
 ---
 
@@ -715,6 +758,13 @@ Input::new(InputOptions { title: Some(" Rename ".into()), ..Default::default() }
     .open(|text: Option<String>| { /* Some(submitted) or None (cancelled) */ })?;
 ```
 
+`InputOptions`: `title`, `width`, `position`, `border`, `initial` (the text
+it starts with) and `vim_modes` (default `false`). With `vim_modes` off,
+`<Esc>` cancels at once. With it on, the input is edited the Vim way:
+`<Esc>` in insert mode goes to normal mode (motions, `d`, `c`, visual mode,
+`i`/`a` to type again), `<Esc>` or `q` in normal mode cancels, and `<CR>`
+submits in either mode. Either way `on_change` sees every edit.
+
 ### Global store driving a widget
 
 ```rust
@@ -798,11 +848,15 @@ RadioGroup::new(opts, sel_signal).horizontal()   Select::new(opts, &SelectState:
 TabBar::new(labels, active_signal)   List::new(items, &ListState::new()).render(..).filter(..).multi_select()
 Table::new(cols, rows, &state)   Tree::new(nodes, &TreeState::new()).render(..).on_activate(..)
 TextField::new(&FieldState::new("")).placeholder(..).mask('*').on_submit(..)   TextArea::new(&AreaState::new(""))
-Keyed::new(w).focus_key("id").on_key(Key::Char('x'), ||..)
+Keyed::new(w).focus_key("id").on_key(Key::Char('x'), ||..)   Key::parse("<C-d>") -> Option<Key>
+List::new(..).scroll_selects(false).mouse_select(true)        // wheel scrolls the view; click selects, double click = on_select
+cx.on_click(canvas.screen_map(), area, Rc::new(|c: Click| ..)) // Click { row, col, double }
 // view: runtime & beyond
-Surface::float(opts)?.show(build)?   // .hide() .reopen() .toggle() .close() .closer() .modal(b) .focus() .initial_focus(i) .focus_wrap(b) .on_key(..)
+Surface::float(opts)?.show(build)?   // .hide() .reopen() .toggle() .close() .closer() .modal(b) .backdrop(Backdrop { blend }) .hide_on_esc(b) .scroll_latch(ms) .focus() .initial_focus(i) .focus_wrap(b) .on_key(..)
+Surface::window(win, WindowOptions::bare())?.show(build)?   // in an existing window
+PopupOptions { window: WindowOptions { cursorline: Some(true), ..Default::default() }, bounds: Bounds::Windows, backdrop: Some(Backdrop { blend: 25 }), on_top: true, .. }
 Frame::new(vec![FrameColumn::new(header, body).footer(f), ..]).split(0.6).scrollbar(total, offset_signal)
-EmbeddedWindow::new(EmbedOptions { focusable, enter, zindex })?  // .widget() .on_open(f) .on_close(f) .buffer() .window() .focus()
+EmbeddedWindow::new(EmbedOptions { focusable, enter, zindex, window })?  // .widget() .on_open(f) .on_close(f) .buffer() .window() .focus()
 BufferInput::new()?.placeholder(s).start_insert(b)  // .value() .text() .set_text(s) .on_key(&["i","n"], lhs, f) .widget()
 CodeView::new()?  // .set_content(&lines, ft) .highlight(Some(line), &[(s, e)]) .scroll_by(n) .widget()
 icons::file(name) -> Option<(icon, hl)>

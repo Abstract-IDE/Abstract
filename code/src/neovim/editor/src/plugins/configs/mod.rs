@@ -3,6 +3,7 @@
 //! own plugins (not managed by abspm) are configured here too.
 
 pub mod dashboard;
+pub mod explorer;
 mod mini_icons;
 mod nio;
 mod nui;
