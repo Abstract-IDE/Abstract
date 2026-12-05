@@ -74,6 +74,12 @@ const EXPLORER: &[Key] = &[
     key(&[N], "<Leader>vd", "Review changes (diff)", wp_explorer::review),
 ];
 
+const CONDUIT: &[Key] = &[
+    key(&[N], ";c", "Connections manager (toggle)", wp_conduit::toggle_manager),
+    key(&[N], ";d", "Databases & brokers sidebar (toggle)", wp_conduit::toggle),
+    key(&[N], ";D", "Query results (toggle)", wp_conduit::toggle_results),
+];
+
 const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
 
 const TERMINAL: &[Key] = &[
@@ -110,6 +116,10 @@ pub fn seek_keys() -> wl_nvim::Result<()> {
 
 pub fn explorer_keys() -> wl_nvim::Result<()> {
     map("Explorer", EXPLORER)
+}
+
+pub fn conduit_keys() -> wl_nvim::Result<()> {
+    map("Conduit", CONDUIT)
 }
 
 pub fn window_keys() -> wl_nvim::Result<()> {

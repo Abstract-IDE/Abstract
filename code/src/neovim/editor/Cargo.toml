@@ -20,6 +20,9 @@ wl_utils    = { workspace = true }
 wp_ui       = { workspace = true }
 wp_abspm    = { workspace = true }
 wp_autogood = { workspace = true }
+# Conduit with its default drivers: every one but DuckDB (add "duckdb" to
+# ship it too; it compiles DuckDB's C++ sources).
+wp_conduit  = { workspace = true, features = ["default"] }
 wp_dashboard = { workspace = true }
 wp_explorer = { workspace = true }
 wp_indent   = { workspace = true }

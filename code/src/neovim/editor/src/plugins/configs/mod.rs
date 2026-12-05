@@ -2,6 +2,7 @@
 //! `PluginConfig`. The `.lua` files beside them are spec files. Abstract's
 //! own plugins (not managed by abspm) are configured here too.
 
+pub mod conduit;
 pub mod dashboard;
 pub mod explorer;
 mod mini_icons;

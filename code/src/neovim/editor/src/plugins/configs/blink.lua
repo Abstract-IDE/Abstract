@@ -41,7 +41,7 @@ spec.opts = {
             if success and node and vim.tbl_contains({ "comment", "line_comment", "block_comment" }, node:type()) then
                 return { "path", "buffer" }
             end
-            return { "lazydev", "lsp", "path", "snippets", "buffer" }
+            return { "conduit", "lazydev", "lsp", "path", "snippets", "buffer" }
         end,
         providers = {
             path = {
@@ -51,6 +51,13 @@ spec.opts = {
                     --     return vim.fn.getcwd()
                     -- end,
                 },
+            },
+            -- Abstract's Conduit: tables, columns, commands, keys, topics… from
+            -- the server of buffers with a connection (b:db / g:db).
+            conduit = {
+                name = "Conduit",
+                module = "conduit.blink",
+                score_offset = 50,
             },
             lazydev = {
                 name = "LazyDev",

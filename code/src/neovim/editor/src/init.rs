@@ -101,6 +101,9 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // The file explorer (also in place of netrw).
     plugins::configs::explorer::setup();
     plugin_keymaps::explorer_keys()?;
+    // Databases and message brokers (`:DB`, `:Conduit`).
+    plugins::configs::conduit::setup();
+    plugin_keymaps::conduit_keys()?;
     wp_whitespace::setup(Default::default());
     // Seek's prompt doesn't take the status line over.
     wp_statusline::setup(wp_statusline::Config {

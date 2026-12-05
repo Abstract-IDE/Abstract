@@ -88,8 +88,6 @@ pub fn plugins() -> Registry {
         "configs/typst-preview.lua",
         "configs/helpview.lua",
         "configs/kulala.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Kulala) },
-        "configs/vim-dadbod.lua",
-        "configs/vim-dadbod-ui.lua",
         // ── Interface ──
         "configs/which-key.lua" { MAPPING: MAPPING.get_map(Key::WhichKey) },
         "configs/noice.lua",
