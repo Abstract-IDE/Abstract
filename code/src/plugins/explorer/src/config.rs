@@ -83,12 +83,15 @@ pub enum Action {
     NextGitChange,
     PrevSource,
     NextSource,
+    /// Review what changed: a tab with the git source and each file's diff
+    /// against HEAD.
+    Review,
     Help,
     Close,
 }
 
 impl Action {
-    pub const ALL: [Action; 34] = [
+    pub const ALL: [Action; 35] = [
         Action::Open,
         Action::OpenSplit,
         Action::OpenVSplit,
@@ -121,6 +124,7 @@ impl Action {
         Action::NextGitChange,
         Action::PrevSource,
         Action::NextSource,
+        Action::Review,
         Action::Help,
         Action::Close,
     ];
@@ -161,6 +165,7 @@ impl Action {
             Action::PrevSource => "prev_source",
             Action::NextSource => "next_source",
             Action::Help => "help",
+            Action::Review => "review",
             Action::Close => "close",
         }
     }
@@ -201,7 +206,8 @@ impl Action {
             Action::PrevSource => "previous source",
             Action::NextSource => "next source",
             Action::Help => "this help",
-            Action::Close => "close the explorer",
+            Action::Review => "review the changes (diff against HEAD)",
+            Action::Close => "close the explorer (the review, in its tab)",
         }
     }
 
@@ -240,6 +246,7 @@ impl Action {
             Action::PrevSource => &["<"],
             Action::NextSource => &[">"],
             Action::Help => &["?"],
+            Action::Review => &["gd"],
             Action::Close => &["q"],
         }
     }
@@ -650,6 +657,9 @@ pub struct Config {
     /// Names drawn in their git status's colour (an empty symbol still
     /// shows the change this way).
     pub git_color_names: bool,
+    /// The git source shows each file's lines added and removed since HEAD
+    /// (`+9 -1`) before its status.
+    pub git_stats: bool,
     /// How each highlight group looks.
     pub highlights: Highlights,
     pub diagnostics: bool,
@@ -694,6 +704,7 @@ impl Default for Config {
             git: true,
             git_symbols: GitSymbols::default(),
             git_color_names: true,
+            git_stats: true,
             highlights: Highlights::default(),
             diagnostics: true,
             diagnostic_symbols: DiagnosticSymbols::default(),
@@ -738,6 +749,7 @@ impl Config {
             ("buffers_tree", &mut self.buffers_tree),
             ("git", &mut self.git),
             ("git_color_names", &mut self.git_color_names),
+            ("git_stats", &mut self.git_stats),
             ("diagnostics", &mut self.diagnostics),
         ] {
             set(slot, t.bool(key));

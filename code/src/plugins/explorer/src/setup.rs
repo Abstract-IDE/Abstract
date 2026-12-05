@@ -44,6 +44,13 @@ pub fn reveal() -> Result<()> {
     }
 }
 
+/// Review what changed: a tab with the explorer on the git source, and the
+/// selected file's diff against HEAD beside it (going back to it when one is
+/// open).
+pub fn review() -> Result<()> {
+    crate::review::open()
+}
+
 /// Show `source` (opening the explorer).
 pub fn show(source: Source) -> Result<()> {
     with_state(|s| s.source = source);
@@ -92,7 +99,11 @@ fn try_setup(config: Config) -> Result<()> {
         let _ = nvim::schedule(close_if_last);
     })?;
     nvim::autocmd(&["WinClosed"], None, Some(group), |_| {
-        let _ = nvim::schedule(close_if_last);
+        let _ = nvim::schedule(|| {
+            close_if_last();
+            crate::review::after_window_closed();
+            explorer::after_window_closed();
+        });
     })?;
     nvim::autocmd(&["DirChanged"], None, Some(group), |_| {
         if with_state(|s| s.config.follow_cwd).unwrap_or(false)
@@ -121,20 +132,34 @@ fn try_setup(config: Config) -> Result<()> {
         }
     })?;
     nvim::autocmd(&["VimResized", "WinResized"], None, Some(group), |_| {
-        let _ = nvim::schedule(|| report(explorer::render()));
+        let _ = nvim::schedule(|| {
+            report(explorer::render());
+            crate::review::retitle();
+        });
     })?;
 
-    let choices: Vec<String> =
-        ["toggle", "open", "close", "focus", "reveal", "project", "refresh", "filesystem", "buffers", "git_status"]
-            .into_iter()
-            .map(String::from)
-            .collect();
+    let choices: Vec<String> = [
+        "toggle",
+        "open",
+        "close",
+        "focus",
+        "reveal",
+        "project",
+        "refresh",
+        "review",
+        "filesystem",
+        "buffers",
+        "git_status",
+    ]
+    .into_iter()
+    .map(String::from)
+    .collect();
     nvim::user_command(
         "AbstractExplorer",
         &CommandOpts {
             nargs: Some("*"),
             desc: Some(
-                "AbstractExplorer: toggle | open [dir] | close | focus | reveal | project | refresh | <source>".into(),
+                "AbstractExplorer: toggle | open [dir] | close | focus | reveal | project | refresh | review | <source>".into(),
             ),
             choices,
             ..Default::default()
@@ -157,6 +182,7 @@ fn run(args: &str) -> Result<()> {
         },
         "focus" => explorer::open(None, true),
         "reveal" => reveal(),
+        "review" => review(),
         "project" => crate::actions::project_root(),
         "refresh" => {
             explorer::refresh();
@@ -247,7 +273,7 @@ fn export_api() -> Result<()> {
             Ok(())
         })?,
     )?;
-    for (name, f) in [("toggle", toggle as fn() -> Result<()>), ("reveal", reveal)] {
+    for (name, f) in [("toggle", toggle as fn() -> Result<()>), ("reveal", reveal), ("review", review)] {
         api.set(
             name,
             l.create_function(move |_, ()| {

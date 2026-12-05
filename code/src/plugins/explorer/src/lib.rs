@@ -8,9 +8,12 @@
 //! - Keys (all configurable): open / split / vsplit / tab, expand,
 //!   collapse, preview, add, delete, rename, copy, move, cut / copy /
 //!   paste, yank paths, hidden files, fuzzy filter, root up / here, info,
-//!   git changes, sources, help
+//!   git changes, sources, review, help
+//! - A review: a tab with the git source and each changed file's diff
+//!   against HEAD beside it
 //! - `:AbstractExplorer toggle | open [dir] | close | focus | reveal |
-//!   refresh | filesystem | buffers | git_status`, `require("explorer")`
+//!   review | refresh | filesystem | buffers | git_status`,
+//!   `require("explorer")`
 //! - [`setup`] with a [`Config`]; from Lua, `require("explorer").setup({ .. })`
 //!
 //! Built on ab-nui: its window is a `Popup` in a split, drawn with ab-nui's
@@ -24,6 +27,7 @@ mod git;
 mod hl;
 mod model;
 mod render;
+mod review;
 mod setup;
 
 pub use config::{
@@ -31,4 +35,5 @@ pub use config::{
     Style,
 };
 pub use explorer::FILETYPE;
-pub use setup::{close, config, open, reveal, setup, show, toggle};
+pub use review::TAB_NAME_VAR;
+pub use setup::{close, config, open, reveal, review, setup, show, toggle};

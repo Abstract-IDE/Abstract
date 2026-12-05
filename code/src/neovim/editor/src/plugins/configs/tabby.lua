@@ -26,7 +26,11 @@ return {
         local wins_in_tab = function(line, theme)
             local unique_buffers = {}
 
-            return line.wins_in_tab(line.api.get_current_tab()).foreach(function(win)
+            return line.wins_in_tab(line.api.get_current_tab()).filter(function(win)
+                -- The explorer's sidebar (its tree and header) is no file.
+                local ft = vim.bo[vim.api.nvim_win_get_buf(win.id)].filetype
+                return not vim.startswith(ft, "abstract_explorer")
+            end).foreach(function(win)
                 local buf_name = win.buf_name()
                 unique_buffers[buf_name] = unique_buffers[buf_name] or { is_current = false, lines = {} }
                 unique_buffers[buf_name].is_current = unique_buffers[buf_name].is_current or win.is_current()
@@ -84,6 +88,13 @@ return {
         local opt = {
             buf_name = {
                 mode = "unique",
+            },
+            tab_name = {
+                -- A tab that names itself (the explorer's review: "Review").
+                override = function(tabid)
+                    local ok, name = pcall(vim.api.nvim_tabpage_get_var, tabid, "abstract_tab_name")
+                    return ok and name or nil
+                end,
             },
         }
 

@@ -30,7 +30,8 @@ matcher.
     same name show their directories beside them, dimmed). Unloaded ones too,
     with `show_unloaded`.
   - **git_status** — the files git reports as changed, from the repository's
-    root.
+    root, each with its lines added and removed since HEAD (`+9 -1`, an
+    untracked file's lines all added; `git_stats`) before its status.
 - **The root** is the first row (`show_root`), shortened from the left to fit.
   It follows Neovim's working directory (`follow_cwd`; in Abstract,
   abstract-root keeps that at the project root). `<BS>` moves it up a level,
@@ -91,6 +92,24 @@ matcher.
   is turned off (`g:loaded_netrw`) and its directory autocommands removed.
 - **Last window** (`close_if_last_window`): when the explorer is all that is
   left in the tab, Neovim quits (or the tab closes).
+- **The review** (`gd`, `:AbstractExplorer review`; in Abstract
+  `<Leader>vd` and `:Gitsigns diff`): a tab for going through what changed.
+  The explorer comes along on the git source, with no header over it and
+  its keys in a line fixed at its bottom (`? help  <CR> diff  q close`);
+  beside it, the selected file as it was at HEAD (left) and as it is now
+  (right), in diff mode, the cursor on the first change. Each pane's title
+  is the file's path, cut from the left when narrow so its name stays
+  (`…/src/picker.rs`), and what the pane shows (`HEAD`, `working tree`),
+  fitted again when windows are resized. `<CR>` / a click on a file shows
+  its diff instead of opening it; `q` closes the review, and the explorer
+  goes back to how it was (its source, open or closed). The HEAD side is a
+  read-only buffer (`picker.rs @ HEAD` in a tab line); the tab is named
+  `Review` (the tab variable `abstract_tab_name`, `wp_explorer::TAB_NAME_VAR`,
+  for a tab line to show). Opening it again goes back to the open one.
+- **Tabs**: there is one explorer, and it goes where you open it. Opening or
+  toggling it in a tab it isn't shown in moves it there (toggling closes it
+  only in the tab it is in). When its tab closes (`:tabclose`), it opens
+  again in the tab you land in.
 
 It reads the tree again after you write a file, when buffers come and go,
 when Neovim gets the focus back, after a shell command, and after its own
@@ -105,6 +124,7 @@ on a thread per repository; its answer is drawn when it comes.
 - `:AbstractExplorer open [dir]` — open (at `dir`)
 - `:AbstractExplorer close`, `focus`, `reveal` (the current file), `project`
   (the root back to the current file's project), `refresh`
+- `:AbstractExplorer review` — review what changed (see above)
 - `:AbstractExplorer filesystem | buffers | git_status` — open on a source
 
 ```lua
@@ -115,9 +135,10 @@ explorer.close()
 explorer.reveal()            -- the current file
 explorer.refresh()
 explorer.show("git_status")  -- a source
+explorer.review()            -- review what changed
 ```
 
-In Abstract, `;f` toggles it (normal mode).
+In Abstract, `;f` toggles it and `<Leader>vd` opens the review (normal mode).
 
 ### Keys in the explorer
 
@@ -145,8 +166,9 @@ In Abstract, `;f` toggles it (normal mode).
 | `i`                        | `show_info`              | type, size, modification time |
 | `[g` / `]g`                | `prev_git_change` / `next_git_change` | the previous / next changed file |
 | `<` / `>`                  | `prev_source` / `next_source` | switch source |
+| `gd`                       | `review`                 | review what changed: a tab with each file's diff against HEAD |
 | `?`                        | `help`                   | list the keys |
-| `q`                        | `close`                  | close the explorer |
+| `q`                        | `close`                  | close the explorer (in the review: the review) |
 
 Everything else is Neovim's: `j`/`k`, counts, `gg`/`G`, searching with `?`/`/`
 when you rebind those, `<C-w>` window commands, `:`. The cursor line is the
@@ -200,6 +222,7 @@ require("explorer").setup({
     modified_symbol = "",
     git = true,                       -- git status (marks, the git_status source)
     git_color_names = true,           -- names in their git status's colour
+    git_stats = true,                 -- the git source: lines added / removed since HEAD (`+9 -1`)
     -- How each group looks: the text colour of the first group in `from`
     -- that has one, else `fg`; bold / italic / underline added; never a
     -- background.

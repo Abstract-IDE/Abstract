@@ -152,7 +152,9 @@ fn try_run(action: Action) -> Result<()> {
         Action::NextGitChange => jump_git_change(true),
         Action::PrevSource => switch_source(false),
         Action::NextSource => switch_source(true),
+        Action::Review => crate::review::open(),
         Action::Help => help(),
+        Action::Close if crate::review::is_here() => crate::review::close(),
         Action::Close => {
             explorer::close();
             Ok(())
@@ -173,6 +175,10 @@ fn open_row(row: Option<Row>, how: How) -> Result<()> {
 
 /// Open `path` in the window files go to (made when there is none).
 fn open_file(path: &Path, how: How) -> Result<()> {
+    // In the review, a file opens as its diff.
+    if how == How::Edit && crate::review::is_here() {
+        return crate::review::show(path);
+    }
     let file: String = vimscript::call("fnameescape", (path.to_string_lossy().into_owned(),))?;
     if how == How::Tab {
         vimscript::command(&format!("tabedit {file}"))?;

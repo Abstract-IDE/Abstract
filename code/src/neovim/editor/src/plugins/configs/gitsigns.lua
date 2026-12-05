@@ -55,4 +55,28 @@ return {
             col = 1,
         },
     },
+    config = function(_, opts)
+        require("gitsigns").setup(opts)
+        -- The working tree's diff (`:Gitsigns diff`, no revision or paths) is
+        -- the explorer's review: the same tree, keys and look as the rest of
+        -- Abstract. A revision, paths or `--commit` still go to gitsigns.
+        local actions = require("gitsigns.actions")
+        local diff = actions.diff
+        actions.diff = function(revision, paths, diff_opts, callback)
+            if type(paths) == "function" then
+                callback = paths
+            elseif type(diff_opts) == "function" then
+                callback = diff_opts
+            end
+            local plain = revision == nil
+                and (type(paths) ~= "table" or #paths == 0)
+                and not (type(diff_opts) == "table" and diff_opts.commit)
+            if plain then
+                require("explorer").review()
+                if type(callback) == "function" then callback() end
+                return
+            end
+            return diff(revision, paths, diff_opts, callback)
+        end
+    end,
 }

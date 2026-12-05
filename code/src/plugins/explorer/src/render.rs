@@ -36,6 +36,8 @@ pub struct Marks {
     pub git: Option<Status>,
     /// A directory: the most important change below it.
     pub git_below: Option<Change>,
+    /// A file's lines added and removed (`+9 -1`), shown before its status.
+    pub stats: Option<(u32, u32)>,
     pub modified: bool,
     pub diagnostic: Option<Severity>,
     /// Char indices of the name the filter matched.
@@ -254,6 +256,14 @@ fn git_symbols(right: &mut Line, marks: &Marks, config: &Config) {
             right.spans.push(Span::hl(format!(" {sym}"), group));
         }
     };
+    if let Some((added, removed)) = marks.stats {
+        if added > 0 {
+            push(&format!("+{added}"), hl::GIT_ADDED);
+        }
+        if removed > 0 {
+            push(&format!("-{removed}"), hl::GIT_DELETED);
+        }
+    }
     match (marks.git, marks.git_below) {
         (Some(st), _) => {
             push(symbol(st.change), change_hl(st.change));

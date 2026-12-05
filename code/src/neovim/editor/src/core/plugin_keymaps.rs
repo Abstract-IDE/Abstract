@@ -69,7 +69,10 @@ const SEEK: &[Key] = &[
     key(&[N], "<Leader>mp", "Projects", || seek(Seek::Projects)),
 ];
 
-const EXPLORER: &[Key] = &[key(&[N], ";f", "File Explorer(toggle)", wp_explorer::toggle)];
+const EXPLORER: &[Key] = &[
+    key(&[N], ";f", "File Explorer(toggle)", wp_explorer::toggle),
+    key(&[N], "<Leader>vd", "Review changes (diff)", wp_explorer::review),
+];
 
 const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
 

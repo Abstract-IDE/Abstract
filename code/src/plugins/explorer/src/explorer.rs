@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
-use wl_nvim::{Buffer, Buftype, Window, vimscript};
+use wl_nvim::{Buffer, Buftype, TabPage, Window, vimscript};
 use wp_seek::fuzzy::{Pattern, Scratch};
 use wp_ui::geometry::{Dim, Position, Size};
 use wp_ui::nvim::{self, Border, SplitConfig, SplitDir, Timer, WindowOptions};
@@ -115,8 +115,13 @@ pub(crate) struct State {
     /// The window files open in (the last one used that isn't ours).
     pub last_win: Option<Window>,
     popup: Option<Popup>,
+    /// The tab it was opened in, until it is closed: there is one explorer,
+    /// and it moves to the tab it is opened from.
+    tab: Option<TabPage>,
     /// The window above the tree, with the filter bar (and the sources).
     header: Option<Popup>,
+    /// The window under the tree, in the review: its keys.
+    footer: Option<Popup>,
     /// Put the cursor on this path at the next draw.
     pending_select: Option<PathBuf>,
     /// The selected row's path: what `<CR>` opens. Keys and clicks in the
@@ -196,6 +201,11 @@ impl Gits {
         self.repo_in(dir)?.below(dir)
     }
 
+    /// Lines added and removed in `path` since HEAD.
+    pub fn stats(&mut self, path: &Path) -> Option<(u32, u32)> {
+        self.repo_in(path.parent()?)?.stats(path)
+    }
+
     pub fn is_ignored(&mut self, path: &Path) -> bool {
         path.parent().and_then(|d| self.repo_in(d)).is_some_and(|r| r.is_ignored(path))
     }
@@ -266,7 +276,9 @@ pub(crate) fn init_state(config: Config) {
                     clipboard: Vec::new(),
                     last_win: None,
                     popup: None,
+                    tab: None,
                     header: None,
+                    footer: None,
                     pending_select: None,
                     selected: None,
                     parked: None,
@@ -298,6 +310,11 @@ pub fn window() -> Option<Window> {
 
 pub fn is_visible() -> bool {
     window().is_some()
+}
+
+/// Whether it is open in the current tab (not only in another one).
+pub fn is_here() -> bool {
+    window().and_then(|w| w.tabpage().ok()) == Some(TabPage::current())
 }
 
 /// The explorer's buffer (once it was opened).
@@ -383,8 +400,15 @@ pub fn open(root: Option<PathBuf>, focus: bool) -> Result<()> {
     }
     let popup = ensure_popup()?;
     let came_from = Window::current();
+    // Open in another tab: it moves here.
+    if popup.is_open() && !is_here() {
+        close();
+    }
     if !popup.is_open() {
         popup.open()?;
+        with_state(|s| s.tab = Some(TabPage::current()));
+        // Its columns come from both sides of a diff, not the one beside it.
+        crate::review::balance();
         // After opening: while it opened, the new window showed the current
         // buffer, and was taken for the window files go to.
         with_state(|s| s.last_win = None);
@@ -396,7 +420,12 @@ pub fn open(root: Option<PathBuf>, focus: bool) -> Result<()> {
         }
     }
     if let Some(tree) = popup.window() {
-        open_header(tree)?;
+        // The review's tree is just the changes, its keys under it.
+        if crate::review::is_here() {
+            open_footer(tree)?;
+        } else {
+            open_header(tree)?;
+        }
         render()?;
     }
     if focus {
@@ -410,9 +439,13 @@ pub fn open(root: Option<PathBuf>, focus: bool) -> Result<()> {
 }
 
 pub fn close() {
+    with_state(|s| s.tab = None);
     close_preview();
     if let Some(h) = with_state(|s| s.header.take()).flatten() {
         h.close();
+    }
+    if let Some(f) = with_state(|s| s.footer.take()).flatten() {
+        f.close();
     }
     if let Some(c) = with_state(|s| s.cover.take()).flatten() {
         c.close();
@@ -484,21 +517,105 @@ fn open_header(tree: Window) -> Result<()> {
     Ok(())
 }
 
+/// The window under the tree `tree` (in the review): one line with the keys
+/// that matter there. It stays one line tall, at the bottom, whatever
+/// resizes the windows; entering it puts the cursor in the tree.
+fn open_footer(tree: Window) -> Result<()> {
+    if with_state(|s| s.footer.as_ref().is_some_and(Popup::is_open)).unwrap_or(false) {
+        return Ok(());
+    }
+    let options = WindowOptions {
+        number: Some(false),
+        relativenumber: Some(false),
+        cursorline: Some(false),
+        wrap: Some(false),
+        list: Some(false),
+        spell: Some(false),
+        signcolumn: Some("no"),
+        foldcolumn: Some("0"),
+        statuscolumn: Some(""),
+        colorcolumn: Some(""),
+        winfixwidth: Some(true),
+        winfixheight: Some(true),
+        ..Default::default()
+    };
+    let split = SplitConfig { dir: SplitDir::Below, win: Some(tree), size: Some(1), enter: false, minimal: false };
+    let footer = Popup::new(PopupOptions { host: Host::Split(split), window: options, ..Default::default() })?;
+    let buf = footer.buffer();
+    buf.set_option("filetype", FOOTER_FILETYPE)?;
+    buf.set_option("modifiable", false)?;
+    footer.open()?;
+    let line = with_state(|s| footer_line(&s.config)).unwrap_or_else(Line::empty);
+    footer.set_content(&[line])?;
+    // No status line or separator between the tree and its keys: a blank
+    // row in the editor's background, the vertical border kept.
+    tree.set_local_option("statusline", "%#Normal#%=")?;
+    tree.set_local_option("fillchars", HEADER_FILLCHARS)?;
+    if let Some(fw) = footer.window() {
+        fw.set_local_option("fillchars", HEADER_FILLCHARS)?;
+        fw.set_local_option("winbar", "")?;
+    }
+    nvim::buf_autocmd(&["WinEnter"], buf, None, || {
+        let _ = nvim::schedule(|| {
+            if let Some(w) = window() {
+                let _ = w.focus();
+            }
+        });
+    })?;
+    tree.set_local_option("winbar", "")?;
+    with_state(|s| s.footer = Some(footer));
+    Ok(())
+}
+
+/// The footer's line: the first key of each action that matters in the
+/// review, and what it does there.
+fn footer_line(config: &Config) -> Line {
+    use wp_ui::text::Span;
+    let mut line = Line::empty();
+    for (action, what) in [(Action::Help, "help"), (Action::Open, "diff"), (Action::Close, "close")] {
+        let Some(key) = config.keys_of(action).first().map(|k| k.to_string()) else { continue };
+        line.spans.push(Span::hl(format!(" {key}"), crate::hl::ROOT));
+        line.spans.push(Span::hl(format!(" {what} "), crate::hl::HIDDEN));
+    }
+    line
+}
+
+/// The footer window's filetype.
+pub const FOOTER_FILETYPE: &str = "abstract_explorer_footer";
+
 /// The header window, while open.
 pub fn header_window() -> Option<Window> {
     with_state(|s| s.header.clone()).flatten().filter(Popup::is_open).and_then(|h| h.window())
 }
 
+/// After a window closed: when the explorer's tab went with it (`:tabclose`,
+/// a diff view's tab quit), it opens again in the tab you are in; when only
+/// its window did (`:q` in it), it is closed.
+pub fn after_window_closed() {
+    let Some(tab) = with_state(|s| s.tab).flatten() else { return };
+    if window().is_some() {
+        return;
+    }
+    // The header and the cover go too.
+    close();
+    if !tab.is_valid() {
+        report(open(None, false));
+    }
+}
+
 /// Whether `buf` is one of the explorer's (the tree's or the header's).
 pub fn is_ours(buf: Buffer) -> bool {
     with_state(|s| {
-        s.popup.as_ref().is_some_and(|p| p.buffer() == buf) || s.header.as_ref().is_some_and(|h| h.buffer() == buf)
+        s.popup.as_ref().is_some_and(|p| p.buffer() == buf)
+            || s.header.as_ref().is_some_and(|h| h.buffer() == buf)
+            || s.footer.as_ref().is_some_and(|f| f.buffer() == buf)
     })
     .unwrap_or(false)
 }
 
+/// Close it here; open it (moved from another tab) anywhere else.
 pub fn toggle() -> Result<()> {
-    if is_visible() {
+    if is_here() {
         close();
         Ok(())
     } else {
@@ -764,7 +881,8 @@ pub fn render() -> Result<()> {
             }
         }
     }
-    if let Some(bar) = winbar {
+    // The review's tree has no sources over it.
+    if let Some(bar) = winbar.filter(|_| !crate::review::is_here()) {
         match header.as_ref().and_then(|h| h.window()) {
             Some(hw) => hw.set_local_option("winbar", bar)?,
             None => win.set_local_option("winbar", bar)?,
@@ -1133,6 +1251,8 @@ fn marks(s: &mut State, row: &Row, pattern: Option<&Pattern>) -> Marks {
         m.git = s.gits.status(&row.path).filter(|st| !row.is_dir() || st.change >= git::Change::Untracked);
         if row.is_dir() {
             m.git_below = s.gits.below(&row.path);
+        } else if s.config.git_stats && s.source == Source::GitStatus {
+            m.stats = s.gits.stats(&row.path);
         }
     }
     m.modified = !row.is_dir() && s.modified.contains(&row.path);
