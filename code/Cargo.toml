@@ -12,6 +12,7 @@ members = [
   "src/plugins/ab-nui/nvim-tests",
   "src/plugins/abspm",
   "src/plugins/autogood",
+  "src/plugins/conduit",
   "src/plugins/dashboard",
   "src/plugins/explorer",
   "src/plugins/indent",
@@ -49,6 +50,7 @@ wl_utils = { package = "abstract-utils", path = "./src/libs/utils" }
 wp_ui       = { package = "ab-nui", path = "./src/plugins/ab-nui" }
 wp_abspm    = { package = "abspm", path = "./src/plugins/abspm" }
 wp_autogood = { package = "abstract-autogood", path = "./src/plugins/autogood" }
+wp_conduit  = { package = "abstract-conduit", path = "./src/plugins/conduit", default-features = false }
 wp_dashboard = { package = "abstract-dashboard", path = "./src/plugins/dashboard" }
 wp_explorer = { package = "abstract-explorer", path = "./src/plugins/explorer" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
@@ -61,6 +63,7 @@ wp_window   = { package = "abstract-window", path = "./src/plugins/window" }
 
 # === 3rd Parties === #
 anyhow             = { version = "1.0.100" }
+async-trait        = { version = "0.1.89" }
 chrono             = { version = "0.4.42", features = ["serde"] }
 dirs               = { version = "6.0.0" }
 futures            = { version = "0.3.31" }
@@ -101,6 +104,36 @@ unicode-width      = { version = "0.2" }
 unicode-segmentation = { version = "1.12" }
 tracing            = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
+
+# === Conduit drivers (src/plugins/conduit/src/drivers) === #
+async-nats            = { version = "0.53.0", default-features = false, features = ["ring", "jetstream", "kv", "nkeys", "websockets", "server_2_10", "server_2_11", "server_2_12", "server_2_14"] }
+base64                = { version = "0.22.1" }
+bytes                 = { version = "1.11.0" }
+duckdb                = { version = "~1.20001.0", default-features = false, features = ["bundled", "json", "parquet"] }
+kafka-protocol        = { version = "0.18.0", default-features = false, features = ["client", "gzip", "snappy", "lz4", "zstd"] }
+# Tokio runtime, rustls on ring with the system's roots (not lapin's default
+# `rustls`, which means aws-lc and the platform verifier). Its TLS connector
+# uses the process-default provider if one is installed, else installs ring.
+lapin                 = { version = "4.13.0", default-features = false, features = ["tokio", "rustls--ring", "rustls-native-certs"] }
+mongodb               = { version = "3.10.2", default-features = false, features = ["compat-3-3-0", "bson-3", "rustls-tls", "dns-resolver"] }
+mysql_async           = { version = "0.37.1", default-features = false, features = ["default-rustls-ring"] }
+redis                 = { version = "1.8.3", default-features = false, features = ["tokio-comp", "connection-manager", "cluster-async", "sentinel", "tokio-rustls-comp", "tls-rustls-insecure"] }
+# One reqwest for every HTTP driver (ClickHouse, Elasticsearch, RabbitMQ's
+# management API); each builds its rustls config with the ring provider.
+reqwest               = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
+ring                  = { version = "0.17.14" }
+rumqttc               = { version = "0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
+# rustls with the ring provider only: drivers share one process, and each
+# passes its provider explicitly (no process-wide default needed).
+rustls                = { version = "0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs   = { version = "0.8.2" }
+scylla                = { version = "~1.9.0", features = ["rustls-023"] }
+tiberius              = { version = "0.13.0", default-features = false, features = ["tds80", "rustls", "chrono", "sql-browser-tokio"] }
+tokio-postgres        = { version = "0.7.19", default-features = false, features = ["runtime"] }
+tokio-postgres-rustls = { version = "0.14.0" }
+tokio-rustls          = { version = "0.26.4", default-features = false, features = ["ring", "tls12"] }
+tokio-util            = { version = "0.7.20", features = ["compat"] }
+webpki-roots          = { version = "1.0.12" }
 
 [profile.release]
 lto           = true

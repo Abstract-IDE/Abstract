@@ -1,0 +1,87 @@
+[package]
+name         = "abstract-conduit"
+description  = "Conduit: databases, key-value stores and message brokers from Neovim, with native drivers"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows, commands and keys through neovim-rs; the sidebar, the
+# results window, prompts, menus and notifications from our UI library;
+# saved connections in Abstract's shared SQLite file; mlua for
+# `require("conduit")`. Drivers run on a tokio runtime of the plugin's own.
+wl_db       = { workspace = true }
+wl_nvim     = { workspace = true }
+wl_utils    = { workspace = true }
+wp_ui       = { workspace = true }
+mlua        = { workspace = true }
+async-trait = { workspace = true }
+chrono      = { workspace = true }
+futures     = { workspace = true }
+serde       = { workspace = true }
+serde_json  = { workspace = true }
+thiserror   = { workspace = true }
+# The process-wide TLS provider (ring), installed once for every driver.
+rustls      = { workspace = true }
+tokio       = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+# What the drivers use, each pulled in by its driver's feature (below).
+async-nats            = { workspace = true, optional = true }
+base64                = { workspace = true, optional = true }
+bytes                 = { workspace = true, optional = true }
+duckdb                = { workspace = true, optional = true }
+kafka-protocol        = { workspace = true, optional = true }
+lapin                 = { workspace = true, optional = true }
+mongodb               = { workspace = true, optional = true }
+mysql_async           = { workspace = true, optional = true }
+redis                 = { workspace = true, optional = true }
+reqwest               = { workspace = true, optional = true }
+ring                  = { workspace = true, optional = true }
+rumqttc               = { workspace = true, optional = true }
+rusqlite              = { workspace = true, optional = true, features = ["column_decltype"] }
+rustls-native-certs   = { workspace = true, optional = true }
+scylla                = { workspace = true, optional = true }
+tiberius              = { workspace = true, optional = true }
+tokio-postgres        = { workspace = true, optional = true }
+tokio-postgres-rustls = { workspace = true, optional = true }
+tokio-rustls          = { workspace = true, optional = true }
+tokio-util            = { workspace = true, optional = true }
+webpki-roots          = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+
+[features]
+# Every driver but DuckDB: it compiles DuckDB's C++ sources (minutes, and
+# tens of MB), so it is opt-in.
+default = [
+  "amqp",
+  "cassandra",
+  "clickhouse",
+  "elasticsearch",
+  "kafka",
+  "mongodb",
+  "mqtt",
+  "mssql",
+  "mysql",
+  "nats",
+  "postgres",
+  "redis",
+  "sqlite",
+]
+amqp = ["dep:lapin", "dep:reqwest", "dep:rustls-native-certs"]
+cassandra = ["dep:scylla", "dep:webpki-roots", "rustls/logging"]
+clickhouse = ["dep:reqwest", "dep:webpki-roots"]
+duckdb = ["dep:duckdb"]
+elasticsearch = ["dep:reqwest", "dep:webpki-roots"]
+kafka = ["dep:kafka-protocol", "dep:bytes", "dep:base64", "dep:ring", "dep:tokio-rustls", "dep:webpki-roots"]
+mongodb = ["dep:mongodb"]
+mqtt = ["dep:bytes", "dep:rumqttc", "dep:rustls-native-certs"]
+mssql = ["dep:tiberius", "dep:tokio-util"]
+mysql = ["dep:mysql_async"]
+nats = ["dep:async-nats", "dep:base64", "dep:bytes", "dep:rustls-native-certs"]
+postgres = ["dep:tokio-postgres", "dep:tokio-postgres-rustls", "dep:webpki-roots"]
+redis = ["dep:redis"]
+sqlite = ["dep:rusqlite"]
