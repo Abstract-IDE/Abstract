@@ -27,6 +27,7 @@
 
 use mlua::{Table, Value};
 use wl_utils::opts::{Opts, set};
+use wp_ui::widget::Backdrop;
 
 use crate::entry::Mode;
 
@@ -46,6 +47,8 @@ pub enum Action {
     PreviewDown,
     PreviewUp,
     TogglePreview,
+    /// Include hidden (dot) files in files and grep, or leave them out again.
+    ToggleHidden,
     Maximize,
     /// Put the previous (older) remembered query in the prompt.
     HistoryPrev,
@@ -71,6 +74,7 @@ impl Action {
             Action::PreviewDown => "preview_down",
             Action::PreviewUp => "preview_up",
             Action::TogglePreview => "toggle_preview",
+            Action::ToggleHidden => "toggle_hidden",
             Action::Maximize => "maximize",
             Action::HistoryPrev => "history_prev",
             Action::HistoryNext => "history_next",
@@ -78,7 +82,7 @@ impl Action {
         }
     }
 
-    const ALL: [Action; 25] = [
+    const ALL: [Action; 26] = [
         Action::Next,
         Action::Prev,
         Action::First,
@@ -92,6 +96,7 @@ impl Action {
         Action::PreviewDown,
         Action::PreviewUp,
         Action::TogglePreview,
+        Action::ToggleHidden,
         Action::Maximize,
         Action::HistoryPrev,
         Action::HistoryNext,
@@ -121,6 +126,7 @@ impl Action {
             Action::PreviewDown => &["<C-d>"],
             Action::PreviewUp => &["<C-u>"],
             Action::TogglePreview => &["<C-p>"],
+            Action::ToggleHidden => &["<C-h>"],
             Action::Maximize => &["<C-z>"],
             Action::HistoryPrev => &["<C-Up>"],
             Action::HistoryNext => &["<C-Down>"],
@@ -207,6 +213,12 @@ pub struct Config {
     pub min_width_for_preview: u32,
     /// Show the preview initially.
     pub preview: bool,
+    /// How the editor behind seek is faded.
+    pub backdrop: Backdrop,
+    /// A scroll keeps going to the list or preview it started on until it
+    /// pauses this long (touchpad momentum); 0: each step scrolls what is
+    /// under the pointer.
+    pub scroll_latch_ms: u64,
     /// Enabled modes, in display order.
     pub modes: Vec<Mode>,
     pub default_mode: Mode,
@@ -262,6 +274,8 @@ impl Default for Config {
             preview_ratio: 0.5,
             min_width_for_preview: 100,
             preview: true,
+            backdrop: Backdrop::default(),
+            scroll_latch_ms: 200,
             modes: Mode::ALL.to_vec(),
             default_mode: Mode::Files,
             prefixes: vec![(Mode::Grep, '>'), (Mode::Buffers, '#'), (Mode::Lines, '/'), (Mode::Commands, ':')],
@@ -298,6 +312,12 @@ impl Config {
                 self.min_width_for_preview = n.max(0) as u32;
             }
             set(&mut self.preview, l.bool("preview"));
+            if let Some(ms) = l.int("scroll_latch_ms") {
+                self.scroll_latch_ms = ms.max(0) as u64;
+            }
+            if let Some(blend) = l.int("backdrop") {
+                self.backdrop = Backdrop { blend: blend.clamp(0, 100) as u8 };
+            }
         }
         self.width = self.width.clamp(0.1, 1.0);
         self.height = self.height.clamp(0.1, 1.0);

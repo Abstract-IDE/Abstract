@@ -29,8 +29,8 @@ use std::time::{Duration, Instant};
 use crate::error::Result;
 use crate::lua;
 use crate::media::{self, Picture};
-use crate::nvim::BufferExt;
 use crate::nvim::{self, Buffer, Extmark, Namespace, Timer};
+use crate::nvim::{BufferExt, WindowOptions};
 use crate::theme::groups;
 use crate::view::embed::{Embed, EmbedOptions, EmbeddedWindow};
 
@@ -78,7 +78,17 @@ pub struct CodeView(Rc<Inner>);
 
 impl CodeView {
     pub fn new() -> Result<Self> {
-        let win = EmbeddedWindow::new(EmbedOptions { focusable: false, enter: false, zindex: 60 })?;
+        // The code alone (line numbers are the view's own setting, below).
+        let window = WindowOptions {
+            relativenumber: Some(false),
+            wrap: Some(false),
+            list: Some(false),
+            foldenable: Some(false),
+            cursorline: Some(false),
+            signcolumn: Some("no"),
+            ..Default::default()
+        };
+        let win = EmbeddedWindow::new(EmbedOptions { focusable: false, enter: false, zindex: 60, window })?;
         win.buffer().set_option("modifiable", false)?;
         let this = Self(Rc::new(Inner {
             win,
@@ -92,11 +102,7 @@ impl CodeView {
         let weak: Weak<Inner> = Rc::downgrade(&this.0);
         this.0.win.on_open(move |w| {
             let Some(inner) = weak.upgrade() else { return };
-            let _ = w.set_option("number", inner.numbers.get());
-            for name in ["relativenumber", "wrap", "list", "foldenable", "cursorline"] {
-                let _ = w.set_option(name, false);
-            }
-            let _ = w.set_option("signcolumn", "no");
+            let _ = w.set_local_option("number", inner.numbers.get());
             let _ = w.view_line(inner.line.get());
             CodeView(inner).render_media();
         });
@@ -122,7 +128,7 @@ impl CodeView {
         if !self.is_media()
             && let Some(win) = self.0.win.window()
         {
-            let _ = win.set_option("number", on);
+            let _ = win.set_local_option("number", on);
         }
     }
 
@@ -240,7 +246,7 @@ impl CodeView {
                 m.sent = true;
             }
         }
-        let _ = win.set_option("number", false);
+        let _ = win.set_local_option("number", false);
         let (cols, rows) = media::fit(picture.width, picture.height, w, h, media::cell_size());
         let _ = media::place(id, cols, rows);
         let pad = " ".repeat(((w - cols) / 2) as usize);
@@ -265,7 +271,7 @@ impl CodeView {
             media::delete(m.id);
         }
         if let Some(win) = self.0.win.window() {
-            let _ = win.set_option("number", self.0.numbers.get());
+            let _ = win.set_local_option("number", self.0.numbers.get());
         }
     }
 

@@ -32,6 +32,26 @@ fn file_dir() -> Option<PathBuf> {
     vimscript::call::<String>("expand", ("%:p:h",)).ok().filter(|d| !d.is_empty()).map(PathBuf::from)
 }
 
+/// Where a terminal opened from here starts: the current file's directory.
+/// `None` for a buffer that isn't a file on disk: Neovim's working
+/// directory, which abstract-root keeps at the project's root.
+fn buffer_dir() -> Option<PathBuf> {
+    let buf = wl_nvim::Buffer::current();
+    if buf.buftype().ok()? != wl_nvim::Buftype::Normal {
+        return None;
+    }
+    let name = buf.name().ok().filter(|n| !n.is_empty())?;
+    PathBuf::from(name).parent().filter(|d| d.is_dir()).map(PathBuf::from)
+}
+
+fn terminal_toggle() -> Result<()> {
+    wp_terminal::toggle(buffer_dir().as_deref())
+}
+
+fn terminal_new() -> Result<()> {
+    wp_terminal::new(buffer_dir().as_deref())
+}
+
 /// Pressed again from Seek's prompt (insert mode), a key closes it.
 const SEEK: &[Key] = &[
     key(&[N, I], "<M-f>", "Find Files /project", || seek(Seek::Files)),
@@ -52,8 +72,8 @@ const SEEK: &[Key] = &[
 const WINDOW: &[Key] = &[key(&[I, N, T], "<M-m>", "Window maximizer /toggle", wp_window::toggle_maximize)];
 
 const TERMINAL: &[Key] = &[
-    key(&[I, N, T], "<M-t><M-t>", "Terminal /toggle", wp_terminal::toggle),
-    key(&[T], "<M-t>n", "Open new terminal", wp_terminal::new),
+    key(&[I, N, T], "<M-t><M-t>", "Terminal /toggle", terminal_toggle),
+    key(&[T], "<M-t>n", "Open new terminal", terminal_new),
     key(&[T], "<M-t><M-h>", "Goto previous terminal", wp_terminal::prev),
     key(&[T], "<M-t><M-l>", "Goto next terminal", wp_terminal::next),
 ];

@@ -62,8 +62,6 @@ pub struct Config {
     pub items: Vec<Item>,
     /// Width of the menu, in cells (narrowed to fit the window).
     pub width: u16,
-    /// Blank rows between items.
-    pub gap: usize,
     pub footer: Footer,
     /// Hide the status line while the dashboard is on screen.
     pub hide_statusline: bool,
@@ -77,7 +75,6 @@ impl fmt::Debug for Config {
             .field("header", &self.header)
             .field("items", &self.items)
             .field("width", &self.width)
-            .field("gap", &self.gap)
             .field("hide_statusline", &self.hide_statusline)
             .field("on_startup", &self.on_startup)
             .finish_non_exhaustive()
@@ -93,7 +90,6 @@ impl Default for Config {
                 Item::new("\u{f426}", "Quit", "q", Action::command("qa")),
             ],
             width: 32,
-            gap: 0,
             footer: Rc::new(|| vec![footer::info()]),
             hide_statusline: true,
             on_startup: true,

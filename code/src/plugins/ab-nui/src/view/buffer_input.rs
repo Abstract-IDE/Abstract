@@ -16,8 +16,8 @@ use std::rc::{Rc, Weak};
 
 use crate::error::Result;
 use crate::lua;
-use crate::nvim::BufferExt;
 use crate::nvim::{self, Buffer, Chunk, Extmark, KeymapOpts, Namespace, VirtTextPos, Window};
+use crate::nvim::{BufferExt, WindowOptions};
 use crate::reactive::Signal;
 
 use crate::theme::groups;
@@ -37,7 +37,17 @@ pub struct BufferInput(Rc<Inner>);
 
 impl BufferInput {
     pub fn new() -> Result<Self> {
-        let win = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, zindex: 60 })?;
+        // A text field: just the text, scrolled sideways with room to spare.
+        let window = WindowOptions {
+            number: Some(false),
+            relativenumber: Some(false),
+            list: Some(false),
+            wrap: Some(false),
+            signcolumn: Some("no"),
+            sidescrolloff: Some(4),
+            ..Default::default()
+        };
+        let win = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, zindex: 60, window })?;
         let buf = win.buffer();
         // No completion menus while typing (blink.cmp and others honour this).
         buf.set_var("completion", false)?;
@@ -62,11 +72,6 @@ impl BufferInput {
         let weak: Weak<Inner> = Rc::downgrade(&this.0);
         this.0.win.on_open(move |w| {
             let Some(inner) = weak.upgrade() else { return };
-            for (name, value) in [("number", false), ("relativenumber", false), ("list", false), ("wrap", false)] {
-                let _ = w.set_option(name, value);
-            }
-            let _ = w.set_option("signcolumn", "no");
-            let _ = w.set_option("sidescrolloff", 4);
             let end = inner.value.get_untracked().len();
             let _ = w.set_cursor(1, end);
             if inner.start_insert.get() && Some(Window::current()).is_some_and(|cur| cur == w) {

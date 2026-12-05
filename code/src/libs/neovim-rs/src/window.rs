@@ -451,8 +451,14 @@ impl Window {
         option::get_in(name, Scope::Window(self))
     }
 
+    /// Like `:set`: also the value the window keeps for what it shows next.
     pub fn set_option(self, name: &str, value: impl IntoValue) -> Result<()> {
         option::set_in(name, value, Scope::Window(self))
+    }
+
+    /// Like `:setlocal`: for the buffer the window shows now only.
+    pub fn set_local_option(self, name: &str, value: impl IntoValue) -> Result<()> {
+        option::set_local(name, value, self)
     }
 
     /// A window variable (`w:name`).

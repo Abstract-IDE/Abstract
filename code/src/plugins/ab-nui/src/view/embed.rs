@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use crate::error::Result;
 use crate::geometry::{Position, Size as FloatSize};
-use crate::nvim::{Border, Buffer, Window};
+use crate::nvim::{Border, Buffer, Window, WindowOptions};
 use crate::view::canvas::Canvas;
 use crate::view::widget::{Area, Constraints, Cx, Size, Widget};
 use crate::widget::popup::{Popup, PopupOptions};
@@ -28,11 +28,13 @@ pub struct EmbedOptions {
     pub enter: bool,
     /// Stacking order; above the host surface's (50 by default).
     pub zindex: u32,
+    /// Window options to set (for its buffer only); nothing else is set.
+    pub window: WindowOptions,
 }
 
 impl Default for EmbedOptions {
     fn default() -> Self {
-        Self { focusable: false, enter: false, zindex: 60 }
+        Self { focusable: false, enter: false, zindex: 60, window: WindowOptions::default() }
     }
 }
 
@@ -177,7 +179,6 @@ impl EmbeddedWindow {
                         }
                     }
                 })?;
-                let _ = win.set_option("cursorline", false);
                 let hooks: Vec<_> = self.0.on_open.borrow().clone();
                 for hook in hooks {
                     hook(win);
@@ -216,6 +217,7 @@ fn popup_options(opts: EmbedOptions) -> PopupOptions {
         focusable: opts.focusable,
         enter: opts.enter,
         zindex: opts.zindex,
+        window: opts.window,
         // Wheel and clicks reach every embedded window, focusable or not.
         mouse: Some(true),
         ..Default::default()

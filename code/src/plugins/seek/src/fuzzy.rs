@@ -1,4 +1,5 @@
-//! fzf-style fuzzy matching.
+//! fzf-style fuzzy matching, for anything that narrows a list as you type
+//! (seek's modes, [`Picker`](crate::Picker)).
 //!
 //! A query is split on whitespace into terms that must all match (AND):
 //!

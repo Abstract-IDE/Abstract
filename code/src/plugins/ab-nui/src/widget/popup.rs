@@ -17,12 +17,13 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::error::{Error, Result};
-use crate::geometry::{Position, Rect, Size};
+use crate::geometry::{Bounds, Position, Rect, Size};
 use crate::nvim::{
-    self, Border, Buffer, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt,
+    self, Border, Buffer, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt, WindowOptions,
 };
 use crate::reactive::{EffectHandle, effect};
 use crate::text::Line;
+use crate::widget::backdrop::Backdrop;
 
 /// What kind of window hosts the popup's buffer.
 #[derive(Clone, Copy, Debug, Default)]
@@ -32,6 +33,14 @@ pub enum Host {
     Float,
     /// A split window (`size`/`position`/`border` options are ignored).
     Split(nvim::SplitConfig),
+    /// An existing window, which shows the popup's buffer in place of its
+    /// own (a start screen in the editor's window). `size`/`position`/
+    /// `border`/`minimal` are ignored; how the window should look for the
+    /// popup's buffer goes in [`PopupOptions::window`]. Hiding shows an empty
+    /// buffer there instead; the window itself never closes. Showing
+    /// something else in the window (`:edit`) closes the popup, as `:q`
+    /// closes a float.
+    Window(Window),
 }
 
 /// Declarative configuration for a [`Popup`].
@@ -41,6 +50,8 @@ pub struct PopupOptions {
     pub host: Host,
     pub size: Size,
     pub position: Position,
+    /// What `size` and `position` are relative to (floats).
+    pub bounds: Bounds,
     pub border: Border,
     pub title: Option<String>,
     pub title_pos: TitlePos,
@@ -55,6 +66,16 @@ pub struct PopupOptions {
     /// [`Popup::close`] automatically when the cursor leaves the popup's
     /// window (`WinLeave`).
     pub close_on_leave: bool,
+    /// Fade the editor behind the float while it is open (floats).
+    pub backdrop: Option<Backdrop>,
+    /// Window options to set (for the popup's buffer only); nothing else is
+    /// set on the window.
+    pub window: WindowOptions,
+    /// Open above every float of ab-nui's on screen (raising `zindex` as
+    /// needed). Its backdrop stays at its own layer, below those floats: it
+    /// fades the editor, not them. Other plugins' overlays (notifications…)
+    /// keep their own layers.
+    pub on_top: bool,
 }
 
 impl Default for PopupOptions {
@@ -63,6 +84,7 @@ impl Default for PopupOptions {
             host: Host::Float,
             size: Size::ratio(0.5, 0.4),
             position: Position::Center,
+            bounds: Bounds::Editor,
             border: Border::Rounded,
             title: None,
             title_pos: TitlePos::Center,
@@ -72,6 +94,9 @@ impl Default for PopupOptions {
             minimal: true,
             mouse: None,
             close_on_leave: false,
+            backdrop: None,
+            on_top: false,
+            window: WindowOptions::default(),
         }
     }
 }
@@ -108,6 +133,11 @@ pub struct Popup {
     /// `false` for a popup made by [`Popup::with_buffer`]: the buffer belongs
     /// to the caller, so the popup leaves its options alone.
     owns_buffer: bool,
+    /// The [`PopupOptions::backdrop`] layer, made on first open.
+    backdrop: Rc<RefCell<Option<Popup>>>,
+    /// The `zindex` asked for (before any [`PopupOptions::on_top`] raise):
+    /// where the backdrop goes.
+    base_zindex: u32,
 }
 
 impl Popup {
@@ -123,8 +153,8 @@ impl Popup {
     /// a file, another plugin's buffer) instead of a scratch buffer of its own.
     ///
     /// The popup only manages the window: it does not touch the buffer's
-    /// options (`bufhidden` included) or the window's `cursorline`/`wrap`, and
-    /// closing the popup never deletes the buffer. Don't paint into it with
+    /// options (`bufhidden` included), and closing the popup never deletes
+    /// the buffer. Don't paint into it with
     /// [`Popup::set_content`] unless that is really what you want.
     pub fn with_buffer(buf: Buffer, opts: PopupOptions) -> Result<Self> {
         if !buf.is_valid() {
@@ -135,6 +165,7 @@ impl Popup {
 
     fn build(buf: Buffer, opts: PopupOptions, owns_buffer: bool) -> Result<Self> {
         let ns = Namespace::create("ab_nui_popup");
+        let base_zindex = opts.zindex;
         Ok(Self {
             buf,
             ns,
@@ -146,6 +177,8 @@ impl Popup {
             on_dismiss: Rc::new(RefCell::new(None)),
             opts: Rc::new(RefCell::new(opts)),
             owns_buffer,
+            backdrop: Rc::new(RefCell::new(None)),
+            base_zindex,
         })
     }
 
@@ -166,6 +199,11 @@ impl Popup {
         self.buf
     }
 
+    /// What kind of window hosts the popup.
+    pub fn host(&self) -> Host {
+        self.opts.borrow().host
+    }
+
     /// The current window, if open.
     pub fn window(&self) -> Option<Window> {
         *self.win.borrow()
@@ -181,6 +219,9 @@ impl Popup {
             return Ok((win.width()? as u16, win.height()? as u16));
         }
         let opts = self.opts.borrow();
+        if let Host::Window(win) = opts.host {
+            return Ok((win.width()? as u16, win.height()? as u16));
+        }
         if let Host::Split(cfg) = opts.host {
             // Not open yet: a rough estimate; the real size arrives on open.
             let (cols, lines) = crate::geometry::editor_size()?;
@@ -190,7 +231,7 @@ impl Popup {
                 nvim::SplitDir::Above | nvim::SplitDir::Below => (cols as u16, size.min(lines as u16)),
             });
         }
-        let rect = Rect::resolve_framed(opts.size, opts.position, opts.border.frame())?;
+        let rect = Rect::resolve_in(opts.bounds, opts.size, opts.position, opts.border.frame())?;
         Ok((rect.width as u16, rect.height as u16))
     }
 
@@ -227,7 +268,7 @@ impl Popup {
     pub fn content_origin(&self) -> Option<(i64, i64)> {
         let win = self.window().filter(|w| w.is_valid())?;
         let opts = self.opts.borrow();
-        if let Host::Split(_) = opts.host {
+        if let Host::Split(_) | Host::Window(_) = opts.host {
             let (row, col) = win.screen_pos().ok()?;
             return Some((row - 1, col - 1));
         }
@@ -251,19 +292,19 @@ impl Popup {
     pub(crate) fn border_inset(&self) -> i64 {
         let opts = self.opts.borrow();
         match (opts.host, opts.border) {
-            (Host::Split(_), _) | (_, Border::None | Border::Shadow) => 0,
+            (Host::Split(_) | Host::Window(_), _) | (_, Border::None | Border::Shadow) => 0,
             _ => 1,
         }
     }
 
     /// Whether the popup is currently open.
     pub fn is_open(&self) -> bool {
-        self.window().map(Window::is_valid).unwrap_or(false)
+        self.window().is_some_and(|w| w.is_valid() && w.buffer().is_ok_and(|b| b == self.buf))
     }
 
     fn float_config(&self) -> Result<FloatConfig> {
         let opts = self.opts.borrow();
-        let rect = Rect::resolve_framed(opts.size, opts.position, opts.border.frame())?;
+        let rect = Rect::resolve_in(opts.bounds, opts.size, opts.position, opts.border.frame())?;
         Ok(FloatConfig {
             rect,
             relative: nvim::Relative::Editor,
@@ -290,16 +331,22 @@ impl Popup {
             return Err(Error::invalid("the popup was closed (its buffer is gone)"));
         }
         let host = self.opts.borrow().host;
+        if matches!(host, Host::Float) && self.opts.borrow().on_top {
+            self.raise_to(top_zindex() + 1);
+        }
+        self.show_backdrop()?;
         let win = match host {
             Host::Float => nvim::open_float(self.buf, &self.float_config()?)?,
             Host::Split(cfg) => nvim::open_split(self.buf, &cfg)?,
+            Host::Window(win) => self.show_in(win)?,
         };
-        win.apply_default_highlight()?;
-        if self.owns_buffer {
-            win.set_option("cursorline", true)?;
-            win.set_option("wrap", false)?;
+        // A window of the editor's keeps the editor's colours.
+        if !matches!(host, Host::Window(_)) {
+            win.apply_default_highlight()?;
         }
+        self.opts.borrow().window.apply(win)?;
         *self.win.borrow_mut() = Some(win);
+        track(win, true);
 
         // Keep `is_open()` truthful if the window is closed externally (`:q`,
         // `<C-w>c`, another plugin): clear the stored handle when THIS window
@@ -309,8 +356,10 @@ impl Popup {
             let group = self.augroup()?;
             let slot = self.win.clone();
             let on_dismiss = self.on_dismiss.clone();
+            let backdrop = self.backdrop.clone();
             let id = win.id();
             nvim::autocmd_once(&["WinClosed"], Some(&id.to_string()), Some(group), move |_| {
+                track(Window::from_id(id), false);
                 let external = {
                     let mut w = slot.borrow_mut();
                     let external = w.map(Window::id) == Some(id);
@@ -320,6 +369,9 @@ impl Popup {
                     external
                 };
                 if external {
+                    if let Some(b) = backdrop.borrow().as_ref() {
+                        b.hide();
+                    }
                     dismiss_later(&on_dismiss);
                 }
             })?;
@@ -327,6 +379,18 @@ impl Popup {
 
         if !self.hooks_installed.replace(true) {
             let group = self.augroup()?;
+            if matches!(host, Host::Window(_)) {
+                // Something else shown in the host window (`:edit`): closed,
+                // like a float closed with `:q`. (`hide`/`close` take the
+                // handle out first.)
+                let slot = self.win.clone();
+                let on_dismiss = self.on_dismiss.clone();
+                nvim::buf_autocmd(&["BufWinLeave"], self.buf, Some(group), move || {
+                    if slot.borrow_mut().take().is_some() {
+                        dismiss_later(&on_dismiss);
+                    }
+                })?;
+            }
             // Reposition on editor resize.
             let this = self.clone();
             nvim::autocmd(&["VimResized"], None, Some(group), move |_| {
@@ -354,7 +418,7 @@ impl Popup {
     /// Recompute geometry and reposition an open window (e.g. after a resize).
     /// Splits are laid out by Neovim, so this is float-only.
     pub fn relayout(&self) -> Result<()> {
-        if matches!(self.opts.borrow().host, Host::Split(_)) {
+        if matches!(self.opts.borrow().host, Host::Split(_) | Host::Window(_)) {
             return Ok(());
         }
         if let Some(win) = self.window()
@@ -366,6 +430,33 @@ impl Popup {
         Ok(())
     }
 
+    /// Show the buffer in `win` (a [`Host::Window`]).
+    fn show_in(&self, win: Window) -> Result<Window> {
+        if !win.is_valid() {
+            return Err(Error::invalid("the host window is gone"));
+        }
+        win.set_buffer(self.buf)?;
+        Ok(win)
+    }
+
+    /// Open the [`PopupOptions::backdrop`] layer, when there is one.
+    fn show_backdrop(&self) -> Result<()> {
+        let (backdrop, host) = {
+            let opts = self.opts.borrow();
+            (opts.backdrop, opts.host)
+        };
+        let (Some(backdrop), Host::Float) = (backdrop, host) else { return Ok(()) };
+        let layer = match self.backdrop.borrow().clone() {
+            Some(layer) => layer,
+            // Below the popup's own layer: also below floats it was raised
+            // above (`on_top`), so they aren't faded.
+            None => Backdrop::layer(self.base_zindex)?,
+        };
+        backdrop.show(&layer)?;
+        *self.backdrop.borrow_mut() = Some(layer);
+        Ok(())
+    }
+
     /// Close the window WITHOUT tearing anything down: the buffer and its
     /// content, effects and keymaps all survive, so [`Popup::open`] brings the
     /// popup back intact.
@@ -373,10 +464,26 @@ impl Popup {
         // Take the handle out before closing: closing fires this popup's own
         // `WinClosed` autocmd, which borrows `self.win` again.
         let win = self.win.borrow_mut().take();
-        if let Some(win) = win
-            && win.is_valid()
-        {
-            let _ = win.close(true);
+        if let Some(w) = win {
+            track(w, false);
+        }
+        match (win, self.opts.borrow().host) {
+            // The host window stays: it shows an empty buffer instead.
+            (Some(win), Host::Window(_)) => {
+                if win.is_valid()
+                    && win.buffer().is_ok_and(|b| b == self.buf)
+                    && let Ok(empty) = Buffer::create(true, false)
+                {
+                    let _ = win.set_buffer(empty);
+                }
+            },
+            (Some(win), _) if win.is_valid() => {
+                let _ = win.close(true);
+            },
+            _ => {},
+        }
+        if let Some(b) = self.backdrop.borrow().as_ref() {
+            b.hide();
         }
     }
 
@@ -399,6 +506,9 @@ impl Popup {
         }
         self.hooks_installed.set(false);
         self.hide();
+        if let Some(b) = self.backdrop.borrow_mut().take() {
+            b.close();
+        }
         if self.owns_buffer && self.buf.is_valid() {
             let _ = self.buf.delete(true);
         }
@@ -517,4 +627,29 @@ fn dismiss_later(hook: &DismissHook) {
     if let Some(f) = hook {
         let _ = nvim::schedule(move || f());
     }
+}
+
+thread_local! {
+    /// The windows ab-nui's popups have open (what [`PopupOptions::on_top`]
+    /// goes above).
+    static OPEN: RefCell<std::collections::HashSet<Window>> = RefCell::new(Default::default());
+}
+
+fn track(win: Window, open: bool) {
+    OPEN.with(|o| {
+        let mut o = o.borrow_mut();
+        if open { o.insert(win) } else { o.remove(&win) }
+    });
+}
+
+/// The highest `zindex` of ab-nui's floats open on this tab page (0 without
+/// any). Other plugins' overlays (notifications…) keep their own layers.
+fn top_zindex() -> u32 {
+    let tab = wl_nvim::TabPage::current();
+    let ours: Vec<Window> = OPEN.with(|o| o.borrow().iter().copied().collect());
+    ours.into_iter()
+        .filter(|w| w.is_valid() && w.tabpage().is_ok_and(|t| t == tab))
+        .filter_map(|w| w.config().ok().filter(|c| c.is_float()).and_then(|c| c.zindex))
+        .max()
+        .unwrap_or(0)
 }

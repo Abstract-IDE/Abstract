@@ -145,6 +145,20 @@ impl Key {
         }
     }
 
+    /// The key a keymap lhs names: one character (`"n"`), or a key in
+    /// Neovim's notation that a surface captures (`"<CR>"`, `"<C-d>"`,
+    /// `"<Space>"`). `None` for anything else (a sequence, `<leader>…`).
+    pub fn parse(lhs: &str) -> Option<Key> {
+        let mut chars = lhs.chars();
+        if let (Some(c), None) = (chars.next(), chars.next()) {
+            return Some(Key::Char(c));
+        }
+        Key::bindings()
+            .into_iter()
+            .find(|(l, _)| l.eq_ignore_ascii_case(lhs))
+            .and_then(|(_, code)| Key::from_code(code))
+    }
+
     /// Decode an integer produced by [`Key::code`].
     pub(crate) fn from_code(code: i64) -> Option<Key> {
         if code >= NAMED_BASE {
@@ -267,14 +281,34 @@ pub struct Cx {
     overlays: Vec<Overlay>,
     embeds: Vec<(crate::view::canvas::ScreenMap, Area, crate::view::embed::EmbeddedWindow)>,
     scrolls: Vec<(crate::view::canvas::ScreenMap, Area, ScrollHandler)>,
+    clicks: Vec<(crate::view::canvas::ScreenMap, Area, ClickHandler)>,
 }
 
 /// Handles a mouse-wheel scroll over a widget: `rows` > 0 scrolls down.
 pub type ScrollHandler = Rc<dyn Fn(i32)>;
 
+/// A left click on a widget: where, relative to the area it registered with
+/// [`Cx::on_click`], and whether it completes a double click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Click {
+    pub row: u16,
+    pub col: u16,
+    pub double: bool,
+}
+
+/// Handles a [`Click`] on a widget.
+pub type ClickHandler = Rc<dyn Fn(Click)>;
+
 impl Cx {
     pub fn new(focused: usize) -> Self {
-        Self { focused, focusables: Vec::new(), overlays: Vec::new(), embeds: Vec::new(), scrolls: Vec::new() }
+        Self {
+            focused,
+            focusables: Vec::new(),
+            overlays: Vec::new(),
+            embeds: Vec::new(),
+            scrolls: Vec::new(),
+            clicks: Vec::new(),
+        }
     }
 
     /// Make `area` (of the canvas `map` came from) react to the mouse wheel
@@ -282,6 +316,22 @@ impl Cx {
     /// the innermost one under the pointer gets the scroll.
     pub fn on_scroll(&mut self, map: crate::view::canvas::ScreenMap, area: Area, handler: ScrollHandler) {
         self.scrolls.push((map, area, handler));
+    }
+
+    /// Make `area` (of the canvas `map` came from) react to left clicks:
+    /// `handler(click)`. When regions nest, the innermost one under the
+    /// pointer gets the click; a click on no region does what it does in
+    /// Neovim.
+    pub fn on_click(&mut self, map: crate::view::canvas::ScreenMap, area: Area, handler: ClickHandler) {
+        self.clicks.push((map, area, handler));
+    }
+
+    /// The frame's click regions on the root canvas (call after painting).
+    pub(crate) fn take_clicks(&mut self) -> Vec<(Area, ClickHandler)> {
+        std::mem::take(&mut self.clicks)
+            .into_iter()
+            .filter_map(|(map, area, handler)| map.map(area).map(|a| (a, handler)))
+            .collect()
     }
 
     /// The frame's scroll regions on the root canvas (call after painting).
@@ -382,6 +432,17 @@ impl Widget for Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_parse_from_their_lhs() {
+        assert_eq!(Key::parse("n"), Some(Key::Char('n')));
+        assert_eq!(Key::parse("<CR>"), Some(Key::Enter));
+        assert_eq!(Key::parse("<cr>"), Some(Key::Enter));
+        assert_eq!(Key::parse("<C-d>"), Some(Key::Ctrl('d')));
+        assert_eq!(Key::parse("<Space>"), Some(Key::Char(' ')));
+        assert_eq!(Key::parse("gg"), None);
+        assert_eq!(Key::parse("<leader>f"), None);
+    }
 
     #[test]
     fn key_codes_round_trip() {

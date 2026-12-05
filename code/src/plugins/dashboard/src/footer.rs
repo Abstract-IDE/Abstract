@@ -25,8 +25,7 @@ pub fn info() -> Line {
         .ok()
         .and_then(|out| out.split_whitespace().find(|w| w.starts_with('v')).map(str::to_string))
         .unwrap_or_default();
-    let clock: String =
-        wl_nvim::vimscript::call("strftime", ("\u{f43a} %I:%M:%p (%d-%m-%Y)",)).unwrap_or_default();
+    let clock: String = wl_nvim::vimscript::call("strftime", ("\u{f43a} %I:%M:%p (%d-%m-%Y)",)).unwrap_or_default();
     let text = if clock.is_empty() { version } else { format!("{version} | {clock}") };
     Line::from_spans([Span::hl(text, hl::DESC)])
 }

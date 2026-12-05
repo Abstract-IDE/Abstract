@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use wl_nvim::{Dict, KeymapOpts, Mode, keymap, vimscript};
 use wp_ui::nvim::{self, Buffer, Window};
 use wp_ui::view::{Level, NotifyOptions, notify};
@@ -157,8 +159,9 @@ fn on_enter(buf: Buffer) -> Result<()> {
 // Public API
 // -----------------------------------------------------------------------------
 
-/// Toggle the floating terminal. Creates one if none exist.
-pub fn toggle() -> Result<()> {
+/// Toggle the floating terminal. Creates one if none exist, its shell in
+/// `cwd` (`None`: Neovim's working directory).
+pub fn toggle(cwd: Option<&Path>) -> Result<()> {
     let none = with_state(|state| {
         state.prune();
         if state.terms.is_empty() {
@@ -173,11 +176,12 @@ pub fn toggle() -> Result<()> {
         }
         Ok(false)
     })?;
-    if none { new() } else { Ok(()) }
+    if none { new(cwd) } else { Ok(()) }
 }
 
-/// Create a new terminal and show it.
-pub fn new() -> Result<()> {
+/// Create a new terminal and show it, its shell in `cwd` (`None`: Neovim's
+/// working directory).
+pub fn new(cwd: Option<&Path>) -> Result<()> {
     with_state(|state| {
         state.prune();
         if let Some(i) = state.visible() {
@@ -195,6 +199,9 @@ pub fn new() -> Result<()> {
         // `jobstart(.., { term = true })` turns the current buffer into a terminal.
         let mut opts = Dict::new();
         opts.insert("term", true);
+        if let Some(dir) = cwd {
+            opts.insert("cwd", dir.to_string_lossy().into_owned());
+        }
         let job = vimscript::call::<i64>("jobstart", (vec![resolve_shell()], opts));
         if !matches!(job, Ok(id) if id > 0) {
             state.remove(idx);
@@ -267,7 +274,7 @@ pub fn close() -> Result<()> {
 pub fn map_toggle_key(key: &str) -> Result<()> {
     let opts = KeymapOpts { silent: true, desc: Some("Toggle floating terminal".into()), ..KeymapOpts::default() };
     for mode in [Mode::Normal, Mode::Insert, Mode::Terminal] {
-        keymap::set_fn(mode, key, &opts, || report(toggle()))?;
+        keymap::set_fn(mode, key, &opts, || report(toggle(None)))?;
     }
     Ok(())
 }

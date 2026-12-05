@@ -28,6 +28,7 @@ use crate::reactive::{EffectHandle, Signal, dispose_effect, effect};
 use crate::view::canvas::Canvas;
 use crate::view::embed::Embeds;
 use crate::view::widget::{Area, Cx, Focusable, Key, Widget};
+use crate::widget::backdrop::Backdrop;
 use crate::widget::popup::{Popup, PopupOptions};
 
 /// A live UI surface: a floating window driven by a widget tree. Cloning yields
@@ -67,6 +68,8 @@ struct SurfaceInner {
     focused_key: Rc<RefCell<Option<Rc<str>>>>,
     /// Whether Tab at the last widget wraps to the first (default true).
     focus_wrap: Cell<bool>,
+    /// Whether `<Esc>` hides the surface (default true).
+    hide_on_esc: Rc<Cell<bool>>,
     /// Maps added with [`Surface::on_key`].
     extra_keys: RefCell<Vec<ExtraKey>>,
     /// Embedded windows and modality (shared with the render effect and autocmds).
@@ -79,9 +82,17 @@ struct Extras {
     embeds: RefCell<Embeds>,
     /// The last frame's mouse-wheel regions (root-canvas coordinates).
     scrolls: RefCell<Vec<(Area, crate::view::widget::ScrollHandler)>>,
+    /// The last frame's click regions (root-canvas coordinates).
+    clicks: RefCell<Vec<(Area, crate::view::widget::ClickHandler)>>,
     /// Buffers the wheel keys are bound on.
     wheel_bufs: RefCell<Vec<i64>>,
     modal: Cell<bool>,
+    /// How a modal surface fades the editor behind it.
+    fade: Cell<Backdrop>,
+    /// See [`Surface::scroll_latch`]: how long a pause ends a scroll, and
+    /// where the scroll going on was sent (and when, last).
+    scroll_latch: Cell<Option<std::time::Duration>>,
+    scrolling: Cell<Option<(std::time::Instant, WheelTarget)>>,
     backdrop: RefCell<Option<Popup>>,
     /// The surface's stacking order; the backdrop sits just below it.
     zindex: u32,
@@ -117,6 +128,25 @@ impl Extras {
         }
     }
 
+    /// Click the innermost click region at (row, col) of the last frame.
+    /// Returns whether there was one.
+    fn click_at(&self, row: u16, col: u16, double: bool) -> bool {
+        let hit = self
+            .clicks
+            .borrow()
+            .iter()
+            .filter(|(a, _)| a.contains(col, row))
+            .min_by_key(|(a, _)| a.w as u32 * a.h as u32)
+            .map(|(a, h)| (*a, h.clone()));
+        match hit {
+            Some((a, h)) => {
+                h(crate::view::widget::Click { row: row - a.y, col: col - a.x, double });
+                true
+            },
+            None => false,
+        }
+    }
+
     /// Cover the editor so clicks and scrolls outside the surface do nothing.
     fn show_backdrop(&self) {
         if !self.modal.get() || self.backdrop.borrow().as_ref().is_some_and(|b| b.is_open()) {
@@ -124,29 +154,10 @@ impl Extras {
         }
         let made = match self.backdrop.borrow().clone() {
             Some(b) => Ok(b),
-            None => Popup::new(PopupOptions {
-                size: crate::geometry::Size::ratio(1.0, 1.0),
-                position: crate::geometry::Position::At { row: 0.0, col: 0.0 },
-                border: crate::nvim::Border::None,
-                focusable: false,
-                enter: false,
-                zindex: self.zindex.saturating_sub(1).max(1),
-                // Not focusable, but catching the mouse: clicks/scrolls stop here.
-                mouse: Some(true),
-                ..Default::default()
-            }),
+            None => Backdrop::layer(self.zindex),
         };
         let Ok(backdrop) = made else { return };
-        if backdrop.open().is_ok()
-            && let Some(win) = backdrop.window()
-        {
-            let hl = format!("Normal:{b},NormalFloat:{b}", b = crate::theme::groups::BACKDROP);
-            let _ = win.set_option("winhighlight", hl);
-            // Dim what is behind (needs true colour; otherwise just block it).
-            if lua::get_option::<bool>("termguicolors").unwrap_or(false) {
-                let _ = win.set_option("winblend", 45);
-            }
-        }
+        let _ = self.fade.get().show(&backdrop);
         *self.backdrop.borrow_mut() = Some(backdrop);
     }
 
@@ -280,6 +291,18 @@ impl Surface {
         Self::float(PopupOptions { host: crate::widget::popup::Host::Split(cfg), ..Default::default() })
     }
 
+    /// Create a surface shown in an existing window, in place of what it
+    /// shows (a start screen in the editor's window), with `options` set
+    /// there for its buffer only; see
+    /// [`Host::Window`](crate::widget::popup::Host::Window). Not shown yet.
+    pub fn window(win: Window, options: crate::nvim::WindowOptions) -> Result<Self> {
+        Self::float(PopupOptions {
+            host: crate::widget::popup::Host::Window(win),
+            window: options,
+            ..Default::default()
+        })
+    }
+
     /// Create a floating surface from popup options (not shown yet).
     pub fn float(opts: PopupOptions) -> Result<Self> {
         // The popup keeps its buffer (and so the rendered state) while hidden
@@ -302,12 +325,17 @@ impl Surface {
                 group: Cell::new(None),
                 focused_key: Rc::new(RefCell::new(None)),
                 focus_wrap: Cell::new(true),
+                hide_on_esc: Rc::new(Cell::new(true)),
                 extra_keys: RefCell::new(Vec::new()),
                 extras: Rc::new(Extras {
                     embeds: RefCell::new(Embeds::default()),
                     scrolls: RefCell::new(Vec::new()),
+                    clicks: RefCell::new(Vec::new()),
                     wheel_bufs: RefCell::new(Vec::new()),
                     modal: Cell::new(false),
+                    fade: Cell::new(Backdrop::default()),
+                    scroll_latch: Cell::new(None),
+                    scrolling: Cell::new(None),
                     backdrop: RefCell::new(None),
                     zindex,
                 }),
@@ -321,6 +349,23 @@ impl Surface {
     /// (floats stacked above the surface, like a menu it opens, are fine).
     pub fn modal(self, modal: bool) -> Self {
         self.inner.extras.modal.set(modal);
+        self
+    }
+
+    /// How a modal surface fades the editor behind it (the default
+    /// [`Backdrop`] otherwise).
+    /// Keep sending a scroll (mouse wheel, touchpad) to what it started on
+    /// until it pauses for `ms`, wherever the pointer moves meanwhile — a
+    /// touchpad's momentum then doesn't scroll whatever the pointer passes
+    /// over. Off (`0`) by default: each step scrolls what is under the
+    /// pointer.
+    pub fn scroll_latch(self, ms: u64) -> Self {
+        self.inner.extras.scroll_latch.set((ms > 0).then(|| std::time::Duration::from_millis(ms)));
+        self
+    }
+
+    pub fn backdrop(self, backdrop: Backdrop) -> Self {
+        self.inner.extras.fade.set(backdrop);
         self
     }
 
@@ -356,6 +401,13 @@ impl Surface {
     /// `false` stops at the ends).
     pub fn focus_wrap(self, wrap: bool) -> Self {
         self.inner.focus_wrap.set(wrap);
+        self
+    }
+
+    /// Whether `<Esc>` hides the surface (default `true`). Off for a surface
+    /// that is a window's content rather than something over it.
+    pub fn hide_on_esc(self, hide: bool) -> Self {
+        self.inner.hide_on_esc.set(hide);
         self
     }
 
@@ -427,9 +479,6 @@ impl Surface {
         }
         popup.open()?;
         self.inner.extras.show_backdrop();
-        if let Some(win) = popup.window() {
-            let _ = win.set_option("cursorline", false);
-        }
         if self.inner.unloaded.get() {
             self.remount()?;
             self.inner.unloaded.set(false);
@@ -478,12 +527,15 @@ impl Surface {
             extras.hide();
             return;
         };
-        if !can_close(win) {
+        // A host window is never closed (the popup swaps its buffer out),
+        // so it can always be hidden.
+        let hosted = matches!(popup.host(), crate::widget::popup::Host::Window(_));
+        if !hosted && !can_close(win) {
             return;
         }
         extras.hide();
         popup.hide();
-        if win.is_valid() && !popup.is_open() {
+        if !hosted && win.is_valid() && !popup.is_open() {
             // Closing failed anyway, but the popup forgot the window: make
             // the window stop showing the surface so "hidden" is true and a
             // reopen doesn't leave two windows on the same buffer.
@@ -586,6 +638,7 @@ impl Surface {
                 *focused_key.borrow_mut() = cx.focusables.get(focus).and_then(|f| f.key.clone());
                 let embeds = cx.take_embeds();
                 *extras.scrolls.borrow_mut() = cx.take_scrolls();
+                *extras.clicks.borrow_mut() = cx.take_clicks();
                 *focusables.borrow_mut() = cx.focusables;
                 painted_size.set(size);
 
@@ -770,6 +823,7 @@ impl Surface {
         let focused_key = self.inner.focused_key.clone();
         let hide = popup.clone();
         let hide_extras = self.inner.extras.clone();
+        let hide_on_esc = self.inner.hide_on_esc.clone();
         // Weak: a keymap closure must not keep the surface alive (cycle).
         let inner = Rc::downgrade(&self.inner);
 
@@ -799,7 +853,7 @@ impl Surface {
                     *focused_key.borrow_mut() = focusables.borrow().get(next).and_then(|f| f.key.clone());
                     focused.set(next);
                 },
-                Key::Esc => Self::hide_popup(&hide, &hide_extras),
+                Key::Esc if hide_on_esc.get() => Self::hide_popup(&hide, &hide_extras),
                 _ => {},
             }
         })
@@ -830,7 +884,39 @@ fn install_wheel(buf: crate::nvim::Buffer, popup: &Popup, extras: &Rc<Extras>) -
             })?;
         }
     }
+    // Clicks reach the widget under the pointer, wherever the cursor is.
+    for (lhs, double) in [("<LeftMouse>", false), ("<2-LeftMouse>", true)] {
+        for mode in ["n", "i"] {
+            let (popup, extras) = (popup.clone(), Rc::downgrade(extras));
+            nvim::buf_keymap(buf, mode, lhs, nvim::KeymapOpts::default(), move || {
+                let handled = extras.upgrade().is_some_and(|extras| on_click(&popup, &extras, double));
+                if !handled {
+                    // On no click region: what the click does in Neovim.
+                    let _ = feed_default(lhs);
+                }
+            })?;
+        }
+    }
     Ok(())
+}
+
+/// Route a click over the surface's window to its widget there.
+fn on_click(popup: &Popup, extras: &Extras, double: bool) -> bool {
+    let Ok(pos) = wl_nvim::vimscript::call::<wl_nvim::Dict>("getmousepos", ()) else { return false };
+    let int = |k: &str| pos.get_as::<i64>(k).unwrap_or(0);
+    if popup.window().map(Window::id) != Some(int("winid")) {
+        return false;
+    }
+    let inset = popup.border_inset();
+    let (y, x) = (int("winrow") - 1 - inset, int("wincol") - 1 - inset);
+    x >= 0 && y >= 0 && extras.click_at(y as u16, x as u16, double)
+}
+
+/// Type `lhs` as if unmapped (`nvim_feedkeys` with `n`). Through Lua: its
+/// key codes aren't valid UTF-8.
+fn feed_default(lhs: &str) -> Result<()> {
+    let keys: mlua::String = lua::vim_fn("keycode")?.call(lhs)?;
+    lua::call_api::<()>("nvim_feedkeys", (keys, "n", false))
 }
 
 /// Lines (vertical) and columns (horizontal) one wheel step scrolls, from
@@ -853,26 +939,56 @@ fn wheel_steps() -> (i32, i32) {
 /// surface (the innermost scroll region), one of its embedded windows
 /// (natively) — or, outside the surface, do what Neovim would (nothing at
 /// all when the surface is modal).
-fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
-    let Ok(pos) = wl_nvim::vimscript::call::<wl_nvim::Dict>("getmousepos", ()) else { return };
+/// What a wheel step scrolls.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WheelTarget {
+    /// The widget at this (row, col) of the surface's text area.
+    Widget(u16, u16),
+    /// An embedded window.
+    Embed(Window),
+    /// Something that isn't the surface's.
+    Other,
+}
+
+/// What is under the pointer.
+fn wheel_target(popup: &Popup, extras: &Extras) -> Option<WheelTarget> {
+    let pos = wl_nvim::vimscript::call::<wl_nvim::Dict>("getmousepos", ()).ok()?;
     let int = |k: &str| pos.get_as::<i64>(k).unwrap_or(0);
     let winid = int("winid");
-    let (ver, hor) = wheel_steps();
     if popup.window().map(Window::id) == Some(winid) {
-        if rows == 0 {
-            return;
-        }
         let inset = popup.border_inset();
-        let y = int("winrow") - 1 - inset;
-        let x = int("wincol") - 1 - inset;
-        if x < 0 || y < 0 {
-            return;
-        }
-        extras.scroll_at(y as u16, x as u16, rows * ver);
-    } else if extras.embeds.borrow().contains(Window::from_id(winid)) {
-        let _ = Window::from_id(winid).scroll_wheel((rows * ver) as i64, (cols * hor) as i64);
-    } else if !extras.modal.get() {
+        let (y, x) = (int("winrow") - 1 - inset, int("wincol") - 1 - inset);
+        return (x >= 0 && y >= 0).then_some(WheelTarget::Widget(y as u16, x as u16));
+    }
+    let win = Window::from_id(winid);
+    Some(if extras.embeds.borrow().contains(win) { WheelTarget::Embed(win) } else { WheelTarget::Other })
+}
+
+fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
+    let now = std::time::Instant::now();
+    // A scroll going on keeps its target (see `Surface::scroll_latch`).
+    let latched = match (extras.scroll_latch.get(), extras.scrolling.get()) {
+        (Some(latch), Some((last, target))) if now.duration_since(last) <= latch => Some(target),
+        _ => None,
+    };
+    let Some(target) = latched.or_else(|| wheel_target(popup, extras)) else { return };
+    if extras.scroll_latch.get().is_some() {
+        extras.scrolling.set(Some((now, target)));
+    }
+    let (ver, hor) = wheel_steps();
+    match target {
+        WheelTarget::Widget(y, x) => {
+            if rows != 0 {
+                extras.scroll_at(y, x, rows * ver);
+            }
+        },
+        WheelTarget::Embed(win) => {
+            let _ = win.scroll_wheel((rows * ver) as i64, (cols * hor) as i64);
+        },
         // Not ours: let Neovim scroll whatever is there.
-        wl_nvim::editor::feedkeys(&wl_nvim::editor::replace_termcodes(key), "n", false);
+        WheelTarget::Other if !extras.modal.get() => {
+            wl_nvim::editor::feedkeys(&wl_nvim::editor::replace_termcodes(key), "n", false);
+        },
+        WheelTarget::Other => {},
     }
 }

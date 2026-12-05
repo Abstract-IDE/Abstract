@@ -88,6 +88,7 @@ Insert **and** normal mode:
 | `<C-q>`                            | send all results to the quickfix list  |
 | `<C-d>` / `<C-u>`                  | scroll the preview                     |
 | `<C-p>`                            | toggle the preview                     |
+| `<C-h>`                            | include / leave out hidden files (files, grep) |
 | `<C-z>`                            | maximize the preview                   |
 | `<C-f>` `<C-g>` `<C-b>` `<C-l>`    | switch to files / grep / buffers / lines |
 | `<C-c>`                            | close                                  |
@@ -247,7 +248,7 @@ require("seek").setup({
     on_reopen = "toggle",            -- opening it again while open: "toggle" (close) | "keep"
     -- Each action takes a key or a list of keys; `false` unbinds it.
     -- Actions: next prev first last open split vsplit tab quickfix close
-    -- preview_down preview_up toggle_preview maximize history_prev history_next
+    -- preview_down preview_up toggle_preview toggle_hidden maximize history_prev history_next
     -- files grep buffers lines
     keys = {                         -- insert and normal mode
         next = { "<Tab>", "<Down>", "<C-j>", "<C-n>" },
@@ -255,7 +256,7 @@ require("seek").setup({
         open = "<CR>", split = "<C-s>", vsplit = "<C-v>", tab = "<C-t>",
         quickfix = "<C-q>", close = "<C-c>",
         preview_down = "<C-d>", preview_up = "<C-u>",
-        toggle_preview = "<C-p>", maximize = "<C-z>",
+        toggle_preview = "<C-p>", toggle_hidden = "<C-h>", maximize = "<C-z>",
         history_prev = "<C-Up>", history_next = "<C-Down>",
         files = "<C-f>", grep = "<C-g>", buffers = "<C-b>", lines = "<C-l>",
     },

@@ -35,7 +35,6 @@ fn try_setup(config: Config) -> Result<()> {
     nvim::autocmd(&["ColorScheme"], None, Some(group), |_| {
         let _ = hl::define();
     })?;
-    nvim::autocmd(&["VimResized", "WinResized"], None, Some(group), |_| report(dashboard::render()))?;
     nvim::autocmd_once(&["StdinReadPre"], None, Some(group), |_| {
         with_state(|s| s.stdin = true);
     })?;
@@ -58,9 +57,7 @@ fn try_setup(config: Config) -> Result<()> {
 /// stdin, and still its empty startup buffer.
 fn starting_blank() -> bool {
     let wanted = with_state(|s| s.config.on_startup && !s.stdin).unwrap_or(false);
-    wanted
-        && vimscript::call::<i64>("argc", ()).is_ok_and(|n| n == 0)
-        && dashboard::is_blank(Buffer::current())
+    wanted && vimscript::call::<i64>("argc", ()).is_ok_and(|n| n == 0) && dashboard::is_blank(Buffer::current())
 }
 
 /// Make the plugin available as `require("dashboard")`.

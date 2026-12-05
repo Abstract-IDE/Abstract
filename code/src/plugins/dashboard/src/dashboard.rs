@@ -1,41 +1,31 @@
-//! The dashboard buffer: opening it, drawing it, moving between its items
-//! and running them.
+//! Opening the dashboard (an ab-nui [`Surface`] shown in the current window)
+//! and what it does around that: running items, hiding the status line,
+//! leaving no startup buffer behind.
 //!
 //! State lives in a thread-local; nothing borrows it across a call into
-//! Neovim (an item's action, a render, a buffer switch can all re-enter
-//! through autocmds).
+//! Neovim (an item's action, a buffer switch can re-enter through autocmds).
 
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::rc::Rc;
 
 use wl_nvim::{Window, option, vimscript};
-use wp_ui::nvim::{self, Buffer, KeymapOpts, Namespace, Renderer, Row};
-use wp_ui::view::{Level, NotifyOptions, notify};
+use wp_ui::nvim::{self, Buffer, WindowOptions};
+use wp_ui::view::{Level, ListState, NotifyOptions, Surface, notify};
 use wp_ui::{Error, Result};
 
 use crate::config::{Action, Config};
-use crate::layout;
+use crate::view;
 
 pub const FILETYPE: &str = "abstract_dashboard";
-
-#[derive(Clone)]
-struct Dash {
-    buf: Buffer,
-    renderer: Rc<Renderer>,
-    /// Each item's cursor spot, from the last render.
-    spots: Vec<(usize, usize)>,
-    /// The window size (cols, rows) those spots were laid out for.
-    size: (u16, u16),
-    selected: usize,
-}
 
 #[derive(Default)]
 pub(crate) struct State {
     pub config: Config,
     /// Neovim was fed a file on stdin (`nvim -`): not a blank start.
     pub stdin: bool,
-    dash: Option<Dash>,
+    /// The dashboard, while it is shown.
+    surface: Option<Surface>,
     /// `laststatus` from before the dashboard hid the status line.
     laststatus: Option<i64>,
 }
@@ -59,54 +49,54 @@ pub(crate) fn init_state(config: Config) {
     });
 }
 
-fn dash() -> Option<Dash> {
-    with_state(|s| s.dash.clone()).flatten().filter(|d| d.buf.is_valid())
-}
-
 // ============================================================================
 // Opening
 // ============================================================================
 
-/// Show the dashboard in the current window: in the current buffer when it
-/// is an empty, unnamed one (Neovim's startup buffer), else in a new one.
+/// Show the dashboard in the current window. An empty startup buffer it
+/// replaces is wiped, so none is left behind.
 pub fn open() -> Result<()> {
-    if let Some(d) = dash() {
-        if Buffer::current() != d.buf {
-            Window::current().set_buffer(d.buf)?;
+    if let Some(surface) = with_state(|s| s.surface.clone()).flatten() {
+        if surface.is_visible() {
+            return Ok(());
         }
-        hide_statusline();
-        return render();
+        // Gone from its window without our noticing: start afresh.
+        surface.close();
     }
+    let Some(config) = with_state(|s| s.config.clone()) else { return Ok(()) };
 
-    let cur = Buffer::current();
-    let buf = if is_blank(cur) {
-        cur
-    } else {
-        let b = Buffer::create(false, true)?;
-        Window::current().set_buffer(b)?;
-        b
-    };
-    for (name, value) in [("buftype", "nofile"), ("bufhidden", "wipe")] {
-        buf.set_option(name, value)?;
-    }
-    for name in ["buflisted", "swapfile", "undofile"] {
-        buf.set_option(name, false)?;
-    }
-    // Window-local, and only for this buffer: what is opened from the
-    // dashboard in this window gets the usual values back.
-    vimscript::command(
-        "setlocal nonumber norelativenumber nocursorline nocursorcolumn nolist nowrap nospell \
-         signcolumn=no foldcolumn=0 statuscolumn= colorcolumn= winbar= sidescrolloff=0",
-    )?;
+    let win = Window::current();
+    let replaced = Buffer::current();
+    // Read once: the footer doesn't change while the dashboard is up.
+    let footer = (config.footer)();
+    let menu = ListState::new();
+    let run: Rc<dyn Fn(usize)> = Rc::new(activate);
+    // Just the dashboard: no line numbers, signs, cursor line… (for its
+    // buffer only; a file opened in this window gets the usual ones).
+    let surface = Surface::window(win, WindowOptions::bare())?
+        .hide_on_esc(false)
+        .show(move || view::tree(&config, &footer, &menu, run.clone()))?;
 
-    let renderer = Rc::new(Renderer::new(buf, Namespace::create("AbstractDashboard")));
-    with_state(|s| s.dash = Some(Dash { buf, renderer, spots: Vec::new(), size: (0, 0), selected: 0 }));
-    keymaps(buf)?;
-    autocmds(buf)?;
-    // Last: FileType handlers see a finished buffer.
+    let buf = surface.popup().buffer();
     buf.set_option("filetype", FILETYPE)?;
+    with_state(|s| s.surface = Some(surface));
+    // Shown somewhere else (`:edit`, a file opened from it): it's done.
+    let group = nvim::unique_augroup("AbstractDashboardBuffer")?;
+    nvim::buf_autocmd(&["BufWinLeave"], buf, Some(group), move || {
+        restore_statusline();
+        let _ = nvim::schedule(move || {
+            if let Some(surface) = with_state(|s| s.surface.take()).flatten() {
+                surface.close();
+            }
+            let _ = nvim::del_augroup(group);
+        });
+    })?;
     hide_statusline();
-    render()
+
+    if replaced != buf && is_blank(replaced) {
+        let _ = replaced.delete(true);
+    }
+    Ok(())
 }
 
 /// An empty, unnamed, unmodified file buffer: nothing would be lost.
@@ -119,121 +109,12 @@ pub fn is_blank(buf: Buffer) -> bool {
         && buf.line(0).is_ok_and(|l| l.is_none_or(|l| l.is_empty()))
 }
 
-fn keymaps(buf: Buffer) -> Result<()> {
-    let keys: Vec<String> = with_state(|s| s.config.items.iter().map(|i| i.key.clone()).collect()).unwrap_or_default();
-    for (i, key) in keys.iter().enumerate() {
-        nvim::buf_keymap(buf, "n", key, KeymapOpts::default(), move || activate(i))?;
-    }
-    for key in ["<CR>", "<2-LeftMouse>"] {
-        nvim::buf_keymap(buf, "n", key, KeymapOpts::default(), || {
-            if let Some(d) = dash() {
-                activate(d.selected);
-            }
-        })?;
-    }
-    Ok(())
-}
-
-fn autocmds(buf: Buffer) -> Result<()> {
-    let group = nvim::augroup("AbstractDashboardBuffer")?;
-    nvim::buf_autocmd(&["CursorMoved"], buf, Some(group), snap_cursor)?;
-    nvim::buf_autocmd(&["BufWinEnter"], buf, Some(group), || {
-        hide_statusline();
-        report(render());
-    })?;
-    nvim::buf_autocmd(&["BufWinLeave"], buf, Some(group), restore_statusline)?;
-    nvim::buf_autocmd(&["BufWipeout"], buf, Some(group), move || {
-        restore_statusline();
-        with_state(|s| s.dash.take_if(|d| d.buf == buf));
-    })?;
-    Ok(())
-}
-
-// ============================================================================
-// Drawing
-// ============================================================================
-
-/// The window showing the dashboard: the current one when it does.
-fn window(buf: Buffer) -> Option<Window> {
-    let cur = Window::current();
-    if cur.buffer().is_ok_and(|b| b == buf) {
-        return Some(cur);
-    }
-    Window::list().into_iter().find(|w| !w.is_float() && w.buffer().is_ok_and(|b| b == buf))
-}
-
-/// Lay the dashboard out for its window's size and paint it.
-pub fn render() -> Result<()> {
-    let Some(d) = dash() else { return Ok(()) };
-    let Some(win) = window(d.buf) else { return Ok(()) };
-    let Some(config) = with_state(|s| s.config.clone()) else { return Ok(()) };
-    let (cols, rows) = (win.width()? as u16, win.height()? as u16);
-    let footer = (config.footer)();
-    let frame = layout::layout(
-        &config.header,
-        &config.items,
-        layout::Menu { width: config.width, gap: config.gap },
-        &footer,
-        cols,
-        rows,
-    );
-
-    d.renderer.render(frame.lines.iter().map(Row::from_line).collect())?;
-    d.buf.set_option("modifiable", false)?;
-
-    let selected = d.selected.min(frame.spots.len().saturating_sub(1));
-    let spot = frame.spots.get(selected).copied();
-    // Stored before the cursor moves: `CursorMoved` snaps against these.
-    with_state(|s| {
-        if let Some(d) = s.dash.as_mut() {
-            d.spots = frame.spots;
-            d.size = (cols, rows);
-            d.selected = selected;
-        }
-    });
-    if let Some((row, col)) = spot {
-        win.set_cursor(row, col)?;
-        // Keep the frame's first row at the top (a resize may have scrolled).
-        win.call(|| vimscript::command("call winrestview({'topline': 1})"))?;
-    }
-    Ok(())
-}
-
-/// Keep the cursor on an item: moving off one lands on the next item in
-/// that direction.
-fn snap_cursor() {
-    let Some(d) = dash() else { return };
-    let win = Window::current();
-    let Ok((row, col)) = win.cursor() else { return };
-    // A resize moved the cursor before the layout followed: these spots are
-    // stale, and the render the resize triggers puts the cursor back.
-    let size = (win.width().unwrap_or(0) as u16, win.height().unwrap_or(0) as u16);
-    if d.spots.is_empty() || size != d.size {
-        return;
-    }
-    let i = layout::snap(&d.spots, d.selected, row);
-    with_state(|s| {
-        if let Some(d) = s.dash.as_mut() {
-            d.selected = i;
-        }
-    });
-    let spot = d.spots[i];
-    if spot != (row, col) {
-        let _ = win.set_cursor(spot.0, spot.1);
-    }
-}
-
 // ============================================================================
 // Running items
 // ============================================================================
 
 fn activate(i: usize) {
     let Some(action) = with_state(|s| s.config.items.get(i).map(|it| it.action.clone())).flatten() else { return };
-    with_state(|s| {
-        if let Some(d) = s.dash.as_mut() {
-            d.selected = i;
-        }
-    });
     match action {
         Action::Command(cmd) => report(vimscript::command(cmd.trim_start_matches(':')).map_err(Error::from)),
         Action::Run(f) => report(f()),

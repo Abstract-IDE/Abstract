@@ -37,6 +37,13 @@ pub fn set(name: &str, value: impl IntoValue) -> Result<()> {
     set_in(name, value, Scope::Global)
 }
 
+/// Set window-local option `name` of `win` for the buffer it shows only
+/// (`:setlocal`): what the window shows next gets the window's usual value.
+pub fn set_local(name: &str, value: impl IntoValue, win: Window) -> Result<()> {
+    let opts = OptionOpts::builder().scope(api::opts::OptionScope::Local).win(backend::win(win)).build();
+    Ok(api::set_option_value(name, Obj(backend::to_object(value.into_value())), &opts)?)
+}
+
 pub fn get_in<T: FromValue>(name: &str, scope: Scope) -> Result<T> {
     let v: Obj = api::get_option_value(name, &opts(scope))?;
     T::from_value(backend::from_object(v.0))

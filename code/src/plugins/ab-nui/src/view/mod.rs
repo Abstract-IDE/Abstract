@@ -44,7 +44,8 @@ pub use multi::{Layout, Pane};
 pub use notify::{Level, NotifyHandle, NotifyOptions, dismiss_all, notify};
 pub use runtime::Surface;
 pub use widget::{
-    Alignment, Area, Constraints, CrossAxis, Cx, Element, Focusable, Key, MainAxis, ScrollHandler, Size, Widget,
+    Alignment, Area, Click, ClickHandler, Constraints, CrossAxis, Cx, Element, Focusable, Key, MainAxis, ScrollHandler,
+    Size, Widget,
 };
 pub use widgets::{
     Align, AreaState, BorderChars, BoxStyle, Button, Center, Checkbox, ColWidth, Column, Container, Divider, EdgeAlign,

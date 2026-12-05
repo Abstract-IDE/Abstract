@@ -54,6 +54,29 @@ pub enum Position {
     Ratio { row: f64, col: f64 },
 }
 
+/// The part of the editor a float is laid out in: what [`Size`] ratios and
+/// [`Position`]s are relative to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bounds {
+    /// The whole editor but the tabline and the command line
+    /// ([`usable_area`]); a float may cover status lines.
+    #[default]
+    Editor,
+    /// Where the windows are ([`windows_area`]): also without the status
+    /// line along the bottom, so a float at the bottom sits above it.
+    Windows,
+}
+
+impl Bounds {
+    /// The area, in editor coordinates, for the editor as it is now.
+    pub fn area(self) -> Result<Rect> {
+        match self {
+            Bounds::Editor => usable_area(),
+            Bounds::Windows => windows_area(),
+        }
+    }
+}
+
 /// A resolved rectangle in editor cells.
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
@@ -80,7 +103,12 @@ impl Rect {
     /// of the whole box, border included (what `nvim_open_win` takes too);
     /// centering and [`Position::Ratio`] place the whole box.
     pub fn resolve_framed(size: Size, position: Position, frame: (u32, u32)) -> Result<Self> {
-        Ok(Self::layout_in(usable_area()?, size, position, frame))
+        Self::resolve_in(Bounds::Editor, size, position, frame)
+    }
+
+    /// [`Rect::resolve_framed`] within `bounds`.
+    pub fn resolve_in(bounds: Bounds, size: Size, position: Position, frame: (u32, u32)) -> Result<Self> {
+        Ok(Self::layout_in(bounds.area()?, size, position, frame))
     }
 
     /// [`Rect::resolve_framed`] against an explicit `area` (no Neovim calls).
@@ -141,6 +169,20 @@ pub fn usable_area() -> Result<Rect> {
     let top = u32::from(tabline);
     let rows = lines.saturating_sub(cmdheight.max(0) as u32 + top).max(1);
     Ok(Rect { row: top as f64, col: 0.0, width: cols, height: rows })
+}
+
+/// The area the windows take: the [`usable_area`] less the status line
+/// along the bottom, when there is one — always with `laststatus` 2 (the
+/// bottom windows have one) and 3 (the global one), with 1 only when the
+/// tab page has more than one window.
+pub fn windows_area() -> Result<Rect> {
+    let area = usable_area()?;
+    let statusline = match lua::get_option::<i64>("laststatus")? {
+        0 => false,
+        1 => wl_nvim::TabPage::current().windows()?.iter().filter(|w| !w.is_float()).count() > 1,
+        _ => true,
+    };
+    Ok(Rect { height: area.height.saturating_sub(u32::from(statusline)).max(1), ..area })
 }
 
 #[cfg(test)]

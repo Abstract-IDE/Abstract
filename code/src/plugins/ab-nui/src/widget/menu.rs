@@ -7,6 +7,7 @@ use std::rc::Rc;
 use crate::error::Result;
 use crate::geometry::{Position, Size};
 use crate::nvim::BufferExt;
+use crate::nvim::WindowOptions;
 use crate::nvim::{self, Border, TitlePos};
 use crate::reactive::Signal;
 use crate::text::{Line, Span};
@@ -57,6 +58,8 @@ impl<T: Clone + 'static> Menu<T> {
             border: opts.border,
             // Focus leaving the menu dismisses it (see `Menu::open`).
             close_on_leave: true,
+            // The selected row is the cursor's (kept there below).
+            window: WindowOptions { cursorline: Some(true), wrap: Some(false), ..Default::default() },
             ..Default::default()
         })?;
         Ok(Self { popup, items, selected: Signal::new(0) })

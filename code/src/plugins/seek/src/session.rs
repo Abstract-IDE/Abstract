@@ -24,7 +24,7 @@ use wp_ui::text::truncate_line_start;
 use wp_ui::theme::groups;
 
 use crate::actions::{self, How};
-use crate::config::{Action, Config};
+use crate::config::{Action, Config, Walk};
 use crate::engine::{self, EmptyOrder, Event, Matcher, Remember};
 use crate::entry::{Entry, Mode, Target};
 use crate::nvim as helpers;
@@ -34,6 +34,9 @@ use crate::store;
 
 /// How often finished search results are pulled into the UI.
 const PUMP_MS: u64 = 16;
+
+/// The filetype of seek's prompt buffer.
+pub const FILETYPE: &str = "seek";
 
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Status {
@@ -80,7 +83,10 @@ pub struct Session {
     events: Sender<Event>,
     inbox: Receiver<Event>,
     matchers: RefCell<HashMap<Mode, Matcher>>,
-    cancel_walk: Arc<AtomicBool>,
+    /// Stops the file walk in flight (replaced when the walk restarts).
+    cancel_walk: RefCell<Arc<AtomicBool>>,
+    /// Hidden (dot) files are included in files and grep.
+    show_hidden: Signal<bool>,
     cancel_grep: RefCell<Arc<AtomicBool>>,
     grep_timer: RefCell<Option<Timer>>,
     grep_re: RefCell<Option<regex::Regex>>,
@@ -159,7 +165,8 @@ impl Session {
             events,
             inbox,
             matchers: RefCell::new(HashMap::new()),
-            cancel_walk: Arc::new(AtomicBool::new(false)),
+            cancel_walk: RefCell::new(Arc::new(AtomicBool::new(false))),
+            show_hidden: Signal::new(cfg.files.hidden),
             cancel_grep: RefCell::new(Arc::new(AtomicBool::new(false))),
             grep_timer: RefCell::new(None),
             grep_re: RefCell::new(None),
@@ -181,6 +188,9 @@ impl Session {
             closed: Cell::new(false),
             cfg,
         });
+        // Named, so other plugins can tell seek's prompt apart (the status
+        // line keeps describing the window seek was opened from).
+        session.input.buffer().set_option("filetype", crate::FILETYPE)?;
         if let Some(q) = opts.query {
             session.set_query(&q)?;
         }
@@ -219,7 +229,16 @@ impl Session {
                 }
             })
         });
-        self.effects.borrow_mut().extend([input, preview]);
+        // The list scrolled (by the wheel) near the end: load more too.
+        let paging = unowned(|| {
+            let weak = weak.clone();
+            effect(move || {
+                if let Some(s) = weak.upgrade() {
+                    s.on_scroll();
+                }
+            })
+        });
+        self.effects.borrow_mut().extend([input, preview, paging]);
 
         self.bind_keys()?;
         // The prompt closed from outside (`:q` in it): close seek.
@@ -239,6 +258,8 @@ impl Session {
             ..Default::default()
         })?
         .modal(true)
+        .backdrop(self.cfg.backdrop)
+        .scroll_latch(self.cfg.scroll_latch_ms)
         .show({
             let weak = weak.clone();
             move || match weak.upgrade() {
@@ -271,10 +292,9 @@ impl Session {
             }
         }
         if self.cfg.backspace_to_default {
-            for lhs in ["<BS>", "<C-h>"] {
-                let weak = Rc::downgrade(self);
-                self.input.on_key_or(&["i"], lhs, move || weak.upgrade().is_some_and(|s| s.backspace()))?;
-            }
+            // (`<C-h>` toggles hidden files; it isn't a backspace here.)
+            let weak = Rc::downgrade(self);
+            self.input.on_key_or(&["i"], "<BS>", move || weak.upgrade().is_some_and(|s| s.backspace()))?;
         }
         Ok(())
     }
@@ -284,7 +304,7 @@ impl Session {
         if self.closed.replace(true) {
             return;
         }
-        self.cancel_walk.store(true, Ordering::Relaxed);
+        self.cancel_walk.borrow().store(true, Ordering::Relaxed);
         self.cancel_grep.borrow().store(true, Ordering::Relaxed);
         self.grep_timer.borrow_mut().take();
         self.preview_timer.borrow_mut().take();
@@ -345,6 +365,8 @@ impl Session {
     fn on_input(self: &Rc<Self>) {
         let mode = self.mode.get();
         let q = self.input.value().get();
+        // Toggling hidden files searches again.
+        let _ = self.show_hidden.get();
         let from_code = self.query_from_code.borrow_mut().take().is_some_and(|t| t == q);
         if !from_code {
             // Typing (or switching mode) ends a walk through the history.
@@ -425,8 +447,9 @@ impl Session {
         });
         let cancel = Arc::new(AtomicBool::new(false));
         *self.cancel_grep.borrow_mut() = cancel.clone();
-        let (root, query, opts, events) =
-            (self.root.clone(), q.to_string(), self.cfg.grep.clone(), self.events.clone());
+        let mut opts = self.cfg.grep.clone();
+        opts.walk.hidden = self.show_hidden.get_untracked();
+        let (root, query, events) = (self.root.clone(), q.to_string(), self.events.clone());
         let start = move || {
             let (root, query, opts, events, cancel) =
                 (root.clone(), query.clone(), opts.clone(), events.clone(), cancel.clone());
@@ -448,13 +471,8 @@ impl Session {
                 let m = Matcher::spawn(EmptyOrder::Text, self.events.clone());
                 let remember =
                     Remember { frecency: self.cfg.frecency, learn: self.cfg.learn, cache: self.cfg.cache_files };
-                engine::walk_files(
-                    self.root.clone(),
-                    self.cfg.files.clone(),
-                    m.clone(),
-                    self.cancel_walk.clone(),
-                    remember,
-                );
+                let walk = Walk { hidden: self.show_hidden.get_untracked(), ..self.cfg.files.clone() };
+                engine::walk_files(self.root.clone(), walk, m.clone(), self.cancel_walk.borrow().clone(), remember);
                 m
             },
             Mode::Buffers => {
@@ -598,6 +616,29 @@ impl Session {
         items.get(self.list.selected.get_untracked()).cloned()
     }
 
+    /// Include hidden files, or leave them out again: the file walk starts
+    /// over, and the search runs again (the prompt reads `show_hidden`).
+    fn toggle_hidden(&self) {
+        self.cancel_walk.borrow().store(true, Ordering::Relaxed);
+        *self.cancel_walk.borrow_mut() = Arc::new(AtomicBool::new(false));
+        if let Some(m) = self.matchers.borrow_mut().remove(&Mode::Files) {
+            m.pause();
+        }
+        self.show_hidden.update(|v| *v = !*v);
+    }
+
+    /// The list's view moved: nearing the end of what is loaded, load the
+    /// next page.
+    fn on_scroll(&self) {
+        let items = self.results.get();
+        let offset = self.list.offset.get();
+        untrack(|| {
+            if offset + self.cfg.page_size / 2 >= items.len() {
+                self.load_more(false);
+            }
+        });
+    }
+
     fn on_selection(self: &Rc<Self>) {
         let items = self.results.get();
         let selected = self.list.selected.get();
@@ -695,6 +736,7 @@ impl Session {
                 let _ = self.preview.scroll_half_page(false);
             },
             Action::TogglePreview => self.show_preview.update(|v| *v = !*v),
+            Action::ToggleHidden => self.toggle_hidden(),
             Action::Maximize => {
                 self.show_preview.set(true);
                 self.maximize.update(|v| *v = !*v);
@@ -845,10 +887,19 @@ impl Session {
             };
             return Box::new(Text::new(msg).fg(groups::MUTED));
         }
+        // The wheel scrolls the list; a click selects, a double click opens.
+        let weak = Rc::downgrade(self);
         Box::new(
             List::with_render(items.as_ref().clone(), &self.list, |e, cx| row(e, cx))
                 .scrollbar(false)
-                .gutter(false),
+                .gutter(false)
+                .scroll_selects(false)
+                .mouse_select(true)
+                .on_select(move |_| {
+                    if let Some(s) = weak.upgrade() {
+                        s.act(Action::Open);
+                    }
+                }),
         )
     }
 
@@ -867,6 +918,10 @@ impl Session {
                     line.spans.push(Span::hl(" …", "SeekCount"));
                 }
             },
+        }
+        // Hidden files included (where it applies).
+        if self.show_hidden.get() && matches!(self.mode.get(), Mode::Files | Mode::Grep) {
+            line.spans.push(Span::hl(" hidden", "SeekCount"));
         }
         line.spans.push(Span::raw(" "));
         Text::from_line(line)
@@ -922,8 +977,9 @@ enum Finish {
 }
 
 /// One result row, fitted to `cx.width`: long paths lose characters on the
-/// left so the file name stays visible. On the selected row only the matches
-/// (and icons) keep their colour; dim parts take the selection's.
+/// left so the file name stays visible. On the selected row the directory
+/// keeps its colour too (on the selection's background); other dim parts
+/// take the selection's.
 fn row(e: &Entry, cx: &ItemCx) -> Line {
     let dim = |group: &'static str| (!cx.selected).then_some(group);
     // One space of padding, like the prompt (` ❯`) and the count below.
@@ -939,14 +995,14 @@ fn row(e: &Entry, cx: &ItemCx) -> Line {
             let base = e.text.rfind('/').map(|i| i + 1).unwrap_or(0);
             let dir_chars = e.text[..base].chars().count();
             let mut body = Line::empty();
-            push_highlighted(&mut body, &e.text, &e.hl, |i| if i < dir_chars { dim("SeekDir") } else { None });
+            push_highlighted(&mut body, &e.text, &e.hl, |i| if i < dir_chars { Some("SeekDir") } else { None });
             let room = cx.width.saturating_sub(line.width());
             line.spans.extend(truncate_line_start(&body, room).spans);
         },
         Target::Match { path, lnum, col } => {
             // The path gets at most two fifths of the row; the line text the rest.
             let place = Line::from_spans([
-                Span { text: path.clone(), hl: dim("SeekDir").map(str::to_string) },
+                Span::hl(path.clone(), "SeekDir"),
                 Span { text: format!(":{lnum}:{} ", col + 1), hl: dim("SeekLnum").map(str::to_string) },
             ]);
             line.spans.extend(truncate_line_start(&place, (cx.width * 2 / 5).max(12)).spans);

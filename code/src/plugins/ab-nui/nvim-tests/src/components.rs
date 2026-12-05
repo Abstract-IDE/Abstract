@@ -244,7 +244,7 @@ fn icons_are_none_without_an_icon_plugin() {
 #[nvim_oxi::test]
 fn on_close_reports_only_closes_from_elsewhere() {
     setup();
-    let embedded = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, zindex: 60 }).unwrap();
+    let embedded = EmbeddedWindow::new(EmbedOptions { focusable: true, enter: true, ..Default::default() }).unwrap();
     let closed = Signal::new(0);
     let c = closed.clone();
     embedded.on_close(move || c.update(|n| *n += 1));

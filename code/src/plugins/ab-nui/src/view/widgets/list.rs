@@ -1,6 +1,7 @@
 //! `List` — the selectable list: custom row rendering, filtering,
 //! multi-select, scrolling with a scrollbar.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::reactive::Signal;
@@ -20,17 +21,20 @@ pub struct ListState {
     pub offset: Signal<usize>,
     /// Multi-selected original indices (with [`List::multi_select`]).
     pub marked: Signal<Vec<usize>>,
+    /// The selection the view last scrolled to show: the view follows the
+    /// selection only when it moves (see [`List::scroll_selects`]).
+    shown: Rc<Cell<Option<usize>>>,
 }
 
 impl ListState {
     #[allow(clippy::new_without_default)]
     pub fn new() -> Self {
-        Self { selected: Signal::new(0), offset: Signal::new(0), marked: Signal::new(Vec::new()) }
+        Self::from_selected(Signal::new(0))
     }
 
     /// Adopt an existing selection signal (e.g. one shared with other widgets).
     pub fn from_selected(selected: Signal<usize>) -> Self {
-        Self { selected, offset: Signal::new(0), marked: Signal::new(Vec::new()) }
+        Self { selected, offset: Signal::new(0), marked: Signal::new(Vec::new()), shown: Rc::new(Cell::new(None)) }
     }
 }
 
@@ -61,6 +65,8 @@ pub struct List<T: Clone + 'static> {
     render: RenderFn<T>,
     filter: Option<FilterFn<T>>,
     multi: bool,
+    scroll_selects: bool,
+    mouse_select: bool,
     show_scrollbar: bool,
     gutter: bool,
     on_select: Rc<dyn Fn(usize)>,
@@ -84,6 +90,8 @@ impl<T: Clone + 'static> List<T> {
             render: Rc::new(render),
             filter: None,
             multi: false,
+            scroll_selects: true,
+            mouse_select: false,
             show_scrollbar: true,
             gutter: true,
             on_select: Rc::new(|_| {}),
@@ -107,6 +115,22 @@ impl<T: Clone + 'static> List<T> {
     /// Enable multi-select: `<Space>` toggles the mark on the selected item.
     pub fn multi_select(mut self) -> Self {
         self.multi = true;
+        self
+    }
+
+    /// Whether the mouse wheel / touchpad moves the selection (default
+    /// `true`). Off, it scrolls the view and the selection stays (it may
+    /// scroll out of sight; moving it brings the view back to it).
+    pub fn scroll_selects(mut self, on: bool) -> Self {
+        self.scroll_selects = on;
+        self
+    }
+
+    /// React to the mouse (default `false`): a click selects the row under
+    /// the pointer, a double click also confirms it (as `<CR>`,
+    /// [`List::on_select`]).
+    pub fn mouse_select(mut self, on: bool) -> Self {
+        self.mouse_select = on;
         self
     }
 
@@ -182,12 +206,19 @@ impl<T: Clone + 'static> Widget for List<T> {
 
         // Scroll window: keep the selection visible (and never scroll past
         // the last full page, so shrinking items don't leave blank rows).
-        let mut offset = self.state.offset.get_untracked().min(n.saturating_sub(h));
-        if pos < offset {
-            offset = pos;
-        } else if h > 0 && pos >= offset + h {
-            offset = pos - h + 1;
+        // A view the wheel scrolls on its own follows the selection only
+        // when it moved (tracked then: the wheel's scrolls repaint).
+        let follow = self.scroll_selects || self.state.shown.get() != Some(selected);
+        let offset = if self.scroll_selects { self.state.offset.get_untracked() } else { self.state.offset.get() };
+        let mut offset = offset.min(n.saturating_sub(h));
+        if follow {
+            if pos < offset {
+                offset = pos;
+            } else if h > 0 && pos >= offset + h {
+                offset = pos - h + 1;
+            }
         }
+        self.state.shown.set(Some(selected));
         self.state.offset.set_silent(offset);
 
         let marked = self.state.marked.get(); // tracked with multi-select
@@ -242,8 +273,22 @@ impl<T: Clone + 'static> Widget for List<T> {
             );
         }
 
-        // Mouse wheel / touchpad: move the selection.
-        {
+        // Mouse wheel / touchpad: move the selection, or only the view.
+        if !self.scroll_selects {
+            let state = self.state.clone();
+            let last = n.saturating_sub(h);
+            cx.on_scroll(
+                canvas.screen_map(),
+                area,
+                Rc::new(move |rows| {
+                    let cur = state.offset.get_untracked();
+                    let to = (cur as i64 + rows as i64).clamp(0, last as i64) as usize;
+                    if to != cur {
+                        state.offset.set(to);
+                    }
+                }),
+            );
+        } else {
             let (state, on_change, visible) = (self.state.clone(), self.on_change.clone(), visible.clone());
             cx.on_scroll(
                 canvas.screen_map(),
@@ -258,6 +303,28 @@ impl<T: Clone + 'static> Widget for List<T> {
                     if visible[to] != cur {
                         state.selected.set(visible[to]);
                         on_change(visible[to]);
+                    }
+                }),
+            );
+        }
+
+        // Mouse: a click selects the row under the pointer; a double click
+        // also confirms it.
+        if self.mouse_select {
+            let (state, on_change, on_select) = (self.state.clone(), self.on_change.clone(), self.on_select.clone());
+            let visible = visible.clone();
+            let rows = Area { w: area.w.saturating_sub(self.bar_w()), ..area };
+            cx.on_click(
+                canvas.screen_map(),
+                rows,
+                Rc::new(move |click| {
+                    let Some(&idx) = visible.get(state.offset.get_untracked() + click.row as usize) else { return };
+                    if state.selected.get_untracked() != idx {
+                        state.selected.set(idx);
+                        on_change(idx);
+                    }
+                    if click.double {
+                        on_select(idx);
                     }
                 }),
             );

@@ -28,7 +28,8 @@ pub mod groups {
     pub const TAB_ACTIVE: &str = "AbNuiTabActive";
     pub const TAB_INACTIVE: &str = "AbNuiTabInactive";
     pub const CURSOR: &str = "AbNuiCursor";
-    /// The dimmed backdrop behind a modal surface.
+    /// The backdrop behind a modal surface, fading the editor (the editor's
+    /// own background by default).
     pub const BACKDROP: &str = "AbNuiBackdrop";
     /// The highlighted line in a code view.
     pub const CODE_LINE: &str = "AbNuiCodeLine";
@@ -212,10 +213,13 @@ pub fn link(name: &str, to: &str) -> Result<()> {
     set_hl(name, &Highlight { default: true, ..Highlight::link(to) })
 }
 
-/// The modal backdrop: black, unless something defined the group already.
+/// The modal backdrop: the editor's own background (unless something
+/// defined the group already). Laid half see-through over the editor, it
+/// fades the text there while the background keeps its colour, so a surface
+/// in the colorscheme's float colours stands out with no hardcoded colour —
+/// and no band where its border meets what is behind it.
 fn define_backdrop() {
-    let black = Highlight { bg: Some(0), ctermbg: Some(0), default: true, ..Highlight::default() };
-    let _ = set_hl(groups::BACKDROP, &black);
+    let _ = link(groups::BACKDROP, "Normal");
 }
 
 fn redefine_all() {

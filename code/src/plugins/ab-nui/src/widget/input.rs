@@ -102,9 +102,6 @@ impl Input {
         buf.write_all([self.value.get_untracked()])?;
 
         self.popup.open()?;
-        if let Some(win) = self.popup.window() {
-            let _ = win.set_option("cursorline", false);
-        }
 
         // Keep the signal in sync with edits (in the popup's own group, so it
         // goes away with the popup).

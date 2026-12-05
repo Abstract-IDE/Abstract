@@ -42,6 +42,7 @@
 pub mod autocmd;
 mod backend;
 pub mod buffer;
+pub mod buftype;
 pub mod command;
 pub mod editor;
 pub mod error;
@@ -57,6 +58,7 @@ pub mod window;
 
 pub use autocmd::{Augroup, Autocmd, AutocmdArgs, AutocmdId, AutocmdInfo};
 pub use buffer::Buffer;
+pub use buftype::Buftype;
 pub use command::{Addr, Command, CommandArgs, Complete, Nargs};
 pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};

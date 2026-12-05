@@ -162,3 +162,83 @@ impl WindowExt for Window {
         Ok(self.set_option("winhighlight", value)?)
     }
 }
+
+/// Window options a popup asks for, set for the buffer it shows only (like
+/// `:setlocal`, so a window it borrows gets its own values back for what it
+/// shows next). A field left `None` is never touched: ab-nui sets nothing
+/// it isn't asked to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowOptions {
+    pub number: Option<bool>,
+    pub relativenumber: Option<bool>,
+    pub cursorline: Option<bool>,
+    pub cursorcolumn: Option<bool>,
+    pub wrap: Option<bool>,
+    pub list: Option<bool>,
+    pub spell: Option<bool>,
+    pub foldenable: Option<bool>,
+    pub signcolumn: Option<&'static str>,
+    pub foldcolumn: Option<&'static str>,
+    pub statuscolumn: Option<&'static str>,
+    pub colorcolumn: Option<&'static str>,
+    pub winbar: Option<&'static str>,
+    pub sidescrolloff: Option<i64>,
+}
+
+impl WindowOptions {
+    /// Nothing around the text: no line numbers, signs, folds, cursor line or
+    /// column, list characters, spell marks, color column or winbar.
+    pub const fn bare() -> Self {
+        Self {
+            number: Some(false),
+            relativenumber: Some(false),
+            cursorline: Some(false),
+            cursorcolumn: Some(false),
+            wrap: None,
+            list: Some(false),
+            spell: Some(false),
+            foldenable: None,
+            signcolumn: Some("no"),
+            foldcolumn: Some("0"),
+            statuscolumn: Some(""),
+            colorcolumn: Some(""),
+            winbar: Some(""),
+            sidescrolloff: None,
+        }
+    }
+
+    /// Set what is asked for on `win`, for the buffer it shows.
+    pub fn apply(&self, win: Window) -> Result<()> {
+        let flags = [
+            ("number", self.number),
+            ("relativenumber", self.relativenumber),
+            ("cursorline", self.cursorline),
+            ("cursorcolumn", self.cursorcolumn),
+            ("wrap", self.wrap),
+            ("list", self.list),
+            ("spell", self.spell),
+            ("foldenable", self.foldenable),
+        ];
+        for (name, value) in flags {
+            if let Some(v) = value {
+                win.set_local_option(name, v)?;
+            }
+        }
+        let strings = [
+            ("signcolumn", self.signcolumn),
+            ("foldcolumn", self.foldcolumn),
+            ("statuscolumn", self.statuscolumn),
+            ("colorcolumn", self.colorcolumn),
+            ("winbar", self.winbar),
+        ];
+        for (name, value) in strings {
+            if let Some(v) = value {
+                win.set_local_option(name, v)?;
+            }
+        }
+        if let Some(n) = self.sidescrolloff {
+            win.set_local_option("sidescrolloff", n)?;
+        }
+        Ok(())
+    }
+}

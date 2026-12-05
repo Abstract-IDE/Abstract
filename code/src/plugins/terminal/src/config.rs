@@ -1,8 +1,8 @@
 use mlua::Table;
 use wl_utils::opts::{Opts, set};
-use wp_ui::geometry::{Position, Size};
+use wp_ui::geometry::{Bounds, Position, Size};
 use wp_ui::nvim::{Border, TitlePos};
-use wp_ui::widget::PopupOptions;
+use wp_ui::widget::{Backdrop, PopupOptions};
 
 // -----------------------------------------------------------------------------
 // Configuration
@@ -18,7 +18,12 @@ pub struct Config {
     pub offset_row: f64,
     /// Horizontal placement within the free space: 0.0 left, 1.0 right.
     pub offset_col: f64,
+    /// What the size and placement are relative to: the windows' area by
+    /// default, so at the bottom the float sits above the status line.
+    pub bounds: Bounds,
     pub border: Border,
+    /// Fade the editor behind the terminal while it is open.
+    pub backdrop: Option<Backdrop>,
     pub title: String,
     pub title_pos: TitlePos,
     /// Optional global key (normal, insert and terminal mode) that toggles the float.
@@ -32,7 +37,9 @@ impl Default for Config {
             height: 0.4,
             offset_row: 1.0,
             offset_col: 0.5,
+            bounds: Bounds::Windows,
             border: Border::Rounded,
+            backdrop: None,
             title: "Terminal".to_string(),
             title_pos: TitlePos::Right,
             toggle_key: None,
@@ -47,7 +54,13 @@ impl Config {
         set(&mut self.height, opts.float("height"));
         set(&mut self.offset_row, opts.float("offset_row"));
         set(&mut self.offset_col, opts.float("offset_col"));
+        set(&mut self.bounds, opts.string("bounds").and_then(|b| parse_bounds(&b)));
         set(&mut self.border, opts.string("border").map(|b| parse_border(&b)));
+        // A blend percentage, or `false` for none.
+        match opts.get::<mlua::Value>("backdrop") {
+            Ok(mlua::Value::Boolean(false)) => self.backdrop = None,
+            _ => set(&mut self.backdrop, opts.int("backdrop").map(|n| Some(Backdrop { blend: n.clamp(0, 100) as u8 }))),
+        }
         set(&mut self.title, opts.string("title"));
         set(&mut self.title_pos, opts.string("title_pos").map(|p| parse_title_pos(&p)));
         if let Some(keymap) = opts.table("keymap") {
@@ -64,7 +77,11 @@ impl Config {
         PopupOptions {
             size: Size::ratio(self.width, self.height),
             position: Position::Ratio { row: self.offset_row, col: self.offset_col },
+            bounds: self.bounds,
             border: self.border,
+            backdrop: self.backdrop,
+            // Over whatever float is open (a picker it was opened from).
+            on_top: true,
             title_pos: self.title_pos,
             ..Default::default()
         }
@@ -84,6 +101,14 @@ fn parse_border(s: &str) -> Border {
         "solid" => Border::Solid,
         "shadow" => Border::Shadow,
         _ => Border::None,
+    }
+}
+
+fn parse_bounds(s: &str) -> Option<Bounds> {
+    match s {
+        "editor" => Some(Bounds::Editor),
+        "windows" => Some(Bounds::Windows),
+        _ => None,
     }
 }
 

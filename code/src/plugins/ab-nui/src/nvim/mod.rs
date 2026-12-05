@@ -21,8 +21,8 @@ pub use extmark::{Chunk, DecorationProvider, DrawWin, Extmark, ExtmarkPos, HlMod
 pub use render::{LINE_BREAK, Mark, Renderer, Row, render, single_line};
 pub use timer::{Timer, defer, schedule};
 pub use window::{
-    Anchor, Border, FloatConfig, Relative, SplitConfig, SplitDir, TitlePos, WinConfig, Window, WindowExt, open_float,
-    open_split,
+    Anchor, Border, FloatConfig, Relative, SplitConfig, SplitDir, TitlePos, WinConfig, Window, WindowExt,
+    WindowOptions, open_float, open_split,
 };
 
 /// The current mode, as `mode(1)` names it (`"n"`, `"i"`, `"no"`, ...).

@@ -15,14 +15,18 @@
 //! `searchcount()` is kept for as long as the pattern, cursor and text stay
 //! the same.
 //!
+//! - Floats in `ignored_floats` ([`WindowKind`]s: a picker's prompt, a
+//!   terminal) don't take the line over: it keeps showing the window that
+//!   was in use.
 //! - [`setup`] with a [`Config`]; from Lua, `require("statusline").setup({
-//!   exclude_filetypes, hide_filetypes, hidden_clients })` applies the table
-//!   over the current config
+//!   exclude_filetypes, hide_filetypes, hidden_clients, ignored_floats })`
+//!   applies the table over the current config
 //! - `require("statusline").render()`
 
 mod components;
 mod config;
 mod hl;
+mod window_kind;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -35,6 +39,8 @@ use wl_nvim::{Augroup, Autocmd, AutocmdArgs, Buffer, Dict, Window, editor, lua, 
 
 pub use components::{Git, Line, Lsp, Search};
 pub use config::Config;
+pub use window_kind::WindowKind;
+pub use wl_nvim::Buftype;
 
 /// The `'statusline'` expression.
 const STATUSLINE: &str = "%!v:lua.require'statusline'.render()";
@@ -79,6 +85,9 @@ struct State {
     lsp_fn: Function,
     grapple_fn: Function,
     home: String,
+    /// The last regular (non-floating) window drawn for, and the mode then:
+    /// what the line keeps showing while a float has the cursor.
+    last: Option<(Window, String)>,
 }
 
 thread_local! {
@@ -146,6 +155,7 @@ fn try_setup(config: Config) -> wl_nvim::Result<()> {
                     lsp_fn,
                     grapple_fn,
                     home,
+                    last: None,
                 })
             },
         }
@@ -249,6 +259,7 @@ fn export_api() -> wl_nvim::Result<()> {
 
 fn try_render() -> wl_nvim::Result<String> {
     let win = editor::var::<i64>("statusline_winid").map(Window::from_id).unwrap_or_else(|_| Window::current());
+    let (win, mode) = subject(win);
     let buf = win.buffer()?;
     // Nothing to tell about a buffer being unloaded (every one, while
     // Neovim quits).
@@ -274,7 +285,7 @@ fn try_render() -> wl_nvim::Result<String> {
     let home = with_state(|s| s.home.clone()).unwrap_or_default();
 
     let line = Line {
-        mode: editor::mode(),
+        mode,
         path: components::pathshorten(&components::relative_path(&name, &cwd, &home)),
         icon: wp_ui::icons::file(&name).map(|(icon, _)| icon),
         filetype,
@@ -289,6 +300,26 @@ fn try_render() -> wl_nvim::Result<String> {
         pos: (cursor.0, count, cursor.1 + 1),
     };
     Ok(components::render(&line))
+}
+
+/// The window the line is about, and the mode to show. A float in
+/// `ignored_floats` doesn't take the line over: it keeps showing the window
+/// that was in use, as it was.
+fn subject(win: Window) -> (Window, String) {
+    if win.is_float() {
+        let ignored = win
+            .buffer()
+            .is_ok_and(|buf| with_state(|s| s.config.ignored_floats.iter().any(|k| k.matches(buf))).unwrap_or(false));
+        let last = with_state(|s| s.last.clone()).flatten().filter(|(w, _)| w.is_valid());
+        // A float is never remembered: it isn't the window to go back to.
+        return match last {
+            Some(last) if ignored => last,
+            _ => (win, editor::mode()),
+        };
+    }
+    let mode = editor::mode();
+    with_state(|s| s.last = Some((win, mode.clone())));
+    (win, mode)
 }
 
 /// gitsigns' branch and counts (`b:gitsigns_head`, `b:gitsigns_status_dict`).

@@ -71,8 +71,8 @@ fn plugins_init() -> wl_nvim::Result<()> {
     if let Err(e) = wp_ui::theme::setup() {
         tracing::warn!("ab-nui theme setup failed: {e}");
     }
-    // ab-nui provides vim.ui.select / vim.ui.input (snacks' versions are disabled in snack.lua).
-    if let Err(e) = wp_ui::vim_ui::register_all() {
+    // ab-nui provides vim.ui.input, Seek vim.ui.select (below); snacks' are disabled in snack.lua.
+    if let Err(e) = wp_ui::vim_ui::register_input() {
         tracing::warn!("ab-nui vim.ui registration failed: {e}");
     }
     plugins_setup()?;
@@ -91,15 +91,27 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     wp_indent::setup();
     // Keeps the cwd at the current file's project root.
     wp_root::setup(Default::default());
-    wp_terminal::setup(Default::default());
+    // How much of the editor shows through behind the terminal (percent).
+    let backdrop = Some(wp_ui::widget::Backdrop { blend: 25 });
+    wp_terminal::setup(wp_terminal::Config { backdrop, ..Default::default() });
     plugin_keymaps::terminal_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
     wp_window::setup();
     plugin_keymaps::window_keys()?;
     wp_whitespace::setup(Default::default());
-    wp_statusline::setup(Default::default());
+    // Seek's prompt doesn't take the status line over.
+    wp_statusline::setup(wp_statusline::Config {
+        ignored_floats: vec![wp_statusline::WindowKind::Filetype(wp_seek::FILETYPE.into())],
+        ..Default::default()
+    });
     // Abstract previews images and videos in Seek.
-    wp_seek::setup(wp_seek::Config { preview_media: true, ..Default::default() });
+    // How much of the editor shows through behind Seek (percent).
+    let backdrop = wp_ui::widget::Backdrop { blend: 25 };
+    wp_seek::setup(wp_seek::Config { preview_media: true, backdrop, ..Default::default() });
+    // vim.ui.select: Seek's picker, narrowed as you type.
+    if let Err(e) = wp_seek::register_ui_select() {
+        tracing::warn!("Seek vim.ui.select registration failed: {e}");
+    }
     plugin_keymaps::seek_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
     // The start screen (shown at UIEnter when there is nothing to edit).
