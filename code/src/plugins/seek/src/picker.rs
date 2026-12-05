@@ -15,7 +15,7 @@ use wp_ui::geometry::{Position, Size};
 use wp_ui::nvim::{self, Border, TitlePos};
 use wp_ui::text::{Line, Span};
 use wp_ui::theme::groups;
-use wp_ui::view::{BufferInput, Divider, Expanded, List, ListState, Surface, Text};
+use wp_ui::view::{BufferInput, CrossAxis, Divider, Expanded, List, ListState, Surface, Text};
 use wp_ui::widget::{MenuItem, PopupOptions};
 
 use crate::fuzzy::{Pattern, Scratch};
@@ -198,6 +198,7 @@ impl<T: Clone + 'static> Picker<T> {
                 Divider::new().fg(groups::BORDER),
                 Expanded::new(
                     List::with_render(ranked.to_vec(), &list, move |&i, _| highlight(&labels[i], &q))
+                        .scrollbar(false)
                         .mouse_select(true)
                         .on_select(move |pos| {
                             if let Some(&i) = chosen.get(pos) {
@@ -206,6 +207,8 @@ impl<T: Clone + 'static> Picker<T> {
                         }),
                 ),
             ]
+            // The selection bar spans the float's full width.
+            .cross(CrossAxis::Stretch)
         })?;
         *surface.borrow_mut() = Some(shown);
         Ok(())

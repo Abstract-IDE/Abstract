@@ -52,7 +52,8 @@ fn select(items: &Table, opts: Option<&Table>, on_choice: Function) -> Result<()
         .map(|p| format!(" {} ", single_line(p.trim().trim_end_matches(':').trim())))
         .filter(|t| !t.trim().is_empty());
     let rows = (entries.len() as u32).clamp(1, 15);
-    let width = (widest as u32 + 4).clamp(20, 80);
+    // The list's two-cell selection gutter, then the widest label.
+    let width = (widest as u32 + 2).clamp(20, 80);
     let picker = Picker::new(
         entries,
         PickerOptions {
