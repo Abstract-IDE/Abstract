@@ -12,6 +12,7 @@ members = [
   "src/plugins/ab-nui/nvim-tests",
   "src/plugins/abspm",
   "src/plugins/autogood",
+  "src/plugins/dashboard",
   "src/plugins/indent",
   "src/plugins/root",
   "src/plugins/seek",
@@ -47,6 +48,7 @@ wl_utils = { package = "abstract-utils", path = "./src/libs/utils" }
 wp_ui       = { package = "ab-nui", path = "./src/plugins/ab-nui" }
 wp_abspm    = { package = "abspm", path = "./src/plugins/abspm" }
 wp_autogood = { package = "abstract-autogood", path = "./src/plugins/autogood" }
+wp_dashboard = { package = "abstract-dashboard", path = "./src/plugins/dashboard" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
 wp_root     = { package = "abstract-root", path = "./src/plugins/root" }
 wp_seek     = { package = "abstract-seek", path = "./src/plugins/seek" }

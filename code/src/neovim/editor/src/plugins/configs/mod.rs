@@ -1,6 +1,8 @@
 //! Plugins declared (and configured) in Rust: each a type implementing
-//! `PluginConfig`. The `.lua` files beside them are spec files.
+//! `PluginConfig`. The `.lua` files beside them are spec files. Abstract's
+//! own plugins (not managed by abspm) are configured here too.
 
+pub mod dashboard;
 mod mini_icons;
 mod nio;
 mod nui;

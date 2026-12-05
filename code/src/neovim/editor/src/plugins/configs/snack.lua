@@ -19,7 +19,8 @@ spec.config = function()
     require("snacks").setup({
         bigfile = configs.bigfile,
         bufdelete = configs.bufdelete(),
-        dashboard = configs.dashboard,
+        -- The start screen is Abstract's dashboard (src/plugins/dashboard).
+        dashboard = { enabled = false },
         indent = configs.indent,
         input = configs.input,
         notifier = configs.notifier,
@@ -416,68 +417,6 @@ configs.picker = function()
         },
     }
 end
-
--- === DASHBOARD === --
--- https://github.com/folke/snacks.nvim/blob/main/docs/dashboard.md
-configs.dashboard = {
-    enabled = true,
-    width = 40,
-    sections = function()
-        -- The "startup" section shows these; without them it requires
-        -- lazy.nvim's stats module. Read now (when the dashboard draws): abspm's
-        -- startup time is only final once snacks' own setup is long done.
-        require("snacks.dashboard").lazy_stats = require("abspm").stats()
-
-        local header = function()
-            local _header = ""
-            _header = _header .. "┃█████       " .. "\n"
-            _header = _header .. "┃██ ██      " .. "\n"
-            _header = _header .. "┃██  ██     " .. "\n"
-            _header = _header .. "┃██ ████████  " .. "\n"
-            _header = _header .. "┃██    ██   " .. "\n"
-            _header = _header .. "┃██     ██  " .. "\n"
-            return _header
-        end
-
-        local info = function()
-            local _datetime, datetime = pcall(os.date, " %I:%M:%p (%d-%m-%Y)")
-            local version = vim.version()
-            local nvim_verion = string.format("v%d.%d.%d", version.major, version.minor, version.patch)
-            if _datetime then
-                return nvim_verion .. " | " .. datetime
-            end
-            return nvim_verion
-        end
-
-        local session = function()
-            vim.cmd([[SessionManager load_session]])
-        end
-
-        -- stylua: ignore
-        return {
-            { align = "center", text = { header() } },
-            {
-                gap = 0,
-                indent = 0,
-                padding = 4,
-                { icon = " ", key = "n", desc = "New File", action = ":ene | startinsert" },
-                { icon = " ", key = "r", desc = "Recent Files", action = function() require("seek").open({ mode = "recent" }) end },
-                { icon = " ", key = "s", desc = "Sessions", action = session },
-                { icon = " ", key = "f", desc = "Find File", action = function() require("seek").open({ mode = "files" }) end },
-                { icon = " ", key = "g", desc = "Find Text", action = function() require("seek").open({ mode = "grep" }) end },
-                { icon = "󰒲 ", key = "L", desc = "Plugins", action = ":Abspm", enabled = true },
-                { icon = " ", key = "q", desc = "Quit", action = ":qa" },
-            },
-            {
-                align = "center",
-                gap = 0,
-                { section = "startup" },
-                { text = { info() } },
-            }
-        }
-    end,
-
-}
 
 -- === Indent === --
 -- https://github.com/folke/snacks.nvim/blob/main/docs/indent.md

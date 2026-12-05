@@ -102,6 +102,8 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     wp_seek::setup(wp_seek::Config { preview_media: true, ..Default::default() });
     plugin_keymaps::seek_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
+    // The start screen (shown at UIEnter when there is nothing to edit).
+    plugins::configs::dashboard::setup();
 
     // Registration for testing our panic handler
     panic_test()?;

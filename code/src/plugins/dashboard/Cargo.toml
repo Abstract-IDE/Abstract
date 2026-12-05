@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-dashboard"
+description  = "Abstract's start screen: a logo, a menu of actions and how the session started"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows, options and autocmds through neovim-rs (the C API);
+# painting (diffed rows), keymaps, highlights and notifications come from our
+# UI library; mlua only for `require("dashboard")`.
+wl_nvim = { workspace = true }
+wp_ui   = { workspace = true }
+mlua    = { workspace = true }

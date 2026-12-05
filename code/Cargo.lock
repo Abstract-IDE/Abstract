@@ -48,6 +48,7 @@ dependencies = [
  "ab-nui",
  "abspm",
  "abstract-autogood",
+ "abstract-dashboard",
  "abstract-db",
  "abstract-indent",
  "abstract-root",
@@ -76,6 +77,15 @@ dependencies = [
  "abstract-utils",
  "neovim-rs",
  "once_cell",
+]
+
+[[package]]
+name = "abstract-dashboard"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "mlua",
+ "neovim-rs",
 ]
 
 [[package]]
