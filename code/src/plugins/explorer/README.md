@@ -146,8 +146,8 @@ In Abstract, `;f` toggles it and `<Leader>vd` opens the review (normal mode).
 | -------------------------- | ------------------------ | ---- |
 | `<CR>` `o` `<2-LeftMouse>` | `open`                   | open the file / open or close the directory |
 | `S` `s` `t`                | `open_split` `open_vsplit` `open_tab` | open in a split / vertical split / tab |
-| `l`                        | `expand`                 | open the directory (or go into it), open the file |
-| `h`                        | `collapse`               | close the directory, or go to its parent |
+| —                          | `expand`                 | open the directory (or go into it), open the file (unbound by default) |
+| —                          | `collapse`               | close the directory, or go to its parent (unbound by default) |
 | `<Space>`                  | `toggle_node`            | open or close the directory |
 | `z` / `Z`                  | `close_all_nodes` / `expand_all_nodes` | close everything / open everything below |
 | `P`                        | `toggle_preview`         | preview the file under the cursor (follows the cursor) |
@@ -246,7 +246,7 @@ require("explorer").setup({
     -- Each action takes a key or a list of keys; `false` unbinds it.
     keys = {
         open = { "<CR>", "o", "<2-LeftMouse>" }, open_split = "S", open_vsplit = "s", open_tab = "t",
-        expand = "l", collapse = "h", toggle_node = "<Space>",
+        expand = false, collapse = false, toggle_node = "<Space>",
         close_all_nodes = "z", expand_all_nodes = "Z", toggle_preview = "P",
         add = "a", add_directory = "A", delete = "d", rename = "r", copy = "c", move = "m",
         copy_to_clipboard = "y", cut_to_clipboard = "x", paste_from_clipboard = "p", yank_path = "Y",
