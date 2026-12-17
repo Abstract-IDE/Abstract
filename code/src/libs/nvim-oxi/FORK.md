@@ -7,8 +7,8 @@ path dependency (see `[workspace.dependencies]` in `code/Cargo.toml`).
 | | |
 |---|---|
 | Upstream base | `main` @ `7ad27a7d3c8a72c34e7b9914eb77fb0644ff3f65` (2026-05-17, four commits past the `v0.6.0` tag) |
-| Verified against | Neovim **0.12.6** |
-| Feature to enable | `neovim-0-12` |
+| Verified against | Neovim **0.13.0** and **0.12.7** |
+| Feature to enable | `neovim-0-13` (or `neovim-0-12`) |
 
 ## Why it exists
 
@@ -27,10 +27,11 @@ Neovim 0.12.2 did exactly that to the autocommand API
 | Feature | Neovim | Notes |
 |---|---|---|
 | `neovim-0-11` | 0.11.x | unchanged from upstream, apart from the fixes marked "all versions" below |
-| `neovim-0-12` | **0.12.2 – 0.12.6** | 0.12.0 and 0.12.1 are **not** supported: 0.12.2 changed keyset layouts within the 0.12 series, and one struct definition cannot match both |
+| `neovim-0-13` | **0.13.0** | see [Neovim 0.13](#neovim-013); not compatible with 0.12 |
+| `neovim-0-12` | **0.12.2 – 0.12.7** | 0.12.0 and 0.12.1 are **not** supported: 0.12.2 changed keyset layouts within the 0.12 series, and one struct definition cannot match both |
 | `neovim-nightly` | — | unchanged from upstream; nightly has since moved on, so expect breakage |
 
-The keyset definitions are identical across 0.12.2 … 0.12.6 (checked by diffing
+The keyset definitions are identical across 0.12.2 … 0.12.7 (checked by diffing
 `src/nvim/api/keysets_defs.h` between the tags).
 
 ## What was changed
@@ -46,7 +47,7 @@ the test suite.
 | `CreateAutocmdOpts`, `ClearAutocmdsOpts`, `ExecAutocmdsOpts`, `GetAutocmdsOpts` | 0.12.2 added a `buf` key next to the deprecated `buffer`. Both fields now exist; the builder's `buffer()` writes `buf`. | 0.12 |
 | `GetAutocmdsOpts` | the `id` key was missing; added (`.id(..)`). | all |
 | `SetHighlightOpts` | new layout: attributes sorted alphabetically, `blink`/`conceal`/`dim`/`overline`/`update` added, `cterm` is a dictionary, `global_link` renamed `link_global`. | 0.12 |
-| `DecorationProviderOpts` | `on_range` was missing; added, with `OnRangeArgs`. | 0.12 |
+| `DecorationProviderOpts` | `on_range` was missing; added, with `OnRangeArgs`. Returning `false` skips the window's other ranges. | 0.12 |
 | `EchoOpts` | `_truncate` (private) and `source` were missing. | 0.12 |
 | `OpenTermOpts` | `force_crlf` was missing; added. | all |
 | `CreateCommandOpts` | field was named `register_`; the key is `register`. | all |
@@ -85,6 +86,28 @@ TUI's terminal (terminal graphics).
   `underdouble`, `link`, `ctermfg`, `ctermbg`). The old `underdash`,
   `underdot`, `underlineline` never matched a real key and are deprecated.
 
+### Neovim 0.13
+
+0.13 changed C signatures, so a library built for 0.12 segfaults in it at the
+first option it sets (and the other way round). `code/lua/init.lua` refuses to
+load the editor in a Neovim it wasn't built for. Behind `neovim-0-13`:
+
+| What | Change in 0.13 |
+|---|---|
+| `nvim_set_option_value` | takes an `arena`, returns the new value. It gets a temporary arena (`types::with_temp_arena`): with a null one Neovim leaks its scratch strings |
+| `nvim_call_function`, `nvim_call_dict_function` | leading `channel_id` |
+| `nvim_del_keymap`, `nvim_buf_del_keymap` | take `opts` |
+| `nvim_get_hl_id_by_name` | takes `err` |
+| `nvim_buf_set_lines`, `nvim_buf_set_text`, `nvim_put` | lines are an `Object` (a string or a list), not an `Array` |
+| `nvim_buf_call`, `nvim_win_call` | take the Lua state and leave the results on its stack, where `utils::call_on_lua_stack` pops them. A failing callback is now an `Err` |
+| `nvim_win_resize` | new, as `Window::resize`. `set_width`/`set_height` use it: the functions they called are deprecated |
+| `AutocmdInfos`, `AutocmdCallbackArgs` | `buffer` renamed `buf`; `win` |
+| `ObjectKind` | `Unset` inserted before `Buffer`; `Object::kind` reports it as `Nil` |
+| `OptionOpts` | `tab`, `operation`, `dry_run` |
+| `SetExtmarkOpts` | `conceal` is an `Object`; `_conceal_continuation` |
+| `SetHighlightOpts`, `DecorationProviderOpts` | `font`; `_on_conceal` |
+| `OptionScope`, `CommandNArgs`, `CommandInfos` | `tab`; `_`; `desc` |
+
 ### Errors and panics never take Neovim down
 
 Upstream turns several unexpected answers from Neovim into panics, and a
@@ -108,6 +131,13 @@ panic inside a callback (or a callback's error) aborted Neovim:
   entry; `echo`, `Buffer::call` and `Window::call` panicked on an
   unexpected object kind.
 
+### Empty strings are null-terminated
+
+`StringBuilder::with_capacity(0)` (so every empty `String`) allocated its one
+byte without writing the null terminator. Neovim read whatever was there:
+setting an option to `""` failed at random with `E474`. All versions. Run the
+tests with `MALLOC_PERTURB_=165` to make this kind of bug show every time.
+
 ### Build
 
 `build.rs` asked Cargo to rerun it when `build` changes, a file that doesn't
@@ -127,7 +157,7 @@ observable effect in Neovim rather than just a successful return.
 From this directory, with the Neovim you want to verify on `$PATH`:
 
 ```sh
-cargo test -p tests --no-default-features --features neovim-0-12
+cargo test -p tests --no-default-features --features neovim-0-13
 ```
 
 Upstream at the base commit: 92 passed, 9 failed on Neovim 0.12.6.

@@ -119,7 +119,7 @@ fn try_setup(config: Config) -> Result<()> {
         Some(group),
         |_| explorer::refresh_soon(),
     )?;
-    nvim::autocmd(&["BufModifiedSet"], None, Some(group), |_| {
+    nvim::autocmd(&["OptionSet"], Some("modified"), Some(group), |_| {
         if explorer::is_visible() {
             explorer::refresh_modified();
             let _ = nvim::schedule(|| report(explorer::render()));

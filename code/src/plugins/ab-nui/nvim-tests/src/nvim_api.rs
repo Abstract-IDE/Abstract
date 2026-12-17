@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use wl_nvim::{DecorationProvider, DrawWin};
+use wl_nvim::{DecorationProvider, DrawRange, DrawWin};
 use wp_ui::nvim::{self, BufferExt, CommandOpts, HlMode, KeymapOpts};
 use wp_ui::prelude::*;
 
@@ -354,9 +354,9 @@ fn buf_autocmd_only_fires_for_its_buffer() {
     let n = counter();
     let n2 = n.clone();
     nvim::buf_autocmd(&["User"], a, None, move || n2.set(n2.get() + 1)).unwrap();
-    lua_run(&format!("vim.api.nvim_exec_autocmds('User', {{ buffer = {}, }})", a.id()));
+    lua_run(&format!("vim.api.nvim_exec_autocmds('User', {{ buf = {}, }})", a.id()));
     assert_eq!(n.get(), 1);
-    lua_run(&format!("vim.api.nvim_exec_autocmds('User', {{ buffer = {}, }})", b.id()));
+    lua_run(&format!("vim.api.nvim_exec_autocmds('User', {{ buf = {}, }})", b.id()));
     assert_eq!(n.get(), 1);
 }
 
@@ -584,14 +584,14 @@ fn decoration_provider_reports_window_and_rows() {
     lua_run(&format!("vim.api.nvim_set_current_buf({})", buf.id()));
     let ns = Namespace::create("ab_nui_decor");
     let wins = Rc::new(RefCell::new(Vec::<DrawWin>::new()));
-    let rows = Rc::new(RefCell::new(Vec::<(Window, Buffer, usize)>::new()));
-    let (w2, r2) = (wins.clone(), rows.clone());
+    let ranges = Rc::new(RefCell::new(Vec::<DrawRange>::new()));
+    let (w2, r2) = (wins.clone(), ranges.clone());
     DecorationProvider::new()
         .on_win(move |w| {
             w2.borrow_mut().push(w);
             true
         })
-        .on_line(move |win, buf, row| r2.borrow_mut().push((win, buf, row)))
+        .on_range(move |r| r2.borrow_mut().push(r))
         .attach(ns)
         .unwrap();
     ex("redraw!");
@@ -601,9 +601,9 @@ fn decoration_provider_reports_window_and_rows() {
     assert_eq!(ours.buf, buf);
     assert_eq!(ours.toprow, 0);
     assert!(ours.botrow >= 2, "botrow covers the buffer, got {}", ours.botrow);
-    let rows = rows.borrow();
+    let ranges = ranges.borrow();
     for r in 0..3 {
-        assert!(rows.iter().any(|(w, b, row)| *w == cur && *b == buf && *row == r), "row {r} not seen");
+        assert!(ranges.iter().any(|d| d.win == cur && d.buf == buf && d.rows().contains(&r)), "row {r} not seen");
     }
 }
 
@@ -621,12 +621,12 @@ fn decoration_provider_on_win_false_skips_lines() {
             w2.set(w2.get() + 1);
             false
         })
-        .on_line(move |_, _, _| l2.set(l2.get() + 1))
+        .on_range(move |_| l2.set(l2.get() + 1))
         .attach(ns)
         .unwrap();
     ex("redraw!");
     assert!(win_calls.get() > 0, "on_win ran");
-    assert_eq!(line_calls.get(), 0, "on_line is skipped when on_win returns false");
+    assert_eq!(line_calls.get(), 0, "on_range is skipped when on_win returns false");
 }
 
 #[nvim_oxi::test]
@@ -638,8 +638,9 @@ fn decoration_provider_ephemeral_overlay_is_drawn() {
     let ns = Namespace::create("ab_nui_decor_draw");
     DecorationProvider::new()
         .on_win(|_| true)
-        .on_line(move |_, b, row| {
-            if row == 1 {
+        .on_range(move |r| {
+            let (b, row) = (r.buf, 1);
+            if r.contains(row, 1) {
                 b.set_extmark(
                     ns,
                     row,

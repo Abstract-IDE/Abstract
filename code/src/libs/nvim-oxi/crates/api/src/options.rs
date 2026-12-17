@@ -86,14 +86,28 @@ where
 {
     let name = nvim::String::from(name);
     let mut err = nvim::Error::new();
+    let value = value.to_object()?;
+    #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
     unsafe {
         nvim_set_option_value(
             crate::LUA_INTERNAL_CALL,
             name.as_nvim_str(),
-            value.to_object()?.non_owning(),
+            value.non_owning(),
             opts,
             &mut err,
         )
     };
+    // The returned object (the new value) lives in the arena.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    types::with_temp_arena(|arena| unsafe {
+        let _ = nvim_set_option_value(
+            crate::LUA_INTERNAL_CALL,
+            name.as_nvim_str(),
+            value.non_owning(),
+            opts,
+            arena,
+            &mut err,
+        );
+    });
     choose!(err, ())
 }

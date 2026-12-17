@@ -43,6 +43,12 @@ pub struct CommandInfos {
     /// TODO: docs
     pub definition: Option<String>,
 
+    /// The command's description. Before Neovim 0.13 the description of a
+    /// command that runs a Lua function is in
+    /// [`definition`](Self::definition) instead.
+    #[serde(default)]
+    pub desc: Option<String>,
+
     /// Whether to use the invocation location as opposed to the definition
     /// location in verbose messages.
     pub keepscript: bool,

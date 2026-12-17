@@ -85,9 +85,9 @@ memmap2            = { version = "0.9.10" }
 # No `send`/`async` (ab-nui is single-threaded Rc/RefCell) and plain `luajit`.
 mlua               = { version = "0.11", default-features = false, features = ["luajit"] }
 # Local fork (see src/libs/nvim-oxi/FORK.md): upstream main + fixes for Neovim
-# 0.12.2+. `neovim-0-12` matches the stable 0.12 series; switch to
+# 0.12.2+ and 0.13. `neovim-0-13` matches the stable 0.13 series; switch to
 # `neovim-nightly` only when running a nightly build.
-nvim-oxi           = { path = "./src/libs/nvim-oxi", features = ["neovim-0-12", "mlua", "test"] }
+nvim-oxi           = { path = "./src/libs/nvim-oxi", features = ["neovim-0-13", "mlua", "test"] }
 once_cell          = { version = "1.21.3" }
 regex              = { version = "1" }
 parking_lot        = { version = "0.12.5" }

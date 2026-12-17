@@ -89,7 +89,7 @@ pub(crate) fn from_object(obj: Object) -> Value {
     // SAFETY: each accessor matches the kind just checked.
     unsafe {
         match obj.kind() {
-            ObjectKind::Nil | ObjectKind::LuaRef => Value::Nil,
+            ObjectKind::Nil | ObjectKind::Unset | ObjectKind::LuaRef => Value::Nil,
             ObjectKind::Boolean => Value::Bool(obj.as_boolean_unchecked()),
             ObjectKind::Integer | ObjectKind::Buffer | ObjectKind::Window | ObjectKind::TabPage => {
                 Value::Int(obj.as_integer_unchecked())

@@ -74,6 +74,9 @@ impl StringBuilder {
         if ptr.is_null() {
             unable_to_alloc_memory();
         }
+        // Pushing no bytes writes nothing, so terminate the string already:
+        // Neovim reads an empty one up to its null byte too.
+        unsafe { *(ptr as *mut ffi::c_char) = 0 };
         Self {
             inner: unsafe {
                 NvimString::from_raw_parts(ptr as *const ffi::c_char, 0)

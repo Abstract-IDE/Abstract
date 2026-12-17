@@ -2,6 +2,14 @@ use types::*;
 
 use crate::opts::*;
 
+// Only on 0.11 and 0.12.
+#[cfg(not(feature = "neovim-0-13"))]
+type SetOptionValueOutput = ();
+
+// On 0.13 and Nightly. Allocated in the arena, so it must not be dropped.
+#[cfg(feature = "neovim-0-13")]
+type SetOptionValueOutput = core::mem::ManuallyDrop<Object>;
+
 #[cfg_attr(
     all(target_os = "windows", target_env = "msvc"),
     link(name = "nvim.exe", kind = "raw-dylib", modifiers = "+verbatim")
@@ -34,6 +42,8 @@ unsafe extern "C" {
         name: NvimStr,
         value: NonOwning<Object>,
         opts: *const OptionOpts,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        arena: *mut Arena,
         err: *mut Error,
-    );
+    ) -> SetOptionValueOutput;
 }

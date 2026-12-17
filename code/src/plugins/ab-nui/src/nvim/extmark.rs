@@ -1,7 +1,7 @@
 //! Extmarks: neovim-rs's types, plus [`chunks`] to show a styled [`Line`]
 //! as virtual text.
 
-pub use wl_nvim::extmark::{Chunk, DecorationProvider, DrawWin, Extmark, ExtmarkPos, HlMode, Namespace, VirtTextPos};
+pub use wl_nvim::extmark::{Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, ExtmarkPos, HlMode, Namespace, VirtTextPos};
 
 use crate::text::Line;
 

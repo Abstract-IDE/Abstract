@@ -52,27 +52,20 @@ pub fn echo<'a>(chunks: impl IntoIterator<Item = (&'a str, Option<&'a str>)>, hi
     Ok(())
 }
 
-/// Write an error message line (`nvim_err_writeln`).
+/// Write an error message (`nvim_echo` with `err`), kept in `:messages`.
 pub fn err_writeln(msg: &str) {
-    api::err_writeln(msg);
+    // Nowhere left to report a failure to.
+    let _ = api::echo([(msg, None::<&str>)], true, &EchoOpts::builder().err(true).build());
 }
 
 /// Write `data` straight to the terminal the TUI runs in (`nvim_ui_send`):
 /// escape sequences Neovim doesn't know, such as terminal graphics.
 pub fn ui_send(data: &str) -> Result<()> {
-    // An empty string reaches Neovim badly through nvim-oxi (see strwidth).
-    if data.is_empty() {
-        return Ok(());
-    }
     Ok(api::ui_send(data)?)
 }
 
 /// The display width of `text` in cells (`nvim_strwidth`).
 pub fn strwidth(text: &str) -> Result<usize> {
-    // nvim-oxi passes an empty string badly (it measures garbage).
-    if text.is_empty() {
-        return Ok(0);
-    }
     Ok(api::strwidth(text)?)
 }
 

@@ -183,7 +183,7 @@ fn menu_selection_follows_any_cursor_motion() {
     let got = answers();
     let popup = menu(&items, &got);
     popup.set_cursor(4, 0).unwrap();
-    lua_run("vim.api.nvim_exec_autocmds('CursorMoved', { buffer = 0 })");
+    lua_run("vim.api.nvim_exec_autocmds('CursorMoved', { buf = 0 })");
     assert_eq!(lines(popup.buffer())[3], "▌ four");
     feed("<CR>");
     assert_eq!(*got.borrow(), vec![Some("four".to_string())]);
@@ -480,7 +480,7 @@ fn close_on_leave_installs_once_and_only_watches_its_own_window() {
     }
     p.open().unwrap();
     let n: i64 =
-        lua_eval(&format!("return #vim.api.nvim_get_autocmds({{ event = 'WinLeave', buffer = {} }})", p.buffer().id()));
+        lua_eval(&format!("return #vim.api.nvim_get_autocmds({{ event = 'WinLeave', buf = {} }})", p.buffer().id()));
     assert_eq!(n, 1);
     ex("wincmd p");
     assert!(!p.is_open());

@@ -13,6 +13,7 @@ use crate::Buffer;
 pub struct AutocmdInfos {
     /// The `Buffer` associated to the autocommand. Only present if `buflocal`
     /// is `true`.
+    #[cfg_attr(feature = "neovim-0-13", serde(rename = "buf"))]
     pub buffer: Option<Buffer>,
 
     /// Whether the autocommand is a buffer-local one.

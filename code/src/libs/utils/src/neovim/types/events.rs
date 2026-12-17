@@ -32,9 +32,6 @@ pub enum Events {
     /// Before leaving the current buffer.
     BufLeave,
 
-    /// After the `'modified'` flag of a buffer changes.
-    BufModifiedSet,
-
     /// After creating a new buffer.
     BufNew,
 
@@ -242,7 +239,8 @@ pub enum Events {
     /// After the editor mode changes.
     ModeChanged,
 
-    /// After an option is set.
+    /// After an option is set (pattern: its name; `modified` for a buffer's
+    /// `'modified'` flag changing).
     OptionSet,
 
     /// Before running a quickfix command.

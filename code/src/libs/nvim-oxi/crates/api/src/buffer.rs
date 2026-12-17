@@ -160,39 +160,51 @@ impl Buffer {
         let fun = Function::from_fn_once(fun);
         let mut err = nvim::Error::new();
 
-        let ref_or_nil =
-            unsafe { nvim_buf_call(self.0, fun.lua_ref(), &mut err) };
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        {
+            let obj = crate::utils::call_on_lua_stack(|lstate| unsafe {
+                nvim_buf_call(self.0, fun.lua_ref(), lstate, &mut err)
+            });
+            fun.remove_from_lua_registry();
+            choose!(err, Ok(Ret::from_object(obj?)?))
+        }
 
-        let lua_ref = match ref_or_nil.kind() {
-            types::ObjectKind::LuaRef => unsafe {
-                ref_or_nil.as_luaref_unchecked()
-            },
-            types::ObjectKind::Nil => {
-                return Ret::from_object(Object::nil()).map_err(Into::into);
-            },
-            other => {
-                return Err(Error::custom(format!(
-                    "unexpected object kind: {other:?}"
-                )));
-            },
-        };
+        #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
+        {
+            let ref_or_nil =
+                unsafe { nvim_buf_call(self.0, fun.lua_ref(), &mut err) };
 
-        let obj = unsafe {
-            lua::with_state(|lstate| {
-                lua::ffi::lua_rawgeti(
-                    lstate,
-                    lua::ffi::LUA_REGISTRYINDEX,
-                    lua_ref,
-                );
-                Object::pop(lstate)
+            let lua_ref = match ref_or_nil.kind() {
+                types::ObjectKind::LuaRef => unsafe {
+                    ref_or_nil.as_luaref_unchecked()
+                },
+                types::ObjectKind::Nil => {
+                    return Ret::from_object(Object::nil()).map_err(Into::into);
+                },
+                other => {
+                    return Err(Error::custom(format!(
+                        "unexpected object kind: {other:?}"
+                    )));
+                },
+            };
+
+            let obj = unsafe {
+                lua::with_state(|lstate| {
+                    lua::ffi::lua_rawgeti(
+                        lstate,
+                        lua::ffi::LUA_REGISTRYINDEX,
+                        lua_ref,
+                    );
+                    Object::pop(lstate)
+                })
+            }
+            .map_err(Error::custom)?;
+
+            choose!(err, {
+                fun.remove_from_lua_registry();
+                Ok(Ret::from_object(obj)?)
             })
         }
-        .map_err(Error::custom)?;
-
-        choose!(err, {
-            fun.remove_from_lua_registry();
-            Ok(Ret::from_object(obj)?)
-        })
     }
 
     /// Binding to [`nvim_buf_del_keymap()`][1].
@@ -210,6 +222,8 @@ impl Buffer {
                 self.0,
                 mode.as_nvim_str(),
                 lhs.as_nvim_str(),
+                #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+                &DelKeymapOpts::default(),
                 &mut err,
             )
         };
@@ -529,7 +543,9 @@ impl Buffer {
         Lines: IntoIterator<Item = Line>,
         Line: Into<nvim::String>,
     {
-        let rpl = replacement.into_iter().map(Into::into).collect::<Array>();
+        let rpl = crate::ffi::Lines::from(
+            replacement.into_iter().map(Into::into).collect::<Array>(),
+        );
         let mut err = nvim::Error::new();
         let (start, end) = utils::range_to_limits(line_range);
         unsafe {
@@ -611,6 +627,9 @@ impl Buffer {
         Lines: IntoIterator<Item = Line>,
         Line: Into<nvim::String>,
     {
+        let rpl = crate::ffi::Lines::from(
+            replacement.into_iter().map(Into::into).collect::<Array>(),
+        );
         let mut err = nvim::Error::new();
         let (start, end) = utils::range_to_limits(line_range);
         unsafe {
@@ -621,11 +640,7 @@ impl Buffer {
                 start_col.try_into()?,
                 end,
                 end_col.try_into()?,
-                replacement
-                    .into_iter()
-                    .map(|line| line.into())
-                    .collect::<Array>()
-                    .non_owning(),
+                rpl.non_owning(),
                 types::arena(),
                 &mut err,
             )

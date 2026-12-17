@@ -1,5 +1,6 @@
 use types::*;
 
+use super::Lines;
 use crate::opts::*;
 
 #[cfg_attr(
@@ -20,6 +21,8 @@ unsafe extern "C" {
     pub(crate) fn nvim_buf_call(
         buf: BufHandle,
         fun: LuaRef,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        lstate: *mut luajit::ffi::State,
         err: *mut Error,
     ) -> Object;
 
@@ -29,6 +32,8 @@ unsafe extern "C" {
         buf: BufHandle,
         mode: NvimStr,
         lhs: NvimStr,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        opts: *const DelKeymapOpts,
         err: *mut Error,
     );
 
@@ -152,7 +157,7 @@ unsafe extern "C" {
         start: Integer,
         end: Integer,
         strict_indexing: bool,
-        replacement: NonOwning<Array>,
+        replacement: NonOwning<Lines>,
         arena: *mut Arena,
         err: *mut Error,
     );
@@ -182,7 +187,7 @@ unsafe extern "C" {
         start_col: Integer,
         end_row: Integer,
         end_col: Integer,
-        replacement: NonOwning<Array>,
+        replacement: NonOwning<Lines>,
         arena: *mut Arena,
         err: *mut Error,
     );

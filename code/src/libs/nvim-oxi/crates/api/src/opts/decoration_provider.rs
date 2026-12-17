@@ -51,10 +51,10 @@ pub type OnRangeArgs = (
     usize,  // end col
 );
 
-/// The `on_range` callback can return `true` to stop being called for the
+/// The `on_range` callback can return `false` to stop being called for the
 /// rest of the current redraw of that window.
 #[cfg(feature = "neovim-0-12")] // On 0.12 and Nightly.
-pub type SkipRemainingRanges = bool;
+pub type DontSkipRanges = bool;
 
 /// Arguments passed to the function registered to
 /// [`on_end`](DecorationProviderOptsBuilder::on_end).
@@ -109,7 +109,7 @@ pub struct DecorationProviderOpts {
 
     #[cfg(feature = "neovim-0-12")] // On 0.12 and Nightly.
     #[builder(
-        generics = "F: ToFunction<OnRangeArgs, SkipRemainingRanges>",
+        generics = "F: ToFunction<OnRangeArgs, DontSkipRanges>",
         argtype = "F",
         inline = "{0}.into_luaref()"
     )]
@@ -130,4 +130,8 @@ pub struct DecorationProviderOpts {
 
     #[builder(skip)]
     _on_conceal_line: LuaRef,
+
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(skip)]
+    _on_conceal: LuaRef,
 }

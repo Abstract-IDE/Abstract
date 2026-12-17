@@ -18,6 +18,8 @@ mod str;
 mod string;
 mod string_builder;
 
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+pub use arena::with_temp_arena;
 pub use arena::{Arena, arena, arena_init};
 pub use array::{Array, ArrayFromTupleError};
 pub use dictionary::{Dictionary, KeyValuePair};

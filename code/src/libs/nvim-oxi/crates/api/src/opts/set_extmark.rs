@@ -173,11 +173,24 @@ pub struct SetExtmarkOpts {
     ///
     /// [`hl_group`](SetExtmarkOptsBuilder::hl_group) is used to highlight the
     /// character if provided, otherwise it defaults to `hl-Conceal`.
+    #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
     #[builder(
         argtype = "Option<char>",
         inline = "{0}.map(types::String::from).unwrap_or_default()"
     )]
     conceal: types::String,
+
+    /// Enable concealing symilar to `:syn-conceal`. If a character is supplied
+    /// it is used as `:syn-cchar`.
+    ///
+    /// [`hl_group`](SetExtmarkOptsBuilder::hl_group) is used to highlight the
+    /// character if provided, otherwise it defaults to `hl-Conceal`.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(
+        argtype = "Option<char>",
+        inline = "{0}.map(types::String::from).unwrap_or_default().into()"
+    )]
+    conceal: types::Object,
 
     /// When called, lines in the range are not drawn at all (according to
     /// `conceallevel`); the next unconcealed line is drawn instead.
@@ -209,6 +222,10 @@ pub struct SetExtmarkOpts {
     // This was an experimental option in Neovim 0.10 but has been removed from
     // the public API on nightly, even though it's still included in the opts.
     scoped: types::Boolean,
+
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(skip)]
+    _conceal_continuation: types::Boolean,
 
     #[cfg(feature = "neovim-0-12")] // On 0.12 and Nightly.
     #[builder(skip)]

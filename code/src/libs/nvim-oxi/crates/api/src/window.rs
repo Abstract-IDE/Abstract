@@ -17,6 +17,8 @@ use types::{
 use crate::Result;
 use crate::choose;
 use crate::ffi::window::*;
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+use crate::opts::WinResizeOpts;
 use crate::opts::WinTextHeightOpts;
 use crate::types::WinTextHeightInfos;
 use crate::{Buffer, IntoResult, TabPage};
@@ -120,39 +122,51 @@ impl Window {
         let fun = Function::from_fn_once(fun);
         let mut err = nvim::Error::new();
 
-        let ref_or_nil =
-            unsafe { nvim_win_call(self.0, fun.lua_ref(), &mut err) };
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        {
+            let obj = crate::utils::call_on_lua_stack(|lstate| unsafe {
+                nvim_win_call(self.0, fun.lua_ref(), lstate, &mut err)
+            });
+            fun.remove_from_lua_registry();
+            choose!(err, Ok(Ret::from_object(obj?)?))
+        }
 
-        let lua_ref = match ref_or_nil.kind() {
-            types::ObjectKind::LuaRef => unsafe {
-                ref_or_nil.as_luaref_unchecked()
-            },
-            types::ObjectKind::Nil => {
-                return Ret::from_object(Object::nil()).map_err(Into::into);
-            },
-            other => {
-                return Err(crate::Error::custom(format!(
-                    "unexpected object kind: {other:?}"
-                )));
-            },
-        };
+        #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
+        {
+            let ref_or_nil =
+                unsafe { nvim_win_call(self.0, fun.lua_ref(), &mut err) };
 
-        let obj = unsafe {
-            lua::with_state(|lstate| {
-                lua::ffi::lua_rawgeti(
-                    lstate,
-                    lua::ffi::LUA_REGISTRYINDEX,
-                    lua_ref,
-                );
-                Object::pop(lstate)
+            let lua_ref = match ref_or_nil.kind() {
+                types::ObjectKind::LuaRef => unsafe {
+                    ref_or_nil.as_luaref_unchecked()
+                },
+                types::ObjectKind::Nil => {
+                    return Ret::from_object(Object::nil()).map_err(Into::into);
+                },
+                other => {
+                    return Err(crate::Error::custom(format!(
+                        "unexpected object kind: {other:?}"
+                    )));
+                },
+            };
+
+            let obj = unsafe {
+                lua::with_state(|lstate| {
+                    lua::ffi::lua_rawgeti(
+                        lstate,
+                        lua::ffi::LUA_REGISTRYINDEX,
+                        lua_ref,
+                    );
+                    Object::pop(lstate)
+                })
+            }
+            .map_err(crate::Error::custom)?;
+
+            choose!(err, {
+                fun.remove_from_lua_registry();
+                Ok(Ret::from_object(obj)?)
             })
         }
-        .map_err(crate::Error::custom)?;
-
-        choose!(err, {
-            fun.remove_from_lua_registry();
-            Ok(Ret::from_object(obj)?)
-        })
     }
 
     /// Binding to [`nvim_win_close()`][1].
@@ -334,15 +348,47 @@ impl Window {
         choose!(err, ())
     }
 
+    /// Binding to [`nvim_win_resize()`][1].
+    ///
+    /// Resizes the window, anchored to a given edge. `None` leaves that
+    /// dimension unchanged.
+    ///
+    /// [1]: https://neovim.io/doc/user/api.html#nvim_win_resize()
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    pub fn resize(
+        &mut self,
+        width: Option<u32>,
+        height: Option<u32>,
+        opts: &WinResizeOpts,
+    ) -> Result<()> {
+        let mut err = nvim::Error::new();
+        unsafe {
+            nvim_win_resize(
+                self.0,
+                width.map_or(-1, Into::into),
+                height.map_or(-1, Into::into),
+                opts,
+                &mut err,
+            )
+        };
+        choose!(err, ())
+    }
+
     /// Binding to [`nvim_win_set_height()`][1].
     ///
     /// Sets the window height.
     ///
     /// [1]: https://neovim.io/doc/user/api.html#nvim_win_set_height()
     pub fn set_height(&mut self, height: u32) -> Result<()> {
-        let mut err = nvim::Error::new();
-        unsafe { nvim_win_set_height(self.0, height.into(), &mut err) };
-        choose!(err, ())
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        return self.resize(None, Some(height), &WinResizeOpts::default());
+
+        #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
+        {
+            let mut err = nvim::Error::new();
+            unsafe { nvim_win_set_height(self.0, height.into(), &mut err) };
+            choose!(err, ())
+        }
     }
 
     /// Binding to [`nvim_win_set_hl_ns()`][1].
@@ -388,9 +434,15 @@ impl Window {
     ///
     /// [1]: https://neovim.io/doc/user/api.html#nvim_win_set_width()
     pub fn set_width(&mut self, width: u32) -> Result<()> {
-        let mut err = nvim::Error::new();
-        unsafe { nvim_win_set_width(self.0, width.into(), &mut err) };
-        choose!(err, ())
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        return self.resize(Some(width), None, &WinResizeOpts::default());
+
+        #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
+        {
+            let mut err = nvim::Error::new();
+            unsafe { nvim_win_set_width(self.0, width.into(), &mut err) };
+            choose!(err, ())
+        }
     }
 
     /// Binding to [`nvim_win_text_height()`][1].

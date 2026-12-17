@@ -41,6 +41,8 @@ impl<'de> de::Deserializer<'de> for Deserializer {
         use ObjectKind::*;
         match self.obj.kind() {
             Nil => visitor.visit_unit(),
+            #[cfg(feature = "neovim-0-13")]
+            Unset => visitor.visit_unit(),
 
             Boolean => {
                 visitor.visit_bool(unsafe { self.obj.as_boolean_unchecked() })

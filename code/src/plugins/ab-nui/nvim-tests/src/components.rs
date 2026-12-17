@@ -116,7 +116,7 @@ fn buffer_input_value_placeholder_and_one_line() {
     // An edit (as Neovim reports it) updates the value and hides the placeholder.
     let value = input.value();
     buf.write_all(["hello"]).unwrap();
-    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buffer = {} }})", buf.id()));
+    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buf = {} }})", buf.id()));
     assert_eq!(value.get_untracked(), "hello");
     assert_eq!(placeholder(), 0);
 
@@ -129,7 +129,7 @@ fn buffer_input_value_placeholder_and_one_line() {
 
     // A multi-line paste is joined (on the next tick).
     buf.write_all(["x", "y"]).unwrap();
-    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buffer = {} }})", buf.id()));
+    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChanged', {{ buf = {} }})", buf.id()));
     assert_eq!(value.get_untracked(), "x y");
     assert!(wait(500, move || lines(buf).len() == 1));
 }

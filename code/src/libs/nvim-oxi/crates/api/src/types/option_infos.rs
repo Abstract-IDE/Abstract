@@ -62,6 +62,10 @@ pub enum OptionScope {
     #[serde(rename = "global")]
     Global,
 
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[serde(rename = "tab")]
+    TabPage,
+
     #[serde(rename = "win")]
     Window,
 }

@@ -9,6 +9,8 @@ mod create_augroup;
 mod create_autocmd;
 mod create_command;
 mod decoration_provider;
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+mod del_keymap;
 mod echo;
 mod eval_statusline;
 mod exec;
@@ -30,6 +32,8 @@ mod set_extmark;
 mod set_highlight;
 mod set_keymap;
 mod set_mark;
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+mod win_resize;
 mod win_text_height;
 
 pub use buf_attach::*;
@@ -40,6 +44,8 @@ pub use create_augroup::*;
 pub use create_autocmd::*;
 pub use create_command::*;
 pub use decoration_provider::*;
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+pub(crate) use del_keymap::*;
 pub use echo::*;
 pub use eval_statusline::*;
 pub use exec::*;
@@ -61,4 +67,6 @@ pub use set_extmark::*;
 pub use set_highlight::*;
 pub use set_keymap::*;
 pub use set_mark::*;
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+pub use win_resize::*;
 pub use win_text_height::*;

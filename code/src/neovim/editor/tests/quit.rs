@@ -91,8 +91,8 @@ local function scenario()
     local ok, line = pcall(require("statusline").render)
     -- What language servers do while Neovim stops them; their handlers
     -- schedule a redraw, which runs in the wait below.
-    vim.api.nvim_exec_autocmds("LspDetach", {{ buffer = buf, data = {{ client_id = 0 }}, modeline = false }})
-    vim.api.nvim_exec_autocmds("DiagnosticChanged", {{ buffer = buf, data = {{ diagnostics = {{}} }}, modeline = false }})
+    vim.api.nvim_exec_autocmds("LspDetach", {{ buf = buf, data = {{ client_id = 0 }}, modeline = false }})
+    vim.api.nvim_exec_autocmds("DiagnosticChanged", {{ buf = buf, data = {{ diagnostics = {{}} }}, modeline = false }})
     vim.wait(300, function() return false end)
     local ok2, line2 = pcall(require("statusline").render)
     vim.fn.writefile({{

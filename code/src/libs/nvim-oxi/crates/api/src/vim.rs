@@ -68,6 +68,8 @@ pub fn del_keymap(mode: Mode, lhs: &str) -> Result<()> {
             LUA_INTERNAL_CALL,
             mode.as_nvim_str(),
             lhs.as_nvim_str(),
+            #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+            &DelKeymapOpts::default(),
             &mut err,
         )
     };
@@ -385,7 +387,15 @@ pub fn get_hl(
 /// [1]: https://neovim.io/doc/user/api.html#nvim_get_hl_id_by_name()
 pub fn get_hl_id_by_name(name: &str) -> Result<u32> {
     let name = nvim::String::from(name);
+    #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
     let id = unsafe { nvim_get_hl_id_by_name(name.as_nvim_str()) };
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    let id = {
+        let mut err = nvim::Error::new();
+        let id =
+            unsafe { nvim_get_hl_id_by_name(name.as_nvim_str(), &mut err) };
+        choose!(err, Ok::<_, crate::Error>(id))?
+    };
     id.try_into().map_err(Into::into)
 }
 
@@ -746,7 +756,9 @@ where
     Lines: Iterator<Item = Line>,
     Line: Into<nvim::String>,
 {
-    let lines = lines.into_iter().map(Into::into).collect::<Array>();
+    let lines = crate::ffi::Lines::from(
+        lines.into_iter().map(Into::into).collect::<Array>(),
+    );
     let reg_type = nvim::String::from(reg_type);
     let mut err = nvim::Error::new();
     unsafe {

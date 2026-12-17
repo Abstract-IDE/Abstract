@@ -26,7 +26,7 @@ use std::mem::ManuallyDrop;
 
 use mlua::Table;
 use wl_nvim::{
-    Buffer, Chunk, DecorationProvider, DrawWin, Extmark, HlMode, Namespace, VirtTextPos, Window, editor, vimscript,
+    Buffer, Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, HlMode, Namespace, VirtTextPos, Window, editor, vimscript,
 };
 use wp_ui::nvim::{self, CommandOpts};
 use wp_ui::view::{Level, NotifyOptions, notify};
@@ -49,7 +49,7 @@ struct State {
     config: Config,
     enabled: bool,
     ns: Namespace,
-    /// Set by `on_win` for the current window, read by `on_line`.
+    /// Set by `on_win` for the current window, read by `on_range`.
     selection: Selection,
 }
 
@@ -202,7 +202,7 @@ fn export_api() -> Result<()> {
 fn install_provider(ns: Namespace) -> Result<()> {
     Ok(DecorationProvider::new()
         .on_win(|w: DrawWin| on_win(w.win, w.buf))
-        .on_line(|_, buf, row| on_line(buf, row))
+        .on_range(on_range)
         .attach(ns)?)
 }
 
@@ -228,27 +228,34 @@ fn on_win(win: Window, buf: Buffer) -> bool {
     .unwrap_or(false)
 }
 
-/// Overlay the glyphs on `row` (0-based), for this redraw only.
-fn on_line(buf: Buffer, row: usize) {
+/// Overlay the glyphs on the text in `range`, for this redraw only.
+fn on_range(range: DrawRange) {
+    let buf = range.buf;
     let _ = with_state(|s| -> wl_nvim::Result<()> {
-        let span = match &s.selection {
-            Selection::All => Span::WHOLE,
-            Selection::Rows(rows) => match rows.get(&row) {
-                Some(span) => *span,
-                None => return Ok(()),
-            },
-        };
-        let Some(line) = buf.line(row)? else { return Ok(()) };
         let fileformat: String = buf.option("fileformat").unwrap_or_default();
-        for (col, glyph) in marks::marks(&line, span, &fileformat, &s.config.glyphs) {
-            let mark = Extmark {
-                virt_text: vec![Chunk::new(glyph, Some(HL))],
-                virt_text_pos: VirtTextPos::Overlay,
-                hl_mode: Some(HlMode::Combine),
-                ephemeral: true,
-                ..Default::default()
+        for row in range.rows() {
+            let span = match &s.selection {
+                Selection::All => Span::WHOLE,
+                Selection::Rows(rows) => match rows.get(&row) {
+                    Some(span) => *span,
+                    None => continue,
+                },
             };
-            buf.set_extmark(s.ns, row, col, &mark)?;
+            let Some(line) = buf.line(row)? else { continue };
+            for (col, glyph) in marks::marks(&line, span, &fileformat, &s.config.glyphs) {
+                // The rest of the line comes in another range.
+                if !range.contains(row, col) {
+                    continue;
+                }
+                let mark = Extmark {
+                    virt_text: vec![Chunk::new(glyph, Some(HL))],
+                    virt_text_pos: VirtTextPos::Overlay,
+                    hl_mode: Some(HlMode::Combine),
+                    ephemeral: true,
+                    ..Default::default()
+                };
+                buf.set_extmark(s.ns, row, col, &mark)?;
+            }
         }
         Ok(())
     });

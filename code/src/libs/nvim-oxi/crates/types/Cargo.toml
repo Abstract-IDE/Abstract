@@ -11,6 +11,7 @@ license.workspace = true
 keywords.workspace = true
 
 [features]
+neovim-0-13 = []
 serde = ["dep:serde"]
 
 [dependencies]

@@ -331,7 +331,7 @@ fn input_on_change_and_value_signal_follow_buffer_edits() {
     let _ = input.open(|_| {});
     feed(&format!("{}hey", append_prefix()));
     // Edits are observed through TextChanged/TextChangedI.
-    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChangedI', {{ buffer = {} }})", popup.buffer().id()));
+    lua_run(&format!("vim.api.nvim_exec_autocmds('TextChangedI', {{ buf = {} }})", popup.buffer().id()));
     assert_eq!(value.get_untracked(), "hey");
     assert_eq!(*changes.borrow(), v(&["hey"]));
 }

@@ -2,7 +2,7 @@
 
 use nvim_oxi::api::{
     self,
-    opts::{DecorationProviderOpts, GetExtmarksOpts, OnEndArgs, OnLineArgs, OnStartArgs, OnWinArgs, SetExtmarkOpts},
+    opts::{DecorationProviderOpts, GetExtmarksOpts, OnEndArgs, OnRangeArgs, OnStartArgs, OnWinArgs, SetExtmarkOpts},
     types::{ExtmarkHlMode, ExtmarkPosition, ExtmarkVirtTextPosition},
 };
 
@@ -266,9 +266,33 @@ pub struct DrawWin {
     pub botrow: usize,
 }
 
+/// A range of text about to be drawn, as handed to
+/// [`DecorationProvider::on_range`]: positions are 0-based `(row, byte
+/// column)`, the end is exclusive. `(row, 0)` as the end includes the line end
+/// of the row before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DrawRange {
+    pub win: Window,
+    pub buf: Buffer,
+    pub start: (usize, usize),
+    pub end: (usize, usize),
+}
+
+impl DrawRange {
+    /// The rows it touches.
+    pub fn rows(&self) -> std::ops::Range<usize> {
+        self.start.0..self.end.0 + usize::from(self.end.1 > 0)
+    }
+
+    /// Whether `(row, col)` is in it (a line's end is at its length).
+    pub fn contains(&self, row: usize, col: usize) -> bool {
+        (self.start..self.end).contains(&(row, col))
+    }
+}
+
 type OnStart = Box<dyn FnMut(u32) -> bool>;
 type OnWin = Box<dyn FnMut(DrawWin) -> bool>;
-type OnLine = Box<dyn FnMut(Window, Buffer, usize)>;
+type OnRange = Box<dyn FnMut(DrawRange)>;
 type OnEnd = Box<dyn FnMut(u32)>;
 
 /// Draw extmarks while Neovim redraws (`nvim_set_decoration_provider`),
@@ -282,7 +306,7 @@ type OnEnd = Box<dyn FnMut(u32)>;
 pub struct DecorationProvider {
     on_start: Option<OnStart>,
     on_win: Option<OnWin>,
-    on_line: Option<OnLine>,
+    on_range: Option<OnRange>,
     on_end: Option<OnEnd>,
 }
 
@@ -304,9 +328,10 @@ impl DecorationProvider {
         self
     }
 
-    /// For each line drawn (0-based row).
-    pub fn on_line(mut self, f: impl FnMut(Window, Buffer, usize) + 'static) -> Self {
-        self.on_line = Some(Box::new(f));
+    /// For each range of text drawn. It may span lines, and a line may come in
+    /// several ranges.
+    pub fn on_range(mut self, f: impl FnMut(DrawRange) + 'static) -> Self {
+        self.on_range = Some(Box::new(f));
         self
     }
 
@@ -333,10 +358,16 @@ impl DecorationProvider {
                 Ok::<_, CbError>(f(w))
             });
         }
-        if let Some(mut f) = self.on_line {
-            o.on_line(move |(_, win, buf, row): OnLineArgs| {
-                f(backend::from_win(&win), backend::from_buf(&buf), row);
-                Ok::<_, CbError>(())
+        if let Some(mut f) = self.on_range {
+            o.on_range(move |(_, win, buf, row, col, end_row, end_col): OnRangeArgs| {
+                f(DrawRange {
+                    win: backend::from_win(&win),
+                    buf: backend::from_buf(&buf),
+                    start: (row, col),
+                    end: (end_row, end_col),
+                });
+                // `false` would skip the window's other ranges.
+                Ok::<_, CbError>(true)
             });
         }
         if let Some(mut f) = self.on_end {
@@ -347,5 +378,28 @@ impl DecorationProvider {
         }
         api::set_decoration_provider(ns.0, &o.build())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn range(start: (usize, usize), end: (usize, usize)) -> DrawRange {
+        DrawRange { win: Window::from_raw(1), buf: Buffer::from_raw(1), start, end }
+    }
+
+    #[test]
+    fn draw_range_rows_and_positions() {
+        // Whole lines 1 and 2: their line ends are in, row 3 isn't.
+        let r = range((1, 0), (3, 0));
+        assert_eq!(r.rows(), 1..3);
+        assert!(r.contains(1, 0) && r.contains(2, 999));
+        assert!(!r.contains(0, 5) && !r.contains(3, 0));
+        // Part of one line.
+        let r = range((4, 2), (4, 6));
+        assert_eq!(r.rows(), 4..5);
+        assert!(r.contains(4, 2) && r.contains(4, 5));
+        assert!(!r.contains(4, 1) && !r.contains(4, 6));
     }
 }

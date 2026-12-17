@@ -2,6 +2,17 @@ return function(data, repo)
     vim.g.ABSTRACT_DATA = data
     vim.g.ABSTRACT_ROOT = repo
 
+    -- The library calls Neovim's C functions directly, and their signatures
+    -- change between minor versions: on another one Neovim would segfault
+    -- without a word. Keep in step with nvim-oxi's feature in code/Cargo.toml.
+    if vim.fn.has("nvim-0.13") == 0 or vim.fn.has("nvim-0.14") == 1 then
+        vim.notify(
+            "[Abstract] Not loaded: built for Neovim 0.13, this is " .. tostring(vim.version()),
+            vim.log.levels.ERROR
+        )
+        return
+    end
+
     local code = repo .. "/code"
     local profile = "debug"
     local lib_ext = vim.fn.has("mac") == 1 and "dylib" or "so"

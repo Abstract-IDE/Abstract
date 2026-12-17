@@ -134,6 +134,10 @@ pub struct SetHighlightOpts {
 
     #[builder(skip)]
     url: NvimString,
+
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(skip)]
+    font: NvimString,
 }
 
 // https://github.com/neovim/neovim/blob/v0.11.3/src/nvim/api/keysets_defs.h#L164-L196

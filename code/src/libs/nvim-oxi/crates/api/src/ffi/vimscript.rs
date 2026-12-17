@@ -7,6 +7,8 @@ use types::*;
 unsafe extern "C" {
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vimscript.c#L278
     pub(crate) fn nvim_call_dict_function(
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        channel_id: u64,
         dict: NonOwning<Object>,
         r#fn: NvimStr,
         args: NonOwning<Array>,
@@ -16,6 +18,8 @@ unsafe extern "C" {
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vimscript.c#L263
     pub(crate) fn nvim_call_function(
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        channel_id: u64,
         r#fn: NvimStr,
         args: NonOwning<Array>,
         arena: *mut Arena,

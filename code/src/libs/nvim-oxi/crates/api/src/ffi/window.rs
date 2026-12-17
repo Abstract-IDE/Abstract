@@ -9,6 +9,8 @@ unsafe extern "C" {
     pub(crate) fn nvim_win_call(
         win: WinHandle,
         fun: LuaRef,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        lstate: *mut luajit::ffi::State,
         err: *mut Error,
     ) -> Object;
 
@@ -99,6 +101,17 @@ unsafe extern "C" {
     );
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/window.c#L156
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    pub(crate) fn nvim_win_resize(
+        win: WinHandle,
+        width: Integer,
+        height: Integer,
+        opts: *const crate::opts::WinResizeOpts,
+        err: *mut Error,
+    );
+
+    // Deprecated since 0.13.
+    #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
     pub(crate) fn nvim_win_set_height(
         win: WinHandle,
         height: Integer,
@@ -121,6 +134,8 @@ unsafe extern "C" {
     );
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/window.c#L203
+    // Deprecated since 0.13.
+    #[cfg(not(feature = "neovim-0-13"))] // Only on 0.11 and 0.12.
     pub(crate) fn nvim_win_set_width(
         win: WinHandle,
         width: Integer,

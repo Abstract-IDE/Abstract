@@ -37,6 +37,8 @@ unsafe extern "C" {
         channel_id: u64,
         mode: NvimStr,
         lhs: NvimStr,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        opts: *const DelKeymapOpts,
         err: *mut Error,
     );
 
@@ -116,7 +118,11 @@ unsafe extern "C" {
     ) -> Dictionary;
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vim.c#L96
-    pub(crate) fn nvim_get_hl_id_by_name(name: NvimStr) -> Integer;
+    pub(crate) fn nvim_get_hl_id_by_name(
+        name: NvimStr,
+        #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+        err: *mut Error,
+    ) -> Integer;
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vim.c#L204
     pub(crate) fn nvim_get_hl_ns(
@@ -237,7 +243,7 @@ unsafe extern "C" {
 
     // https://github.com/neovim/neovim/blob/v0.10.0/src/nvim/api/vim.c#L1302
     pub(crate) fn nvim_put(
-        lines: NonOwning<Array>,
+        lines: NonOwning<super::Lines>,
         r#type: NvimStr,
         after: bool,
         follow: bool,

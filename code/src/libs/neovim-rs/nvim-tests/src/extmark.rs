@@ -187,19 +187,19 @@ fn extmark_out_of_range_errors() {
 }
 
 #[nvim_oxi::test]
-fn provider_calls_on_win_and_on_line() {
+fn provider_calls_on_win_and_on_range() {
     let b = buf_with(&["aaa", "bbb", "ccc"]);
     Window::current().set_buffer(b).unwrap();
     let ns = Namespace::create("prov");
     let wins = crate::log::<wl_nvim::DrawWin>();
-    let rows = crate::log::<(Window, Buffer, usize)>();
-    let (w2, r2) = (wins.clone(), rows.clone());
+    let ranges = crate::log::<wl_nvim::DrawRange>();
+    let (w2, r2) = (wins.clone(), ranges.clone());
     DecorationProvider::new()
         .on_win(move |w| {
             w2.borrow_mut().push(w);
             true
         })
-        .on_line(move |w, b, r| r2.borrow_mut().push((w, b, r)))
+        .on_range(move |r| r2.borrow_mut().push(r))
         .attach(ns)
         .unwrap();
     vimscript::command("redraw!").unwrap();
@@ -210,7 +210,7 @@ fn provider_calls_on_win_and_on_line() {
     assert_eq!(ours.toprow, 0);
     assert!(ours.botrow >= 2);
     for r in 0..3 {
-        assert!(rows.borrow().iter().any(|&(w, bb, row)| w == cur && bb == b && row == r), "row {r}");
+        assert!(ranges.borrow().iter().any(|d| d.win == cur && d.buf == b && d.rows().contains(&r) && d.contains(r, 0)), "row {r}");
     }
 }
 
@@ -226,7 +226,7 @@ fn provider_on_win_false_skips_lines() {
             w2.set(w2.get() + 1);
             false
         })
-        .on_line(move |_, _, _| l2.set(l2.get() + 1))
+        .on_range(move |_| l2.set(l2.get() + 1))
         .attach(ns)
         .unwrap();
     vimscript::command("redraw!").unwrap();
@@ -260,8 +260,9 @@ fn provider_ephemeral_overlay_on_screen() {
     Window::current().set_buffer(b).unwrap();
     let ns = Namespace::create("prov");
     DecorationProvider::new()
-        .on_line(move |_, b, row| {
-            if row == 1 {
+        .on_range(move |r| {
+            let (b, row) = (r.buf, 1);
+            if r.contains(row, 1) {
                 b.set_extmark(
                     ns,
                     row,

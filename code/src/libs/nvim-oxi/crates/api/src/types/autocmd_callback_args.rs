@@ -37,6 +37,11 @@ pub struct AutocmdCallbackArgs {
 
     /// The expanded value of `<amatch>`.
     pub r#match: String,
+
+    /// The window the event happened in.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[serde(default)]
+    pub win: Option<crate::Window>,
 }
 
 impl FromObject for AutocmdCallbackArgs {

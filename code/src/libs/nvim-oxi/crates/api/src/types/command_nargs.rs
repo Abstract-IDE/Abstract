@@ -16,6 +16,12 @@ pub enum CommandNArgs {
     #[serde(rename = "1")]
     One,
 
+    /// Like [`One`](Self::One), but completion sees the whole argument,
+    /// spaces included.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[serde(rename = "_")]
+    OneWithSpaces,
+
     #[serde(rename = "?")]
     ZeroOrOne,
 
@@ -35,6 +41,8 @@ impl Serialize for CommandNArgs {
         match self {
             CommandNArgs::Zero => serializer.serialize_i32(0),
             CommandNArgs::One => serializer.serialize_i32(1),
+            #[cfg(feature = "neovim-0-13")]
+            CommandNArgs::OneWithSpaces => serializer.serialize_str("_"),
             CommandNArgs::ZeroOrOne => serializer.serialize_str("?"),
             CommandNArgs::OneOrMore => serializer.serialize_str("+"),
             CommandNArgs::Any => serializer.serialize_str("*"),

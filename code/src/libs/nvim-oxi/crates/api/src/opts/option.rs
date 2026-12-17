@@ -1,6 +1,8 @@
 use serde::Serialize;
 use types::conversion::FromObject;
 
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+use crate::TabPage;
 use crate::{Buffer, Window};
 
 /// Options passed to [`get_option_value()`](crate::get_option_value) and
@@ -20,12 +22,25 @@ pub struct OptionOpts {
     #[builder(argtype = "Buffer", inline = "{0}.0")]
     buf: types::BufHandle,
 
+    /// Only for tabpage-local options, such as `cmdheight`.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(argtype = "TabPage", inline = "{0}.0")]
+    tab: types::TabHandle,
+
     #[builder(
         generics = "F: Into<types::String>",
         argtype = "F",
         inline = "{0}.into()"
     )]
     filetype: types::String,
+
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(skip)]
+    operation: types::String,
+
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[builder(skip)]
+    dry_run: types::Boolean,
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq, Hash, Serialize)]

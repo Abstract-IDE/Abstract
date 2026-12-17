@@ -24,6 +24,30 @@ impl Arena {
     }
 }
 
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+#[cfg_attr(
+    all(target_os = "windows", target_env = "msvc"),
+    link(name = "nvim.exe", kind = "raw-dylib", modifiers = "+verbatim")
+)]
+unsafe extern "C" {
+    fn arena_finish(arena: *mut Arena) -> *mut core::ffi::c_void;
+    fn arena_mem_free(mem: *mut core::ffi::c_void);
+}
+
+/// Calls `fun` with a fresh [`Arena`], freeing everything Neovim allocated in
+/// it afterwards.
+///
+/// For functions whose intermediate allocations would leak with a null arena.
+/// Nothing that points into the arena may outlive `fun`.
+#[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+#[doc(hidden)]
+pub fn with_temp_arena<R>(fun: impl FnOnce(*mut Arena) -> R) -> R {
+    let mut arena = Arena::new();
+    let ret = fun(&mut arena);
+    unsafe { arena_mem_free(arena_finish(&mut arena)) };
+    ret
+}
+
 /// Initializes the [`Arena`].
 ///
 /// This should be called as soon as the plugin is loaded.

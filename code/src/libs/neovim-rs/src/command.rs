@@ -267,7 +267,7 @@ pub struct CommandInfo {
     pub name: String,
     /// What it runs, or (for a Lua/Rust callback) its description.
     pub definition: String,
-    /// Its `-nargs` spec (`"0"`, `"1"`, `"?"`, `"+"`, `"*"`).
+    /// Its `-nargs` spec (`"0"`, `"1"`, `"_"`, `"?"`, `"+"`, `"*"`).
     pub nargs: String,
     pub bang: bool,
 }
@@ -278,10 +278,12 @@ pub fn list() -> Result<Vec<CommandInfo>> {
     Ok(api::get_commands(&opts)?
         .map(|c| CommandInfo {
             name: c.name,
-            definition: c.definition.unwrap_or_default(),
+            // Since 0.13 a callback's description has its own key.
+            definition: c.definition.filter(|d| !d.is_empty()).or(c.desc).unwrap_or_default(),
             nargs: match c.nargs {
                 CommandNArgs::Zero => "0",
                 CommandNArgs::One => "1",
+                CommandNArgs::OneWithSpaces => "_",
                 CommandNArgs::ZeroOrOne => "?",
                 CommandNArgs::OneOrMore => "+",
                 _ => "*",

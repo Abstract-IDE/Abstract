@@ -17,7 +17,7 @@ pub use event::{
     buf_keymap, buf_keymap_or, buf_keymap_table, del_augroup, del_autocmd, del_keymap, del_user_command,
     unique_augroup, user_command,
 };
-pub use extmark::{Chunk, DecorationProvider, DrawWin, Extmark, ExtmarkPos, HlMode, Namespace, VirtTextPos, chunks};
+pub use extmark::{Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, ExtmarkPos, HlMode, Namespace, VirtTextPos, chunks};
 pub use render::{LINE_BREAK, Mark, Renderer, Row, render, single_line};
 pub use timer::{Timer, defer, schedule};
 pub use window::{

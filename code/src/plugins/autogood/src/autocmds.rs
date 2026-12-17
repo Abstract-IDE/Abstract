@@ -20,7 +20,7 @@ impl AutoCmds {
     // WARN: it was supposed to called by callback not the command. this function can be improved
     fn highlight_on_yank(group_id: Augroup, timeout_ms: Option<u16>) -> Result<()> {
         let timeout = timeout_ms.unwrap_or(150);
-        let cmd = format!("lua vim.hl.on_yank({{higroup = 'Search', timeout = {}, on_visual = true}})", timeout);
+        let cmd = format!("lua vim.hl.hl_op({{higroup = 'Search', timeout = {}, on_visual = true}})", timeout);
 
         Self::run([Events::TextYankPost], group_id, "highlight text on yank", cmd)
     }

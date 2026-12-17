@@ -43,6 +43,11 @@ pub enum ObjectKind {
     Array,
     Dictionary,
     LuaRef,
+    /// An unset option. [`Object::kind`] reports it as [`Nil`](Self::Nil),
+    /// like Neovim does when it hands one to Lua.
+    #[cfg(feature = "neovim-0-13")] // On 0.13 and Nightly.
+    #[doc(hidden)]
+    Unset,
     Buffer,
     Window,
     TabPage,
@@ -52,6 +57,8 @@ impl ObjectKind {
     pub fn as_static(&self) -> &'static str {
         match self {
             Self::Nil => "nil",
+            #[cfg(feature = "neovim-0-13")]
+            Self::Unset => "nil",
             Self::Boolean => "boolean",
             Self::Integer => "integer",
             Self::Float => "float",
@@ -87,8 +94,10 @@ impl Default for Object {
 impl core::fmt::Debug for Object {
     #[inline]
     fn fmt(&self, f: &mut core::fmt::Formatter) -> core::fmt::Result {
-        let field: &dyn core::fmt::Debug = match self.ty {
+        let field: &dyn core::fmt::Debug = match self.kind() {
             ObjectKind::Nil => return f.write_str("nil"),
+            #[cfg(feature = "neovim-0-13")]
+            ObjectKind::Unset => return f.write_str("nil"),
 
             ObjectKind::Boolean => unsafe { &self.data.boolean },
 
@@ -124,7 +133,7 @@ impl Object {
 
     #[inline]
     pub fn is_nil(&self) -> bool {
-        matches!(self.ty, ObjectKind::Nil)
+        matches!(self.kind(), ObjectKind::Nil)
     }
 
     #[inline]
@@ -139,6 +148,10 @@ impl Object {
 
     #[inline]
     pub fn kind(&self) -> ObjectKind {
+        #[cfg(feature = "neovim-0-13")]
+        if self.ty == ObjectKind::Unset {
+            return ObjectKind::Nil;
+        }
         self.ty
     }
 
@@ -496,6 +509,8 @@ impl Clone for Object {
                 clone_drop!(self, dictionary, Dictionary)
             },
             ObjectKind::LuaRef => clone_copy!(self, luaref),
+            #[cfg(feature = "neovim-0-13")]
+            ObjectKind::Unset => Self::nil(),
         }
     }
 }
@@ -531,7 +546,7 @@ impl PartialEq<Self> for Object {
 
         unsafe {
             use ObjectKind::*;
-            match self.ty {
+            match self.kind() {
                 Nil => true,
                 Boolean => lhs.boolean == rhs.boolean,
                 Integer | Buffer | Window | TabPage => {
@@ -542,6 +557,8 @@ impl PartialEq<Self> for Object {
                 Array => lhs.array == rhs.array,
                 Dictionary => lhs.dictionary == rhs.dictionary,
                 LuaRef => lhs.luaref == rhs.luaref,
+                #[cfg(feature = "neovim-0-13")]
+                Unset => true,
             }
         }
     }
@@ -703,6 +720,8 @@ impl Pushable for Object {
     unsafe fn push(self, lstate: *mut State) -> Result<c_int, lua::Error> {
         match self.kind() {
             ObjectKind::Nil => ().push(lstate),
+            #[cfg(feature = "neovim-0-13")]
+            ObjectKind::Unset => ().push(lstate),
             ObjectKind::Boolean => self.as_boolean_unchecked().push(lstate),
             ObjectKind::Integer
             | ObjectKind::Buffer
