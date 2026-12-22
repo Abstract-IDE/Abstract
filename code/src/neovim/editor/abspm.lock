@@ -62,7 +62,7 @@ name = "csvview.nvim"
 source = "https://github.com/hat0uma/csvview.nvim.git"
 follows = "default"
 branch = "main"
-commit = "f190de76d2eca0380ddcb2425cd582d740699b55"
+commit = "f61cdcd2053f23df2620cc4f2c6b15bcd19725fa"
 
 [[plugin]]
 name = "dart-vim-plugin"
@@ -83,7 +83,7 @@ name = "dropbar.nvim"
 source = "https://github.com/Bekaboo/dropbar.nvim.git"
 follows = "default"
 branch = "master"
-commit = "3b82a6fe9a3b600c7f897df90a562ff44f58f4f5"
+commit = "11df183526125bfd723ec8531c8dca908d898952"
 
 [[plugin]]
 name = "fidget.nvim"
@@ -97,7 +97,7 @@ name = "flutter-tools.nvim"
 source = "https://github.com/nvim-flutter/flutter-tools.nvim.git"
 follows = "default"
 branch = "main"
-commit = "0ff50ae646599788c71779ffa47ce46350a35724"
+commit = "b45e6ee72636469a2752dfebb8f35106f0b517c4"
 
 [[plugin]]
 name = "friendly-snippets"
@@ -118,7 +118,7 @@ name = "gitsigns.nvim"
 source = "https://github.com/lewis6991/gitsigns.nvim.git"
 follows = "default"
 branch = "main"
-commit = "3a807e2df9b8cf65997d49d41842d6229b484eed"
+commit = "af9d944f1975414b5642cc189fb80af65f04d547"
 
 [[plugin]]
 name = "goto-preview"
@@ -167,7 +167,7 @@ name = "kulala.nvim"
 source = "https://github.com/mistweaverco/kulala.nvim.git"
 follows = "default"
 branch = "main"
-commit = "6962e6fb1a82c57176bea7a7ec19d7f71e710767"
+commit = "0ed96c85dd6f43ded4735eaaa8f6fd1239bca8c0"
 
 [[plugin]]
 name = "lazydev.nvim"
@@ -181,7 +181,7 @@ name = "markview.nvim"
 source = "https://github.com/OXY2DEV/markview.nvim.git"
 follows = "default"
 branch = "main"
-commit = "120f9a1811e61859e3c68d7b0eae474068b41b95"
+commit = "ea8840695d53e939005e9e8579e63cafd3699b67"
 
 [[plugin]]
 name = "mason-lspconfig.nvim"
@@ -216,14 +216,14 @@ name = "mdkite.nvim"
 source = "https://github.com/selimacerbas/mdkite.nvim.git"
 follows = "default"
 branch = "main"
-commit = "dded03dc6cce87364b48260b2ffbace575a6add7"
+commit = "ea65117cba18469d65d876fcb7c14fc740b748b4"
 
 [[plugin]]
 name = "mini.comment"
 source = "https://github.com/nvim-mini/mini.comment.git"
 follows = "*"
-branch = "main"
-commit = "4677392f091e8b5c18d4b535130220a6d1da4aca"
+tag = "v0.19.0"
+commit = "849c243e0fc5265c95e751cf8ece23f20daa4dd5"
 
 [[plugin]]
 name = "mini.icons"
@@ -272,14 +272,14 @@ name = "nvim-autopairs"
 source = "https://github.com/windwp/nvim-autopairs.git"
 follows = "default"
 branch = "master"
-commit = "3172f40c16563db871a58f20d205c710ad782311"
+commit = "f44225babc62e66ab77e4a9ab3af5223cbe518e4"
 
 [[plugin]]
 name = "nvim-bqf"
 source = "https://github.com/kevinhwang91/nvim-bqf.git"
 follows = "default"
 branch = "main"
-commit = "c282a62bec6c0621a1ef5132aa3f4c9fc4dcc2c7"
+commit = "fe83fafb9ed0d2144285aa2586a2674ec340aef9"
 
 [[plugin]]
 name = "nvim-colorizer.lua"
@@ -293,7 +293,7 @@ name = "nvim-dap"
 source = "https://github.com/mfussenegger/nvim-dap.git"
 follows = "default"
 branch = "master"
-commit = "cfa2d58f4537aca6ca83e2de1a0d9f1491121264"
+commit = "844fb68fb8716fb85e68e133668f4f195ac7aa5f"
 
 [[plugin]]
 name = "nvim-dap-ui"
@@ -321,7 +321,7 @@ name = "nvim-lspconfig"
 source = "https://github.com/neovim/nvim-lspconfig.git"
 follows = "default"
 branch = "master"
-commit = "06aa01dd2fbc5ae0b0da17789c04d1a2c793e731"
+commit = "69e09c3172550c5c345ebdde6e57e9967733c0d9"
 
 [[plugin]]
 name = "nvim-nio"
@@ -342,14 +342,14 @@ name = "nvim-treesitter"
 source = "https://github.com/nvim-treesitter/nvim-treesitter.git"
 follows = "default"
 branch = "main"
-commit = "d3b72927d068ca6d30a7e2abf2eea660a14414a9"
+commit = "adb5e8f64e96dd372bc77aab5fdab6bc7544fef0"
 
 [[plugin]]
 name = "nvim-ts-autotag"
 source = "https://github.com/windwp/nvim-ts-autotag.git"
 follows = "default"
 branch = "main"
-commit = "d7220b55e16ed3c04e88086256def5d282429493"
+commit = "dbecc3dacf47cfb6a68c444fc2243034986a61ee"
 
 [[plugin]]
 name = "nvim-ts-context-commentstring"
@@ -363,14 +363,14 @@ name = "nvim-web-devicons"
 source = "https://github.com/nvim-tree/nvim-web-devicons.git"
 follows = "default"
 branch = "master"
-commit = "55ded669f2adc8bbf486a2f1a4c27e25d67f0e5e"
+commit = "a4ae0b8c865d28e45eb364168ec0548cc54ab82b"
 
 [[plugin]]
 name = "oil.nvim"
 source = "https://github.com/stevearc/oil.nvim.git"
 follows = "default"
 branch = "master"
-commit = "b01b38ee78db96404c139f6c8f50a44be55fe66e"
+commit = "4111fbea7a68b1f64527f3e531f78be895b286ee"
 
 [[plugin]]
 name = "plenary.nvim"
@@ -398,7 +398,7 @@ name = "schemastore.nvim"
 source = "https://github.com/b0o/schemastore.nvim.git"
 follows = "default"
 branch = "main"
-commit = "2f2e148685edd0ad9045b652ae0ce6a94bc94a4a"
+commit = "9af67c7f3b059857c51b0d663c0d6eb8182e8b94"
 
 [[plugin]]
 name = "spring-boot.nvim"
@@ -433,7 +433,7 @@ name = "trouble.nvim"
 source = "https://github.com/folke/trouble.nvim.git"
 follows = "default"
 branch = "main"
-commit = "bd67efe408d4816e25e8491cc5ad4088e708a69a"
+commit = "2013559c707ee997a205b29fb21cdde058bb9ad7"
 
 [[plugin]]
 name = "typescript-tools.nvim"
@@ -446,8 +446,8 @@ commit = "c2f5910074103705661e9651aa841e0d7eea9932"
 name = "typst-preview.nvim"
 source = "https://github.com/chomosuke/typst-preview.nvim.git"
 follows = "1.*"
-branch = "master"
-commit = "1c2e19486397be1c580b560fc50ee36abe329c46"
+tag = "v1.6.1"
+commit = "b231e0e318378782b210ab57aaf7d81d3b0eea12"
 
 [[plugin]]
 name = "which-key.nvim"

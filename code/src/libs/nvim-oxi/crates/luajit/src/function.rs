@@ -18,7 +18,15 @@ where
     type Callback =
         Box<dyn Fn(*mut State) -> Result<c_int, crate::Error> + 'static>;
 
-    unsafe extern "C-unwind" fn c_fun(lstate: *mut State) -> c_int {
+    // Returns `isize`, not the `c_int` of `lua_CFunction`: LuaJIT's x64 VM
+    // reads the result count from all of RAX (`lea rcx, [rdx+rax*8]`), but
+    // the C ABI leaves the upper half of an `int` return undefined. GCC and
+    // Clang happen to zero it; rustc under LTO returned `1` as
+    // `0x7fff_0000_0001` and LuaJIT copied results from 2^32 slots away
+    // (a segfault on every Rust autocmd callback in release builds).
+    // Returned in full, the register is always the right count; the same
+    // register carries an `int`, so the pointer is a valid `CFunction`.
+    unsafe extern "C-unwind" fn c_fun(lstate: *mut State) -> isize {
         let fun = {
             let idx = ffi::lua_upvalueindex(1);
             let upv = ffi::lua_touserdata(lstate, idx) as *mut Callback;
@@ -32,7 +40,7 @@ where
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
             || fun(lstate),
         ));
-        match result {
+        let n = match result {
             Ok(Ok(n)) => n,
             Ok(Err(err)) => utils::push_error(&err, lstate),
             Err(panic) => {
@@ -44,7 +52,8 @@ where
                 drop(panic);
                 utils::push_error(&format!("Rust panic: {msg}"), lstate)
             },
-        }
+        };
+        n as isize
     }
 
     unsafe {
@@ -60,6 +69,9 @@ where
             let ud = ffi::lua_newuserdata(lstate, mem::size_of::<Callback>());
             ptr::write(ud as *mut Callback, Box::new(fun));
 
+            let c_fun: ffi::CFunction = mem::transmute(
+                c_fun as unsafe extern "C-unwind" fn(*mut State) -> isize,
+            );
             ffi::lua_pushcclosure(lstate, c_fun, 1);
             ffi::luaL_ref(lstate, ffi::LUA_REGISTRYINDEX)
         })

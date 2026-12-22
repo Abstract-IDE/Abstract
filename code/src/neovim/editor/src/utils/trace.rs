@@ -67,6 +67,12 @@ pub fn log_file_path() -> PathBuf {
     PathBuf::from(constants::NVIM_DATA_HOME.as_str()).join("abstract.log")
 }
 
+/// Where a fatal signal's report goes: `{NVIM_DATA_HOME}/abstract-fatal.log`
+/// (see `wl_utils::crash`).
+pub fn fatal_log_path() -> PathBuf {
+    PathBuf::from(constants::NVIM_DATA_HOME.as_str()).join("abstract-fatal.log")
+}
+
 /// Show one of Abstract's own messages as an ab-nui toast.
 ///
 /// Falls back to `vim.notify` when ab-nui is not initialised yet (an error

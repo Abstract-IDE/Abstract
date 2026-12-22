@@ -1,6 +1,6 @@
 use std::panic;
 
-use wl_utils::panic::panic_test;
+use wl_utils::{crash, panic::panic_test};
 use wp_autogood::{self};
 use wp_root::{self};
 use wp_seek::{self};
@@ -27,10 +27,35 @@ use crate::{
 fn libabstract() -> nvim_oxi::Result<()> {
     // Initialize tracing first so all subsequent code can use tracing macros
     trace::init();
+    // A segfault or an abort leaves a report (a file, a summary on the
+    // terminal) instead of
+    // Neovim vanishing without a word; a panic has its own hook (below).
+    let fatal_log = trace::fatal_log_path();
+    let pending = crash::pending_report(&fatal_log);
+    crash::install(&fatal_log);
     tracing::info!("Abstract initializing...");
 
     // Catch any panics so they show as error messages instead of killing Neovim
     let result = panic::catch_unwind(plugins_init);
+    // The last session died of a signal: say so, now that toasts work.
+    // `:AbstractCrashReport` opens the last one in a buffer (scrollable,
+    // searchable), whenever there is one.
+    let prev = crash::previous_report(&fatal_log);
+    let _ = wl_nvim::Command::new("AbstractCrashReport").desc("Open the last crash report").create(move |_| {
+        if !prev.exists() {
+            trace::vim_notify("[Abstract] No crash report", NotifyLevel::Info);
+            return;
+        }
+        let path = prev.to_string_lossy().replace(' ', "\\ ");
+        if let Err(e) = wl_nvim::vimscript::exec(&format!("split {path} | setlocal readonly nomodifiable")) {
+            trace::vim_notify(&format!("[Abstract] {e}"), NotifyLevel::Error);
+        }
+    });
+    if let Some((_, summary)) = pending {
+        let msg = format!("[Abstract] Neovim crashed last time.\n{summary}\nFull report: :AbstractCrashReport");
+        tracing::error!("{msg}");
+        trace::vim_notify(&msg, NotifyLevel::Error);
+    }
 
     match result {
         Ok(Ok(())) => {
@@ -62,10 +87,12 @@ fn libabstract() -> nvim_oxi::Result<()> {
 
 fn plugins_init() -> wl_nvim::Result<()> {
     setup_err_hook();
+    let _stage = crash::stage("init: config");
     Config::init()?;
     // Where plugins' shared SQLite database lives; it is opened on first use.
     wl_db::init(NVIM_DATA_HOME.as_str());
     // ab-nui (our UI library) needs the host's Lua before any plugin builds UI with it.
+    let _stage = crash::stage("init: ab-nui");
     wp_ui::init(&wl_nvim::lua::lua());
     if let Err(e) = wp_ui::theme::setup() {
         tracing::warn!("ab-nui theme setup failed: {e}");
@@ -75,6 +102,7 @@ fn plugins_init() -> wl_nvim::Result<()> {
         tracing::warn!("ab-nui vim.ui registration failed: {e}");
     }
     // vim.notify, before anything has something to say.
+    let _stage = crash::stage("init: notifier");
     plugins::configs::notifier::setup();
     plugins_setup()?;
     runtime::spawn(async {
@@ -85,42 +113,56 @@ fn plugins_init() -> wl_nvim::Result<()> {
 }
 
 fn plugins_setup() -> wl_nvim::Result<()> {
+    let _stage = crash::stage("init: autogood");
     wp_autogood::Init::new().keymaps().autocmds();
     // Big files skip what makes them slow; set before anything is opened.
+    let _stage = crash::stage("init: bigfile");
     plugins::configs::bigfile::setup();
+    let _stage = crash::stage("init: plugin manager");
     plugins::manager::setup()?;
 
+    let _stage = crash::stage("init: notifier keys");
     plugin_keymaps::notifier_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractNotifier);
     // Deletes buffers, keeping their windows.
+    let _stage = crash::stage("init: bufdelete");
     wp_bufdelete::setup();
     plugin_keymaps::bufdelete_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractBufdelete);
     // Detects each buffer's indentation; draws the indent guides.
+    let _stage = crash::stage("init: indent");
     plugins::configs::indent::setup();
     // Keeps the cwd at the current file's project root.
+    let _stage = crash::stage("init: root");
     wp_root::setup(Default::default());
     // How much of the editor shows through behind the terminal (percent).
+    let _stage = crash::stage("init: terminal");
     let backdrop = Some(wp_ui::widget::Backdrop { blend: 25 });
     wp_terminal::setup(wp_terminal::Config { backdrop, ..Default::default() });
     plugin_keymaps::terminal_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
+    let _stage = crash::stage("init: window");
     wp_window::setup();
     plugin_keymaps::window_keys()?;
     // The file explorer (also in place of netrw).
+    let _stage = crash::stage("init: explorer");
     plugins::configs::explorer::setup();
     plugin_keymaps::explorer_keys()?;
     // Databases and message brokers (`:DB`, `:Conduit`).
+    let _stage = crash::stage("init: conduit");
     plugins::configs::conduit::setup();
     plugin_keymaps::conduit_keys()?;
+    let _stage = crash::stage("init: whitespace");
     wp_whitespace::setup(Default::default());
     // Seek's prompt doesn't take the status line over.
+    let _stage = crash::stage("init: statusline");
     wp_statusline::setup(wp_statusline::Config {
         ignored_floats: vec![wp_statusline::WindowKind::Filetype(wp_seek::FILETYPE.into())],
         ..Default::default()
     });
     // Abstract previews images and videos in Seek.
     // How much of the editor shows through behind Seek (percent).
+    let _stage = crash::stage("init: seek");
     let backdrop = wp_ui::widget::Backdrop { blend: 25 };
     wp_seek::setup(wp_seek::Config { preview_media: true, backdrop, ..Default::default() });
     // vim.ui.select: Seek's picker, narrowed as you type.
@@ -130,12 +172,14 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     plugin_keymaps::seek_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
     // The start screen (shown at UIEnter when there is nothing to edit).
+    let _stage = crash::stage("init: dashboard");
     plugins::configs::dashboard::setup();
 
     // Registration for testing our panic handler
     panic_test()?;
     // NOTE: this must be called after the plugin manager's setup, as mapping depends on external plugin key-maps
     // setup which-key for builtin keymaps (keymaps that don't depends on 3rd parties plugins)
+    let _stage = crash::stage("init: keymaps");
     keymaps::MAPPING.register_all()?;
 
     Ok(())

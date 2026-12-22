@@ -15,12 +15,19 @@ where
 
 // FOR TESTING
 
-/// Registers `:PanicTest` (panics inside a caught callback) and `:TestErr`
-/// (reports an error), to try the panic and error handlers by hand.
+/// Registers `:PanicTest` (panics inside a caught callback), `:CrashTest`
+/// (segfaults) and `:TestErr` (reports an error), to try the panic, crash and
+/// error handlers by hand.
 pub fn panic_test() -> wl_nvim::Result<()> {
     Command::new("PanicTest").desc("Panic Test").create(safe_wrap(|_args| {
         panic!("MANUAL TEST PANIC!");
     }))?;
+
+    // A real segfault: Neovim dies, leaving `crate::crash`'s report.
+    Command::new("CrashTest").desc("Crash Test (segfaults Neovim)").create(|_args| {
+        let _stage = crate::crash::stage(":CrashTest");
+        unsafe { libc::raise(libc::SIGSEGV) };
+    })?;
 
     Command::new("TestErr").desc("Err Test").create(|_args| editor::err_writeln("Manual Error"))?;
 

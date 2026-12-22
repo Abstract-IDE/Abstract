@@ -11,6 +11,8 @@ rust-version = { workspace = true }
 # Neovim through our gateway; mlua only for the Lua values plugins hand around
 # (config chunks, key tables, `package.loaders`).
 wl_nvim    = { workspace = true }
+# Crash reports name the plugin being loaded.
+wl_utils   = { workspace = true }
 wp_ui      = { workspace = true }
 mlua       = { workspace = true }
 # The lockfile.

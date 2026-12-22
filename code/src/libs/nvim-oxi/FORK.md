@@ -131,6 +131,18 @@ panic inside a callback (or a callback's error) aborted Neovim:
   entry; `echo`, `Buffer::call` and `Window::call` panicked on an
   unexpected object kind.
 
+### The trampoline's result count fills the register
+
+LuaJIT's x64 VM reads a C function's result count from all of RAX
+(`lea rcx, [rdx+rax*8]` after the call), while the C ABI defines only the
+low 32 bits of an `int` return. GCC and Clang happen to zero the rest; rustc
+under LTO (the release profile) returned `1` as `0x7fff_0000_0001`, and
+LuaJIT copied the results from 2^32 slots away: a segfault the first time a
+Rust callback (an autocmd) ran. The trampoline (`c_fun` in
+`crates/luajit/src/function.rs`) returns `isize` and is cast to `CFunction`
+(an `int` comes back in the same register). All versions; release builds
+only.
+
 ### Empty strings are null-terminated
 
 `StringBuilder::with_capacity(0)` (so every empty `String`) allocated its one

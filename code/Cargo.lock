@@ -33,6 +33,7 @@ name = "abspm"
 version = "0.1.0"
 dependencies = [
  "ab-nui",
+ "abstract-utils",
  "mlua",
  "neovim-rs",
  "serde",
@@ -249,6 +250,7 @@ dependencies = [
 name = "abstract-utils"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "mlua",
  "neovim-rs",
  "strum",

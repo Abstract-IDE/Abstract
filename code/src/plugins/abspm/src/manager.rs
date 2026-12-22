@@ -282,6 +282,8 @@ pub(crate) fn load(id: usize, reason: Reason) {
     for d in deps {
         load(d, Reason::Dep(name.clone()));
     }
+    // A crash report (a segfault in its Lua or C) names the plugin.
+    let _stage = wl_utils::crash::stage(format!("abspm: loading plugin {name} (plugin/ scripts, init, config)"));
 
     let start = Instant::now();
     let started = with(|s| s.started).unwrap_or(true);
