@@ -125,10 +125,10 @@ M.oil = --@oil
 }
 --@end
 
-M.git_graph = --@git_graph
+M.abstract_explorer = --@abstract_explorer
 {
-    { "<Leader>v",  group = _G.ABSTRACT_PLUGIN_GROUP.git },
-    { "<Leader>vg", function() require("gitgraph").draw({}, { all = true, max_count = 5000 }) end, desc = "Git graph" },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<Leader>v", group = _G.ABSTRACT_PLUGIN_GROUP.git },
 }
 --@end
 

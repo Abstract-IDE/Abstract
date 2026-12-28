@@ -14,12 +14,12 @@ pub enum Key {
     Builtin,
     //
     AbstractBufdelete,
+    AbstractExplorer,
     AbstractNotifier,
     AbstractSeek,
     AbstractTerminal,
     CodeRunner,
     Dap,
-    GitGraph,
     GotoPreview,
     Grapple,
     Hop,

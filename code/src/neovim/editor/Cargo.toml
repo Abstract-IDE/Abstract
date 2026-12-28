@@ -20,6 +20,7 @@ wl_utils    = { workspace = true }
 wp_ui       = { workspace = true }
 wp_abspm    = { workspace = true }
 wp_autogood = { workspace = true }
+wp_autopairs = { workspace = true }
 wp_bigfile  = { workspace = true }
 wp_bufdelete = { workspace = true }
 # Conduit with its default drivers: every one but DuckDB (add "duckdb" to

@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-autopairs"
+description  = "Auto-closing brackets and quotes for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# The line, the cursor and the mappings through neovim-rs; the command from
+# our UI library; mlua for `require("autopairs")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

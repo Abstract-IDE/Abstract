@@ -72,13 +72,6 @@ branch = "master"
 commit = "13fa42674f1685a1c5a095c1dac74d94e43a9849"
 
 [[plugin]]
-name = "diffview.nvim"
-source = "https://github.com/sindrets/diffview.nvim.git"
-follows = "default"
-branch = "main"
-commit = "4516612fe98ff56ae0415a259ff6361a89419b0a"
-
-[[plugin]]
 name = "dropbar.nvim"
 source = "https://github.com/Bekaboo/dropbar.nvim.git"
 follows = "default"
@@ -105,13 +98,6 @@ source = "https://github.com/rafamadriz/friendly-snippets.git"
 follows = "default"
 branch = "main"
 commit = "7a1c9f7897a4eb078b157a04c7af81e5869215b1"
-
-[[plugin]]
-name = "gitgraph.nvim"
-source = "https://github.com/isakbm/gitgraph.nvim.git"
-follows = "default"
-branch = "main"
-commit = "c16daa7d7dd597caf9085644c009cfa80b75db8e"
 
 [[plugin]]
 name = "gitsigns.nvim"
@@ -266,13 +252,6 @@ source = "https://github.com/MunifTanjim/nui.nvim.git"
 follows = "default"
 branch = "main"
 commit = "10fc361835c856ba4233ef5ea135b919bf3dce97"
-
-[[plugin]]
-name = "nvim-autopairs"
-source = "https://github.com/windwp/nvim-autopairs.git"
-follows = "default"
-branch = "master"
-commit = "f44225babc62e66ab77e4a9ab3af5223cbe518e4"
 
 [[plugin]]
 name = "nvim-bqf"

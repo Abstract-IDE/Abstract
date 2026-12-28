@@ -41,7 +41,6 @@ pub fn plugins() -> Registry {
         // ── Debugging ──
         "configs/dap.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Dap) },
         // ── Editing ──
-        "configs/autopairs.lua",
         "configs/surround.lua",
         "configs/hop.lua" { MAPPING: MAPPING.get_map(Key::Hop) },
         "configs/luasnip.lua",
@@ -57,7 +56,6 @@ pub fn plugins() -> Registry {
         "configs/csvview.lua",
         // ── Git ──
         "configs/gitsigns.lua",
-        "configs/gitgraph.lua" { MAPPING_SET: MAPPING.set_map_str(Key::GitGraph) },
         // ── LSP and tools ──
         "configs/mason.lua" {
             LSP_SETUP: lua_section!("../core/lsp.lua", "setup", &[("LSP_MAPPING", MAPPING.get_map(Key::LspConfig))]),

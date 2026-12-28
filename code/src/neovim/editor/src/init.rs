@@ -115,6 +115,13 @@ fn plugins_init() -> wl_nvim::Result<()> {
 fn plugins_setup() -> wl_nvim::Result<()> {
     let _stage = crash::stage("init: autogood");
     wp_autogood::Init::new().keymaps().autocmds();
+    // Closes brackets and quotes; not in Seek's prompt, where they are what
+    // is searched for.
+    let _stage = crash::stage("init: autopairs");
+    wp_autopairs::setup(wp_autopairs::Config {
+        ignore_filetypes: vec![wp_seek::FILETYPE.into()],
+        ..Default::default()
+    });
     // Big files skip what makes them slow; set before anything is opened.
     let _stage = crash::stage("init: bigfile");
     plugins::configs::bigfile::setup();
@@ -152,6 +159,7 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     let _stage = crash::stage("init: explorer");
     plugins::configs::explorer::setup();
     plugin_keymaps::explorer_keys()?;
+    keymaps::MAPPING.signal(keymaps::Key::AbstractExplorer);
     // Databases and message brokers (`:DB`, `:Conduit`).
     let _stage = crash::stage("init: conduit");
     plugins::configs::conduit::setup();

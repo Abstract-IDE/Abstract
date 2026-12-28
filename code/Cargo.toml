@@ -12,6 +12,7 @@ members = [
   "src/plugins/ab-nui/nvim-tests",
   "src/plugins/abspm",
   "src/plugins/autogood",
+  "src/plugins/autopairs",
   "src/plugins/bigfile",
   "src/plugins/bufdelete",
   "src/plugins/conduit",
@@ -54,6 +55,7 @@ wl_utils = { package = "abstract-utils", path = "./src/libs/utils" }
 wp_ui       = { package = "ab-nui", path = "./src/plugins/ab-nui" }
 wp_abspm    = { package = "abspm", path = "./src/plugins/abspm" }
 wp_autogood = { package = "abstract-autogood", path = "./src/plugins/autogood" }
+wp_autopairs = { package = "abstract-autopairs", path = "./src/plugins/autopairs" }
 wp_bigfile  = { package = "abstract-bigfile", path = "./src/plugins/bigfile" }
 wp_bufdelete = { package = "abstract-bufdelete", path = "./src/plugins/bufdelete" }
 wp_conduit  = { package = "abstract-conduit", path = "./src/plugins/conduit", default-features = false }
