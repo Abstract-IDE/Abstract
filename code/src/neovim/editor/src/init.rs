@@ -132,6 +132,10 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Detects each buffer's indentation; draws the indent guides.
     let _stage = crash::stage("init: indent");
     plugins::configs::indent::setup();
+    // Renames symbols through the language server.
+    let _stage = crash::stage("init: renamer");
+    wp_renamer::setup(Default::default());
+    plugin_keymaps::renamer_keys()?;
     // Keeps the cwd at the current file's project root.
     let _stage = crash::stage("init: root");
     wp_root::setup(Default::default());

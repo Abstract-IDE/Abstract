@@ -306,6 +306,18 @@ fn position_and_screen_pos() {
 }
 
 #[nvim_oxi::test]
+fn cell_of_a_character() {
+    let b = Buffer::scratch().unwrap();
+    b.set_lines(.., ["one", "héllo", "three"]).unwrap();
+    let w = Window::open(b, false, &float(10, 2)).unwrap();
+    assert_eq!(w.cell_of(1, 0).unwrap(), Some((2, 3)));
+    // By byte column: past the two-byte `é`.
+    assert_eq!(w.cell_of(2, 3).unwrap(), Some((3, 5)));
+    // Below the window's last line.
+    assert_eq!(w.cell_of(3, 0).unwrap(), None);
+}
+
+#[nvim_oxi::test]
 fn relative_win_and_cursor() {
     let first = Window::current();
     let b = Buffer::scratch().unwrap();

@@ -82,6 +82,9 @@ const CONDUIT: &[Key] = &[
 
 const NOTIFIER: &[Key] = &[key(&[N], "<Leader>Ln", "Notification history", wp_notifier::show_history)];
 
+/// Among the LSP keys (`lsp_config` in `keymaps.lua` has their group).
+const RENAMER: &[Key] = &[key(&[N], "<Leader>lR", "Rename symbol", wp_renamer::rename)];
+
 /// The window stays; another buffer takes its place.
 const BUFDELETE: &[Key] = &[
     key(&[N], "<M-q><M-q>", "Delete current buffer", || bufdelete(wp_bufdelete::delete)),
@@ -140,6 +143,10 @@ pub fn notifier_keys() -> wl_nvim::Result<()> {
 
 pub fn bufdelete_keys() -> wl_nvim::Result<()> {
     map("Bufdelete", BUFDELETE)
+}
+
+pub fn renamer_keys() -> wl_nvim::Result<()> {
+    map("Renamer", RENAMER)
 }
 
 pub fn window_keys() -> wl_nvim::Result<()> {

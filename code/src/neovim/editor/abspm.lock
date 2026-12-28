@@ -380,13 +380,6 @@ branch = "master"
 commit = "74b06c6c75e4eeb3108ec01852001636d85a932b"
 
 [[plugin]]
-name = "renamer.nvim"
-source = "https://github.com/filipdutescu/renamer.nvim.git"
-follows = "branch:master"
-branch = "master"
-commit = "1614d466df53899f11dd5395eaac3c09a275c384"
-
-[[plugin]]
 name = "rustaceanvim"
 source = "https://github.com/mrcjkb/rustaceanvim.git"
 follows = "^6"

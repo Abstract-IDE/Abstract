@@ -65,7 +65,6 @@ M.lsp_config = --@lsp_config
     { "<Leader>ln", function() vim.diagnostic.jump({ count = 1, on_jump = function(d) if d then vim.diagnostic.open_float() end end }) end,               desc = "Move to next diagnostic" },
     { "<Leader>lb", function() vim.diagnostic.jump({ count = -1, on_jump = function(d) if d then vim.diagnostic.open_float() end end }) end,              desc = "Move to previous diagnostic" },
     { "<Leader>lr", function() require('seek').open({ mode = 'references' }) end,                   nowait = true,                             desc = "References" },
-    { "<Leader>lR", function() require('renamer').rename({}) end,                                  desc = "Rename symbol" },
     {
         { "<Leader>lw",  group = _G.ABSTRACT_PLUGIN_GROUP.workspace },
         { "<Leader>lwa", function() vim.lsp.buf.add_workspace_folder() end,                       desc = "Add workspace folder" },

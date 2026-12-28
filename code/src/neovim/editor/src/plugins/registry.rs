@@ -70,7 +70,6 @@ pub fn plugins() -> Registry {
         "configs/fidget.lua",
         "configs/tiny-code-action.lua",
         "configs/goto-preview.lua" { MAPPING_SET: MAPPING.set_map_str(Key::GotoPreview) },
-        "configs/renamer.lua",
         "configs/trouble.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Trouble) },
         "configs/hovercraft.lua" { MAPPING: MAPPING.get_map(Key::Hovercraft) },
         // ── Languages ──

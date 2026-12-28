@@ -57,6 +57,7 @@ dependencies = [
  "abstract-explorer",
  "abstract-indent",
  "abstract-notifier",
+ "abstract-renamer",
  "abstract-root",
  "abstract-seek",
  "abstract-statusline",
@@ -193,6 +194,16 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "chrono",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-renamer"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
  "mlua",
  "neovim-rs",
 ]

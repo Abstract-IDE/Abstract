@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-renamer"
+description  = "Symbol renaming for Abstract: a prompt at the symbol, applied by the language server"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows and extmarks through neovim-rs (the C API); the prompt from
+# our UI library; mlua for the LSP client, which Neovim offers only to Lua.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

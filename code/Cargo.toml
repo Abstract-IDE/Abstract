@@ -19,6 +19,7 @@ members = [
   "src/plugins/explorer",
   "src/plugins/indent",
   "src/plugins/notifier",
+  "src/plugins/renamer",
   "src/plugins/root",
   "src/plugins/seek",
   "src/plugins/terminal",
@@ -60,6 +61,7 @@ wp_dashboard = { package = "abstract-dashboard", path = "./src/plugins/dashboard
 wp_explorer = { package = "abstract-explorer", path = "./src/plugins/explorer" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
 wp_notifier = { package = "abstract-notifier", path = "./src/plugins/notifier" }
+wp_renamer  = { package = "abstract-renamer", path = "./src/plugins/renamer" }
 wp_root     = { package = "abstract-root", path = "./src/plugins/root" }
 wp_seek     = { package = "abstract-seek", path = "./src/plugins/seek" }
 wp_statusline = { package = "abstract-statusline", path = "./src/plugins/statusline" }

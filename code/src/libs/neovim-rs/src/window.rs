@@ -588,4 +588,14 @@ impl Window {
     pub fn screen_pos(self) -> Result<(i64, i64)> {
         vimscript::call("win_screenpos", (self.id(),))
     }
+
+    /// The editor cell, 0-based `(row, col)`, that shows the character at
+    /// `(row, col)` of the window's buffer (1-based row, 0-based byte column,
+    /// as [`cursor`](Self::cursor)). `None` when it is out of view.
+    pub fn cell_of(self, row: usize, col: usize) -> Result<Option<(u32, u32)>> {
+        let at: crate::Dict = vimscript::call("screenpos", (self.id(), row as i64, col as i64 + 1))?;
+        // 1-based; 0 when it isn't on the screen.
+        let cell = |key: &str| u32::try_from(at.get_as::<i64>(key)?).ok()?.checked_sub(1);
+        Ok(cell("row").zip(cell("col")))
+    }
 }
