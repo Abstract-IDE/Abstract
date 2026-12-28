@@ -114,25 +114,11 @@ branch = "main"
 commit = "d2d6923c9b9e0e43f0b9b566f261a8b1ae016540"
 
 [[plugin]]
-name = "grapple.nvim"
-source = "https://github.com/cbochs/grapple.nvim.git"
-follows = "default"
-branch = "main"
-commit = "b41ddfc1c39f87f3d1799b99c2f0f1daa524c5f7"
-
-[[plugin]]
 name = "helpview.nvim"
 source = "https://github.com/OXY2DEV/helpview.nvim.git"
 follows = "default"
 branch = "main"
 commit = "06006b471890f19efeb199ffab5da49a2d624619"
-
-[[plugin]]
-name = "hop.nvim"
-source = "https://github.com/smoka7/hop.nvim.git"
-follows = "*"
-branch = "master"
-commit = "08ddca799089ab96a6d1763db0b8adc5320bf050"
 
 [[plugin]]
 name = "hovercraft.nvim"
@@ -205,13 +191,6 @@ branch = "main"
 commit = "ea65117cba18469d65d876fcb7c14fc740b748b4"
 
 [[plugin]]
-name = "mini.comment"
-source = "https://github.com/nvim-mini/mini.comment.git"
-follows = "*"
-tag = "v0.19.0"
-commit = "849c243e0fc5265c95e751cf8ece23f20daa4dd5"
-
-[[plugin]]
 name = "mini.icons"
 source = "https://github.com/nvim-mini/mini.icons.git"
 follows = "default"
@@ -224,13 +203,6 @@ source = "https://github.com/nvim-neotest/neotest.git"
 follows = "default"
 branch = "master"
 commit = "27bf921498043f7ecd821d6db68d05de244bbd02"
-
-[[plugin]]
-name = "neovim-session-manager"
-source = "https://github.com/Shatur/neovim-session-manager.git"
-follows = "default"
-branch = "master"
-commit = "ccc8e0d5fea5dbc72b7baf8b576e7e70b034f42d"
 
 [[plugin]]
 name = "noice.nvim"
@@ -310,13 +282,6 @@ branch = "master"
 commit = "21f5324bfac14e22ba26553caf69ec76ae8a7662"
 
 [[plugin]]
-name = "nvim-surround"
-source = "https://github.com/kylechui/nvim-surround.git"
-follows = "*"
-branch = "main"
-commit = "2e93e154de9ff326def6480a4358bfc149d5da2c"
-
-[[plugin]]
 name = "nvim-treesitter"
 source = "https://github.com/nvim-treesitter/nvim-treesitter.git"
 follows = "default"
@@ -329,13 +294,6 @@ source = "https://github.com/windwp/nvim-ts-autotag.git"
 follows = "default"
 branch = "main"
 commit = "1d0a655cbb22cfd01d489bf95e990b40d075b477"
-
-[[plugin]]
-name = "nvim-ts-context-commentstring"
-source = "https://github.com/JoosepAlviste/nvim-ts-context-commentstring.git"
-follows = "default"
-branch = "main"
-commit = "6141a40173c6efa98242dc951ed4b6f892c97027"
 
 [[plugin]]
 name = "nvim-web-devicons"

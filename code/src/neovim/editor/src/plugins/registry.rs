@@ -33,16 +33,11 @@ pub fn plugins() -> Registry {
         "configs/bqf.lua",
         "configs/flutter-tools.lua",
         "configs/rustaceanvim.lua",
-        "configs/mini_comment.lua" {
-            HOOK_SETUP: lua_section!("configs/ts-context-commentstring.lua", "setup"),
-        },
         "configs/mdkite.lua",
         "configs/neotest.lua",
         // ── Debugging ──
         "configs/dap.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Dap) },
         // ── Editing ──
-        "configs/surround.lua",
-        "configs/hop.lua" { MAPPING: MAPPING.get_map(Key::Hop) },
         "configs/luasnip.lua",
         "configs/ts-autotag.lua",
         "configs/colorizer.lua",
@@ -51,8 +46,6 @@ pub fn plugins() -> Registry {
         "configs/oil.lua" { MAPPING: MAPPING.get_map(Key::Oil) },
         "configs/dropbar-nvim.lua",
         "configs/tabby.lua",
-        "configs/grapple.lua",
-        "configs/session-manager.lua" { MAPPING_SET: MAPPING.set_map_str(Key::SessionManager) },
         "configs/csvview.lua",
         // ── Git ──
         "configs/gitsigns.lua",

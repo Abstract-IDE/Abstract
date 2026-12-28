@@ -11,7 +11,7 @@ Abstract's status line, in Rust (a port of abstract-line):
   to the working directory or `~`, directories shortened to their first
   letter), a lock for read-only and a mark for modified buffers, the file's
   size, the Python virtualenv (`$VIRTUAL_ENV`), the git branch with
-  added / changed / removed counts (from gitsigns), grapple's tag.
+  added / changed / removed counts (from gitsigns), grapple's tags.
 - **Middle**: diagnostic counts and the language servers attached (minus
   `hidden_clients`).
 - **Right**: `searchcount()` while a search is highlighted, and the cursor's
@@ -19,9 +19,9 @@ Abstract's status line, in Rust (a port of abstract-line):
 
 It is `'statusline'` = `%!v:lua.require'statusline'.render()`: Neovim asks for
 it on (almost) every redraw. The window it is for is read through the C API;
-what only Lua has (language servers, diagnostics, grapple) is cached per
+what only Lua has (language servers, diagnostics) is cached per
 buffer and dropped when it changes (`LspAttach`, `LspDetach`,
-`DiagnosticChanged`, grapple's events, `DirChanged`).
+`DiagnosticChanged`).
 
 ## Floats it ignores
 

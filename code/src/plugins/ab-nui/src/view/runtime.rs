@@ -1160,7 +1160,7 @@ fn on_wheel(popup: &Popup, extras: &Extras, key: &str, rows: i32, cols: i32) {
         },
         // Not ours: let Neovim scroll whatever is there.
         WheelTarget::Other if !extras.modal.get() => {
-            wl_nvim::editor::feedkeys(&wl_nvim::editor::replace_termcodes(key), "n", false);
+            wl_nvim::editor::feed(key, "n");
         },
         WheelTarget::Other => {},
     }

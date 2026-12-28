@@ -136,6 +136,16 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     wp_bufdelete::setup();
     plugin_keymaps::bufdelete_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractBufdelete);
+    plugin_keymaps::comment_keys()?;
+    // Tags on files, a key away.
+    let _stage = crash::stage("init: grapple");
+    wp_grapple::setup(Default::default());
+    plugin_keymaps::grapple_keys()?;
+    keymaps::MAPPING.signal(keymaps::Key::AbstractGrapple);
+    // Jumps to any word on the screen.
+    let _stage = crash::stage("init: hop");
+    wp_hop::setup(Default::default());
+    plugin_keymaps::hop_keys()?;
     // Detects each buffer's indentation; draws the indent guides.
     let _stage = crash::stage("init: indent");
     plugins::configs::indent::setup();
@@ -146,6 +156,14 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Keeps the cwd at the current file's project root.
     let _stage = crash::stage("init: root");
     wp_root::setup(Default::default());
+    // Saves what is open in a directory on the way out.
+    let _stage = crash::stage("init: session");
+    wp_session::setup(Default::default());
+    plugin_keymaps::session_keys()?;
+    keymaps::MAPPING.signal(keymaps::Key::AbstractSession);
+    // Adds, changes and deletes brackets, quotes and tags around a text.
+    let _stage = crash::stage("init: surround");
+    wp_surround::setup(Default::default());
     // How much of the editor shows through behind the terminal (percent).
     let _stage = crash::stage("init: terminal");
     let backdrop = Some(wp_ui::widget::Backdrop { blend: 25 });

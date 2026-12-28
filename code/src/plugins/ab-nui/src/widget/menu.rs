@@ -45,7 +45,10 @@ pub struct Menu<T: Clone + 'static> {
     popup: Popup,
     items: Vec<MenuItem<T>>,
     selected: Signal<usize>,
+    keys: Vec<(String, ItemAction<T>)>,
 }
+
+type ItemAction<T> = Rc<dyn Fn(usize, T)>;
 
 impl<T: Clone + 'static> Menu<T> {
     /// Build a menu over `items`. Does not open it yet.
@@ -68,7 +71,16 @@ impl<T: Clone + 'static> Menu<T> {
         let width = items.iter().map(|i| display_width(&i.label) as u32 + 2).max().unwrap_or(0);
         popup.set_fit_margin(2);
         popup.set_content_size((width, items.len() as u32))?;
-        Ok(Self { popup, items, selected: Signal::new(0) })
+        Ok(Self { popup, items, selected: Signal::new(0), keys: Vec::new() })
+    }
+
+    /// Another key that ends the menu on an item: `f` is called with the
+    /// selected one (its index and value) once the menu has closed, in place
+    /// of [`open`](Self::open)'s `on_done`. To keep choosing, open another
+    /// menu from it, [`selected`](Self::selected) set to where this one was.
+    pub fn on_item(mut self, key: impl Into<String>, f: impl Fn(usize, T) + 'static) -> Self {
+        self.keys.push((key.into(), Rc::new(f)));
+        self
     }
 
     /// The reactive index of the highlighted item.
@@ -142,7 +154,7 @@ impl<T: Clone + 'static> Menu<T> {
         }
 
         let count = self.items.len();
-        let values: Vec<T> = self.items.into_iter().map(|i| i.value).collect();
+        let values: Rc<Vec<T>> = Rc::new(self.items.into_iter().map(|i| i.value).collect());
 
         // ...and the other way round: wherever the cursor goes, the selection
         // follows.
@@ -175,8 +187,20 @@ impl<T: Clone + 'static> Menu<T> {
 
         // Exactly once: whichever way the menu ends first wins.
         let fired = Rc::new(Cell::new(false));
+        for (key, action) in self.keys {
+            let (popup, sel) = (self.popup.clone(), self.selected.clone());
+            let (fired, values) = (fired.clone(), values.clone());
+            self.popup.on_key("n", &key, move || {
+                let idx = popup.cursor_row().unwrap_or_else(|| sel.get_untracked());
+                let Some(value) = values.get(idx).cloned() else { return };
+                if !fired.replace(true) {
+                    popup.close();
+                    action(idx, value);
+                }
+            })?;
+        }
         let finish: Rc<dyn Fn(Option<usize>)> = {
-            let popup = self.popup.clone();
+            let (popup, fired) = (self.popup.clone(), fired.clone());
             Rc::new(move |idx: Option<usize>| {
                 if fired.replace(true) {
                     return;

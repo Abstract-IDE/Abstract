@@ -100,12 +100,6 @@ M.trouble = --@trouble
 }
 --@end
 
-M.hop = --@hop
-{
-    { "f", "<CMD>lua require'hop'.hint_words()<CR>", desc = "Jump anywhere" },
-}
---@end
-
 M.goto_preview = --@goto_preview
 {
     { "<Leader>lp",  group = _G.ABSTRACT_PLUGIN_GROUP.preview },
@@ -223,35 +217,17 @@ M.dap = --@dap
 }
 --@end
 
-M.grapple = --@grapple
+M.abstract_grapple = --@abstract_grapple
 {
-    { "<Leader>g",  group = _G.ABSTRACT_PLUGIN_GROUP.go },
-    { "<Leader>gt", "<CMD> Grapple open_tags<CR>",      desc = "Show tags" },
-    { "<Leader>gl", "<CMD> Grapple open_loaded<CR>",    desc = "Show loaded" },
-    { "<Leader>gs", "<CMD> Grapple open_scopes<CR>",    desc = "Show scopes" },
-    { "<Leader>ga", "<CMD> Grapple toggle<CR>",         desc = "Tag /toggle" },
-    { "<Leader>gk", "<CMD> Grapple toggle_tags<CR>",    desc = "Tags /toggle" },
-    { "<Leader>gK", "<CMD> Grapple toggle_scopes<CR>",  desc = "Scopes /toggle" },
-    { "<Leader>gn", "<CMD> Grapple cycle forward<CR>",  desc = "Goto next tag" },
-    { "<Leader>gp", "<CMD> Grapple cycle backward<CR>", desc = "Goto previous tag" },
-    { "<M-1>",      "<CMD> Grapple select index=1<CR>", desc = "Grapple select 1" },
-    { "<M-2>",      "<CMD> Grapple select index=2<CR>", desc = "Grapple select 2" },
-    { "<M-3>",      "<CMD> Grapple select index=3<CR>", desc = "Grapple select 3" },
-    { "<M-4>",      "<CMD> Grapple select index=4<CR>", desc = "Grapple select 4" },
-    { "<M-5>",      "<CMD> Grapple select index=5<CR>", desc = "Grapple select 5" },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<Leader>g", group = _G.ABSTRACT_PLUGIN_GROUP.go },
 }
 --@end
 
-M.session_manager = --@session_manager
+M.abstract_session = --@abstract_session
 {
-    { "<Leader>ms",  group = _G.ABSTRACT_PLUGIN_GROUP.session },
-    { "<Leader>mS",  ":SessionManager available_commands<CR>",         desc = "Session commands" },
-    { "<Leader>msc", ":SessionManager available_commands<CR>",         desc = "Session commands" },
-    { "<Leader>msl", ":SessionManager load_session<CR>",               desc = "Load sessions" },
-    { "<Leader>msL", ":SessionManager load_current_dir_session<CR>",   desc = "Load current dir session" },
-    { "<Leader>mss", ":SessionManager save_current_session<CR>",       desc = "Save current session" },
-    { "<Leader>msd", ":SessionManager delete_session<CR>",             desc = "Delete sessions" },
-    { "<Leader>msD", ":SessionManager delete_current_dir_session<CR>", desc = "Delete current dir sessions" },
+    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
+    { "<Leader>ms", group = _G.ABSTRACT_PLUGIN_GROUP.session },
 }
 --@end
 

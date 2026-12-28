@@ -73,6 +73,8 @@ vim.g.ABSTRACT_PM_INSTALL_HOME = {plugins}
 vim.g.ABSTRACT_TREESITTER_HOME = {treesitter}
 package.cpath = package.cpath .. ";" .. {lib} .. "/?.{ext}"
 require("libabstract")
+-- Not into the sessions of whoever runs this.
+require("session").setup({{ autosave = false }})
 
 local function scenario()
   -- A highlighted search, so the status line counts matches (it reads the

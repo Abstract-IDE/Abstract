@@ -30,6 +30,7 @@
 //! | [`highlight`] | highlight groups: define, link, read ([`Highlight`])    |
 //! | [`autocmd`]   | [`Autocmd`], [`Augroup`]                                |
 //! | [`keymap`]    | mappings to keys or Rust callbacks                      |
+//! | [`operator`]  | operators of our own, repeated by `.`                   |
 //! | [`command`]   | user [`Command`]s                                       |
 //! | [`vimscript`] | Ex commands, vimscript functions, expressions           |
 //! | [`editor`]    | mode, input, messages, variables, runtime paths         |
@@ -50,6 +51,7 @@ pub mod extmark;
 pub mod highlight;
 pub mod keymap;
 pub mod lua;
+pub mod operator;
 pub mod option;
 pub mod tabpage;
 pub mod value;
@@ -64,6 +66,7 @@ pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};
 pub use highlight::Highlight;
 pub use keymap::{KeymapOpts, Mode};
+pub use operator::MotionKind;
 pub use option::Scope;
 pub use tabpage::TabPage;
 pub use value::{Dict, FromValue, IntoArgs, IntoValue, Value};

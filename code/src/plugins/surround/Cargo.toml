@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-surround"
+description  = "Adding, changing and deleting what surrounds a text, for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# The operator, the text and the prompts through neovim-rs; the highlight from
+# our UI library; mlua for `require("surround")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

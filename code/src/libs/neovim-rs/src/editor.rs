@@ -40,7 +40,23 @@ pub fn feedkeys(keys: &str, mode: &str, escape_special: bool) {
     api::feedkeys(&keys, &mode, escape_special);
 }
 
-/// `<>` notation (`"<CR>"`) to the raw keys [`feedkeys`] takes.
+/// Feed keys in `<>` notation (`"<Left>"`; `<lt>` is a `<`) into the
+/// typeahead; `mode` as for [`feedkeys`].
+pub fn feed(keys: &str, mode: &str) {
+    // Never a Rust string in between: special keys aren't UTF-8.
+    let keys = api::replace_termcodes(keys, true, true, true);
+    api::feedkeys(&keys, &nvim_oxi::String::from(mode), false);
+}
+
+/// Wait for a key, and return it in `<>` notation (`"a"`, `"<Esc>"`,
+/// `"<lt>"`), which [`feed`] takes; the cursor stays where it is. `None`
+/// when interrupted (`<C-c>`). Redraw first to show what was just changed.
+pub fn getkey() -> Option<String> {
+    crate::vimscript::eval("keytrans(getcharstr(-1, {'cursor': 'keep'}))").ok()
+}
+
+/// `<>` notation (`"<CR>"`) to the raw keys [`feedkeys`] takes. Only for
+/// keys that are characters: for special ones (`<Left>`), [`feed`].
 pub fn replace_termcodes(keys: &str) -> String {
     api::replace_termcodes(keys, true, false, true).to_string_lossy().into_owned()
 }

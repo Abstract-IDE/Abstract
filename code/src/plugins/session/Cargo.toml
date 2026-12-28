@@ -1,0 +1,17 @@
+[package]
+name         = "abstract-session"
+description  = "Sessions for Abstract: what was open in a directory, saved on the way out and loaded again"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers and `:mksession` through neovim-rs; the picker is Seek's; mlua for
+# `require("session")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }
+wp_seek  = { workspace = true }

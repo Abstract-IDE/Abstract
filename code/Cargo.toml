@@ -18,13 +18,17 @@ members = [
   "src/plugins/conduit",
   "src/plugins/dashboard",
   "src/plugins/explorer",
+  "src/plugins/grapple",
+  "src/plugins/hop",
   "src/plugins/indent",
   "src/plugins/notifier",
   "src/plugins/renamer",
   "src/plugins/root",
   "src/plugins/seek",
+  "src/plugins/session",
   "src/plugins/terminal",
   "src/plugins/statusline",
+  "src/plugins/surround",
   "src/plugins/whitespace",
   "src/plugins/window",
 ]
@@ -61,12 +65,16 @@ wp_bufdelete = { package = "abstract-bufdelete", path = "./src/plugins/bufdelete
 wp_conduit  = { package = "abstract-conduit", path = "./src/plugins/conduit", default-features = false }
 wp_dashboard = { package = "abstract-dashboard", path = "./src/plugins/dashboard" }
 wp_explorer = { package = "abstract-explorer", path = "./src/plugins/explorer" }
+wp_grapple  = { package = "abstract-grapple", path = "./src/plugins/grapple" }
+wp_hop      = { package = "abstract-hop", path = "./src/plugins/hop" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
 wp_notifier = { package = "abstract-notifier", path = "./src/plugins/notifier" }
 wp_renamer  = { package = "abstract-renamer", path = "./src/plugins/renamer" }
 wp_root     = { package = "abstract-root", path = "./src/plugins/root" }
 wp_seek     = { package = "abstract-seek", path = "./src/plugins/seek" }
+wp_session  = { package = "abstract-session", path = "./src/plugins/session" }
 wp_statusline = { package = "abstract-statusline", path = "./src/plugins/statusline" }
+wp_surround = { package = "abstract-surround", path = "./src/plugins/surround" }
 wp_terminal = { package = "abstract-terminal", path = "./src/plugins/terminal" }
 wp_whitespace = { package = "abstract-whitespace", path = "./src/plugins/whitespace" }
 wp_window   = { package = "abstract-window", path = "./src/plugins/window" }

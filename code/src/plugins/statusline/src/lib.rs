@@ -8,9 +8,7 @@
 //! has is cached per buffer and dropped when it changes:
 //!
 //! - language servers and diagnostic counts: `LspAttach`, `LspDetach`,
-//!   `DiagnosticChanged`;
-//! - grapple's status: its `User GrappleUpdate` / `GrappleScopeChanged`,
-//!   and `DirChanged`.
+//!   `DiagnosticChanged`.
 //!
 //! `searchcount()` is kept for as long as the pattern, cursor and text stay
 //! the same.
@@ -57,17 +55,6 @@ return function(buf)
 end
 "#;
 
-/// grapple's status for the current buffer; `nil` when grapple isn't loaded
-/// (it isn't loaded for us).
-const GRAPPLE_LUA: &str = r#"
-return function()
-    local grapple = package.loaded.grapple
-    if not grapple then return nil end
-    local ok, status = pcall(grapple.statusline)
-    return ok and status or nil
-end
-"#;
-
 /// `searchcount()`'s answer for a pattern at a cursor in a buffer state.
 #[derive(Clone, PartialEq, Eq)]
 struct SearchKey {
@@ -80,10 +67,8 @@ struct SearchKey {
 struct State {
     config: Config,
     lsp: HashMap<Buffer, Lsp>,
-    grapple: HashMap<Buffer, Option<String>>,
     search: Option<(SearchKey, Search)>,
     lsp_fn: Function,
-    grapple_fn: Function,
     home: String,
     /// The last regular (non-floating) window drawn for, and the mode then:
     /// what the line keeps showing while a float has the cursor.
@@ -137,7 +122,6 @@ pub fn render() -> String {
 fn try_setup(config: Config) -> wl_nvim::Result<()> {
     let l = lua::lua();
     let lsp_fn: Function = l.load(LSP_LUA).eval()?;
-    let grapple_fn: Function = l.load(GRAPPLE_LUA).eval()?;
     let home = std::env::var("HOME").unwrap_or_default();
     STATE.with(|s| {
         let mut s = s.borrow_mut();
@@ -146,18 +130,7 @@ fn try_setup(config: Config) -> wl_nvim::Result<()> {
                 state.config = config;
                 state.lsp.clear();
             },
-            None => {
-                *s = Some(State {
-                    config,
-                    lsp: HashMap::new(),
-                    grapple: HashMap::new(),
-                    search: None,
-                    lsp_fn,
-                    grapple_fn,
-                    home,
-                    last: None,
-                })
-            },
+            None => *s = Some(State { config, lsp: HashMap::new(), search: None, lsp_fn, home, last: None }),
         }
     });
 
@@ -194,19 +167,9 @@ fn autocmds() -> wl_nvim::Result<()> {
         });
     })?;
 
-    Autocmd::new(["User"])
-        .pattern("GrappleUpdate,GrappleScopeChanged")
-        .group(group)
-        .create(|_| forget_grapple(None))?;
-    Autocmd::new(["DirChanged"]).group(group).create(|_| forget_grapple(None))?;
-    Autocmd::new(["BufFilePost"])
-        .group(group)
-        .create(|args: AutocmdArgs| forget_grapple(Some(args.buf)))?;
-
     Autocmd::new(["BufWipeout"]).group(group).create(|args: AutocmdArgs| {
         with_state(|s| {
             s.lsp.remove(&args.buf);
-            s.grapple.remove(&args.buf);
         });
     })?;
     Ok(())
@@ -214,13 +177,6 @@ fn autocmds() -> wl_nvim::Result<()> {
 
 fn forget_lsp(buf: Buffer) {
     with_state(|s| s.lsp.remove(&buf));
-}
-
-fn forget_grapple(buf: Option<Buffer>) {
-    with_state(|s| match buf {
-        Some(buf) => drop(s.grapple.remove(&buf)),
-        None => s.grapple.clear(),
-    });
 }
 
 /// Redraw the status lines, unless Neovim is quitting: a callback scheduled
@@ -294,7 +250,7 @@ fn try_render() -> wl_nvim::Result<String> {
         size: std::fs::metadata(&name).ok().filter(|m| m.is_file()).map(|m| m.len()),
         venv: std::env::var("VIRTUAL_ENV").ok().as_deref().and_then(components::venv_name).map(str::to_string),
         git: git(buf),
-        grapple: grapple(win, buf),
+        grapple: wp_grapple::status(&name),
         lsp: lsp(buf),
         search: search(win, buf, cursor),
         pos: (cursor.0, count, cursor.1 + 1),
@@ -356,18 +312,6 @@ fn in_window<T: 'static>(win: Window, f: impl FnOnce() -> Option<T> + 'static) -
     })
     .ok()?;
     out.take()
-}
-
-/// grapple's status for `buf`, from the cache or Lua; `None` while grapple
-/// isn't loaded (not cached, so it shows once it is).
-fn grapple(win: Window, buf: Buffer) -> Option<String> {
-    if let Some(hit) = with_state(|s| s.grapple.get(&buf).cloned()).flatten() {
-        return hit;
-    }
-    let f = with_state(|s| s.grapple_fn.clone())?;
-    let status = in_window(win, move || f.call::<Option<String>>(()).ok().flatten())?;
-    with_state(|s| s.grapple.insert(buf, Some(status.clone())));
-    Some(status)
 }
 
 /// The matches of the last search while they are highlighted.

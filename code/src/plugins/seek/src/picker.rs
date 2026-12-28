@@ -112,6 +112,11 @@ impl<T: Clone + 'static> Picker<T> {
                 if fired.replace(true) {
                     return;
                 }
+                // Leave the prompt's insert mode before answering, not after:
+                // it moves the cursor back one, in what the answer opened.
+                if idx.is_some() && nvim::mode().starts_with('i') {
+                    let _ = wp_ui::lua::cmd("stopinsert");
+                }
                 let (surface, on_done) = (surface.clone(), on_done.clone());
                 let value = idx.and_then(|i| values.get(i).cloned());
                 let _ = nvim::schedule(move || {

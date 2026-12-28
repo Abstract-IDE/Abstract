@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-hop"
+description  = "Jump to any word on the screen by typing its label, for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# The window, the labels (extmarks) and the keys typed through neovim-rs;
+# mlua for `require("hop")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

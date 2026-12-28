@@ -10,10 +10,11 @@ rust-version = { workspace = true }
 [dependencies]
 # Rendered on (almost) every redraw: buffers, windows, options and
 # variables are read through neovim-rs (the C API). Lua is only for what
-# exists only there (LSP clients, diagnostics, grapple), and those are
+# exists only there (LSP clients, diagnostics), and those are
 # cached per buffer. File icons come from our UI library.
 wl_nvim = { workspace = true }
 wp_ui   = { workspace = true }
+wp_grapple = { workspace = true }
 mlua    = { workspace = true }
 tracing = { workspace = true }
 wl_utils = { workspace = true }

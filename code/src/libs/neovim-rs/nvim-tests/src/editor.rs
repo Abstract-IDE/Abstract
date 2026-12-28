@@ -63,6 +63,19 @@ fn strwidth_empty() {
 }
 
 #[nvim_oxi::test]
+fn feed_special_keys() {
+    editor::feed("iac<Left>b<lt><Esc>", "nx");
+    assert_eq!(wl_nvim::Buffer::current().line(0).unwrap().as_deref(), Some("ab<c"));
+}
+
+#[nvim_oxi::test]
+fn getkey_reads_special_keys() {
+    editor::feed("a<lt><Left>é", "n");
+    let keys: Vec<_> = (0..4).map(|_| editor::getkey().unwrap()).collect();
+    assert_eq!(keys, ["a", "<lt>", "<Left>", "é"]);
+}
+
+#[nvim_oxi::test]
 fn replace_termcodes() {
     assert_eq!(editor::replace_termcodes("<CR>"), "\r");
     assert_eq!(editor::replace_termcodes("<Esc>"), "\x1b");

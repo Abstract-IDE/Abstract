@@ -36,7 +36,7 @@ Abstract's items (`src/neovim/editor/src/plugins/configs/dashboard.rs`):
 | --- | ------------ | ---- |
 | `n` | New File     | `:ene \| startinsert` |
 | `r` | Recent Files | Seek, recent files |
-| `s` | Sessions     | `:SessionManager load_session` |
+| `s` | Sessions     | `:AbstractSession` |
 | `f` | Find File    | Seek, files |
 | `g` | Find Text    | Seek, grep |
 | `L` | Plugins      | `:Abspm` |

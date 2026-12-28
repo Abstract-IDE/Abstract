@@ -8,6 +8,7 @@ mod extmark;
 mod highlight;
 mod keymap;
 mod lua;
+mod operator;
 mod option;
 mod tabpage;
 mod value;

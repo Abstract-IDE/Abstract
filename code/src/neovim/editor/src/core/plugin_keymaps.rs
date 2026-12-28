@@ -82,6 +82,34 @@ const CONDUIT: &[Key] = &[
 
 const NOTIFIER: &[Key] = &[key(&[N], "<Leader>Ln", "Notification history", wp_notifier::show_history)];
 
+const HOP: &[Key] = &[key(&[N], "f", "Jump anywhere", wp_hop::words)];
+
+const GRAPPLE: &[Key] = &[
+    key(&[N], "<Leader>gt", "Show tags", wp_grapple::tags),
+    key(&[N], "<Leader>gl", "Show everywhere with tags", wp_grapple::loaded),
+    key(&[N], "<Leader>gs", "Show scopes", wp_grapple::scopes),
+    key(&[N], "<Leader>ga", "Tag /toggle", wp_grapple::toggle),
+    key(&[N], "<Leader>gk", "Tags /toggle", wp_grapple::toggle_tags),
+    key(&[N], "<Leader>gK", "Scopes /toggle", wp_grapple::toggle_scopes),
+    key(&[N], "<Leader>gn", "Goto next tag", || wp_grapple::cycle(true)),
+    key(&[N], "<Leader>gp", "Goto previous tag", || wp_grapple::cycle(false)),
+    key(&[N], "<M-1>", "Goto tag 1", || wp_grapple::select(1)),
+    key(&[N], "<M-2>", "Goto tag 2", || wp_grapple::select(2)),
+    key(&[N], "<M-3>", "Goto tag 3", || wp_grapple::select(3)),
+    key(&[N], "<M-4>", "Goto tag 4", || wp_grapple::select(4)),
+    key(&[N], "<M-5>", "Goto tag 5", || wp_grapple::select(5)),
+];
+
+const SESSION: &[Key] = &[
+    key(&[N], "<Leader>mS", "Session commands", wp_session::actions),
+    key(&[N], "<Leader>msc", "Session commands", wp_session::actions),
+    key(&[N], "<Leader>msl", "Load sessions", wp_session::pick),
+    key(&[N], "<Leader>msL", "Load current dir session", wp_session::load_here),
+    key(&[N], "<Leader>mss", "Save current session", wp_session::save),
+    key(&[N], "<Leader>msd", "Delete sessions", wp_session::delete),
+    key(&[N], "<Leader>msD", "Delete current dir session", wp_session::delete_here),
+];
+
 /// Among the LSP keys (`lsp_config` in `keymaps.lua` has their group).
 const RENAMER: &[Key] = &[key(&[N], "<Leader>lR", "Rename symbol", wp_renamer::rename)];
 
@@ -147,6 +175,25 @@ pub fn bufdelete_keys() -> wl_nvim::Result<()> {
 
 pub fn renamer_keys() -> wl_nvim::Result<()> {
     map("Renamer", RENAMER)
+}
+
+pub fn hop_keys() -> wl_nvim::Result<()> {
+    map("Hop", HOP)
+}
+
+pub fn grapple_keys() -> wl_nvim::Result<()> {
+    map("Grapple", GRAPPLE)
+}
+
+pub fn session_keys() -> wl_nvim::Result<()> {
+    map("Session", SESSION)
+}
+
+/// Commenting is Neovim's own (`gc`, `gcc`): by the language at the cursor,
+/// embedded ones included. `cc` is `gcc`, in reach of one finger.
+pub fn comment_keys() -> wl_nvim::Result<()> {
+    let opts = KeymapOpts { noremap: false, desc: Some("Comment line /toggle".into()), ..Default::default() };
+    keymap::set(N, "cc", "gcc", &opts)
 }
 
 pub fn window_keys() -> wl_nvim::Result<()> {

@@ -23,8 +23,8 @@ pub struct Line {
     /// `$VIRTUAL_ENV`'s name.
     pub venv: Option<String>,
     pub git: Option<Git>,
-    /// grapple's status (`None`: grapple isn't loaded).
-    pub grapple: Option<String>,
+    /// grapple's tags at a glance; empty when there are none.
+    pub grapple: String,
     pub lsp: Option<Lsp>,
     pub search: Option<Search>,
     /// Cursor line (1-based), line count, byte column (1-based).
@@ -137,11 +137,6 @@ pub fn venv_name(path: &str) -> Option<&str> {
     path.rsplit('/').find(|p| !p.is_empty())
 }
 
-/// grapple's status, or nothing when it is just its icon (no tags).
-pub fn grapple_display(status: &str) -> &str {
-    if status.trim() == "\u{f06e2}" { "" } else { status }
-}
-
 fn group(out: &mut String, group: &str, text: &str) {
     let _ = write!(out, "%#{group}#{text}%*");
 }
@@ -187,8 +182,8 @@ pub fn render(line: &Line) -> String {
         }
     }
 
-    if let Some(status) = &line.grapple {
-        group(&mut out, hl::FILENAME, &format!(" {}", escape(grapple_display(status))));
+    if !line.grapple.is_empty() {
+        group(&mut out, hl::FILENAME, &format!(" {}", escape(&line.grapple)));
     }
 
     // Middle: diagnostics and language servers.
@@ -275,11 +270,9 @@ mod tests {
     }
 
     #[test]
-    fn venv_and_grapple() {
+    fn venv() {
         assert_eq!(venv_name("/a/b/.venv"), Some(".venv"));
         assert_eq!(venv_name("/a/b/env/"), Some("env"));
-        assert_eq!(grapple_display("\u{f06e2} "), "");
-        assert_eq!(grapple_display("\u{f06e2}  [1] "), "\u{f06e2}  [1] ");
     }
 
     #[test]

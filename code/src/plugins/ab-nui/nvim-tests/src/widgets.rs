@@ -793,3 +793,22 @@ fn spinner_widget_repaints_each_tick() {
     assert_eq!(hl_at(buf2, 0, 0).as_deref(), Some("Title"));
     st.stop();
 }
+
+#[nvim_oxi::test]
+fn a_menu_key_on_an_item_ends_it() {
+    setup();
+    let done = Rc::new(RefCell::new(Vec::<String>::new()));
+    let (keyed, chosen) = (done.clone(), done.clone());
+    let items = ["one", "two", "three"].map(|l| MenuItem::new(l, l));
+    let menu = Menu::new(items.into(), MenuOptions::default()).unwrap().on_item("dd", move |i, v| {
+        keyed.borrow_mut().push(format!("dd {i} {v}"));
+    });
+    menu.selected().set(1);
+    let popup = menu.popup().clone();
+    menu.open(move |c| chosen.borrow_mut().push(format!("done {c:?}"))).unwrap();
+    feed("jdd");
+    assert!(!popup.is_open());
+    // In place of the answer, not besides it.
+    assert!(!wait(100, || false));
+    assert_eq!(*done.borrow(), ["dd 2 three"]);
+}

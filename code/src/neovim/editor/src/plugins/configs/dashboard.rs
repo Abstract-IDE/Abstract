@@ -15,7 +15,7 @@ pub fn setup() {
         items: vec![
             Item::new("\u{f0f6}", "New File", "n", Action::command("ene | startinsert")),
             Item::new("\u{f0c5}", "Recent Files", "r", seek(Seek::Recent)),
-            Item::new("\u{e348}", "Sessions", "s", Action::command("SessionManager load_session")),
+            Item::new("\u{e348}", "Sessions", "s", Action::run(wp_session::pick)),
             Item::new("\u{f002}", "Find File", "f", seek(Seek::Files)),
             Item::new("\u{f022}", "Find Text", "g", seek(Seek::Grep)),
             Item::new("\u{f04b2}", "Plugins", "L", Action::command("Abspm")),

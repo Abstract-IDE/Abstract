@@ -56,12 +56,16 @@ dependencies = [
  "abstract-dashboard",
  "abstract-db",
  "abstract-explorer",
+ "abstract-grapple",
+ "abstract-hop",
  "abstract-indent",
  "abstract-notifier",
  "abstract-renamer",
  "abstract-root",
  "abstract-seek",
+ "abstract-session",
  "abstract-statusline",
+ "abstract-surround",
  "abstract-terminal",
  "abstract-utils",
  "abstract-whitespace",
@@ -187,6 +191,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-grapple"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-db",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-hop"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
 name = "abstract-indent"
 version = "0.1.0"
 dependencies = [
@@ -248,14 +273,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-session"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-seek",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
 name = "abstract-statusline"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-grapple",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "tracing",
+]
+
+[[package]]
+name = "abstract-surround"
 version = "0.1.0"
 dependencies = [
  "ab-nui",
  "abstract-utils",
  "mlua",
  "neovim-rs",
- "tracing",
 ]
 
 [[package]]

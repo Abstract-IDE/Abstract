@@ -1,0 +1,17 @@
+[package]
+name         = "abstract-grapple"
+description  = "Tags on the files a project is worked on in, a key away, for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers and windows through neovim-rs; the list from our UI library; the tags
+# kept in the shared SQLite database; mlua for `require("grapple")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }
+wl_db    = { workspace = true }
