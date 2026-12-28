@@ -177,6 +177,9 @@ selection.
 The filter matches with Seek's fuzzy syntax: letters in order, smart case,
 `'exact`, `^start`, `end$`, `!not`.
 
+Prompts and menus (add, rename, copy, move, delete, yank) open next to the row
+they are about; `<Tab>`/`<S-Tab>` go through a menu's options, as `j`/`k` do.
+
 The prompts (filter, add, rename, copy, move) are edited the Vim way. They
 open in insert mode. `<Esc>` goes to normal mode, where motions, `d`, `c`,
 `x`, visual mode and `i`/`a` work as in a buffer. The filter follows every

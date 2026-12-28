@@ -11,11 +11,15 @@ use crate::geometry::{Position, Size};
 use crate::nvim::BufferExt;
 use crate::nvim::{self, Border, TitlePos};
 use crate::reactive::Signal;
+use crate::text::display_width;
 use crate::widget::popup::{Popup, PopupOptions};
 
 /// Configuration for an [`Input`].
 pub struct InputOptions {
     pub title: Option<String>,
+    /// Its width (the height is always one row).
+    /// [`Dim::Fit`](crate::geometry::Dim::Fit) fits the title, and the
+    /// initial text with some room to type.
     pub width: Size,
     pub position: Position,
     pub border: Border,
@@ -39,6 +43,9 @@ impl Default for InputOptions {
         }
     }
 }
+
+/// Room to type after the initial text, in an input sized to fit.
+const TYPING_ROOM: u32 = 10;
 
 /// A callback invoked with the current text on every edit.
 type ChangeHandler = Rc<dyn Fn(&str)>;
@@ -68,6 +75,7 @@ impl Input {
             ..Default::default()
         })?;
         let initial = opts.initial.replace("\r\n", " ").replace(['\n', '\r'], " ");
+        popup.set_content_size((display_width(&initial) as u32 + TYPING_ROOM, 1))?;
         Ok(Self { popup, value: Signal::new(initial), on_change: None, vim_modes: opts.vim_modes })
     }
 

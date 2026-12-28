@@ -19,10 +19,11 @@ use std::rc::Rc;
 use crate::error::{Error, Result};
 use crate::geometry::{Bounds, Position, Rect, Size};
 use crate::nvim::{
-    self, Border, Buffer, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt, WindowOptions,
+    self, Border, Buffer, BufferExt, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt,
+    WindowOptions,
 };
 use crate::reactive::{EffectHandle, effect};
-use crate::text::Line;
+use crate::text::{Line, display_width};
 use crate::widget::backdrop::Backdrop;
 
 /// What kind of window hosts the popup's buffer.
@@ -60,6 +61,10 @@ pub struct PopupOptions {
     pub footer_pos: TitlePos,
     pub focusable: bool,
     pub enter: bool,
+    /// Display only: the user cannot edit the text (help, details, lists),
+    /// while the popup's own painting still works. Not for a buffer handed in
+    /// with [`Popup::with_buffer`], whose options are the caller's.
+    pub locked: bool,
     pub zindex: u32,
     pub minimal: bool,
     /// Whether mouse clicks and scrolls stop at the window; `None` keeps
@@ -98,6 +103,7 @@ impl Default for PopupOptions {
             footer_pos: TitlePos::Right,
             focusable: true,
             enter: true,
+            locked: false,
             zindex: 50,
             minimal: true,
             mouse: None,
@@ -142,6 +148,12 @@ pub struct Popup {
     /// `false` for a popup made by [`Popup::with_buffer`]: the buffer belongs
     /// to the caller, so the popup leaves its options alone.
     owns_buffer: bool,
+    /// The content's (width, height) in cells: what [`Dim::Fit`] sizes take.
+    ///
+    /// [`Dim::Fit`]: crate::geometry::Dim::Fit
+    content: Rc<Cell<(u32, u32)>>,
+    /// Blank cells such a size leaves after the longest line.
+    fit_margin: Rc<Cell<u32>>,
     /// The [`PopupOptions::backdrop`] layer, made on first open.
     backdrop: Rc<RefCell<Option<Popup>>>,
     /// The `zindex` asked for (before any [`PopupOptions::on_top`] raise):
@@ -158,6 +170,9 @@ impl Popup {
         if let Some(lang) = &opts.syntax {
             // No parser for the language: plain text.
             let _ = crate::lua::vim_fn("treesitter.start").and_then(|f| Ok(f.call::<()>((buf.id(), lang.as_str()))?));
+        }
+        if opts.locked {
+            buf.lock()?;
         }
         Self::build(buf, opts, true)
     }
@@ -190,6 +205,8 @@ impl Popup {
             on_dismiss: Rc::new(RefCell::new(None)),
             opts: Rc::new(RefCell::new(opts)),
             owns_buffer,
+            content: Rc::new(Cell::new((0, 0))),
+            fit_margin: Rc::new(Cell::new(0)),
             backdrop: Rc::new(RefCell::new(None)),
             base_zindex,
         })
@@ -244,8 +261,47 @@ impl Popup {
                 nvim::SplitDir::Above | nvim::SplitDir::Below => (cols as u16, size.min(lines as u16)),
             });
         }
-        let rect = Rect::resolve_in(opts.bounds, opts.size, opts.position, opts.border.frame())?;
+        let rect = Rect::resolve_in(opts.bounds, self.fitted_size(&opts), opts.position, opts.border.frame())?;
         Ok((rect.width as u16, rect.height as u16))
+    }
+
+    /// The size asked for, [`Dim::Fit`](crate::geometry::Dim::Fit) resolved
+    /// for the content (and the title and footer, when the border shows them).
+    fn fitted_size(&self, opts: &PopupOptions) -> Size {
+        let (mut width, height) = self.content.get();
+        width += self.fit_margin.get();
+        if !matches!(opts.border, Border::None | Border::Shadow) {
+            for text in [&opts.title, &opts.footer].into_iter().flatten() {
+                width = width.max(display_width(text) as u32);
+            }
+        }
+        opts.size.fit((width, height))
+    }
+
+    /// Leave `cells` blank after the longest line when sized to fit.
+    pub(crate) fn set_fit_margin(&self, cells: u32) {
+        self.fit_margin.set(cells);
+    }
+
+    /// The content now takes `size` cells: an open window sized to fit
+    /// follows. Painting does this; for widgets whose text isn't painted (or
+    /// is, but only once open).
+    pub(crate) fn set_content_size(&self, size: (u32, u32)) -> Result<()> {
+        if self.content.replace(size) != size && self.opts.borrow().size.is_fit() {
+            self.relayout()?;
+        }
+        Ok(())
+    }
+
+    /// Paint `rows`, the window following their size (when sized to fit).
+    fn paint(&self, rows: Vec<Row>) -> Result<()> {
+        // Measured only when it matters.
+        let size = self.opts.borrow().size.is_fit().then(|| {
+            let width = rows.iter().map(|r| display_width(&r.text) as u32).max().unwrap_or(0);
+            (width, rows.len() as u32)
+        });
+        self.renderer.render(rows)?;
+        size.map_or(Ok(()), |s| self.set_content_size(s))
     }
 
     /// Move the popup (all clones see the change; the open window is
@@ -330,7 +386,7 @@ impl Popup {
 
     fn float_config(&self) -> Result<FloatConfig> {
         let opts = self.opts.borrow();
-        let rect = Rect::resolve_in(opts.bounds, opts.size, opts.position, opts.border.frame())?;
+        let rect = Rect::resolve_in(opts.bounds, self.fitted_size(&opts), opts.position, opts.border.frame())?;
         Ok(FloatConfig {
             rect,
             relative: nvim::Relative::Editor,
@@ -570,7 +626,7 @@ impl Popup {
     /// Replace the popup's content with pre-flattened rows (what a
     /// [`Canvas`](crate::view::canvas::Canvas) produces).
     pub fn render_rows(&self, rows: Vec<Row>) -> Result<()> {
-        self.renderer.render(rows)
+        self.paint(rows)
     }
 
     /// Tell the popup its buffer was written to by other means (directly
@@ -587,13 +643,13 @@ impl Popup {
     /// The effect is owned by the popup and disposed on [`Popup::close`]; the
     /// handle is also returned for callers that manage it themselves.
     pub fn render_reactive(&self, f: impl Fn() -> Vec<Line> + 'static) -> EffectHandle {
-        let renderer = self.renderer.clone();
+        let popup = self.clone();
         // Unowned: the popup's handle decides when this ends, not whichever
         // effect happened to be running when the popup was built.
         let handle = crate::reactive::unowned(|| {
             effect(move || {
                 let lines = f();
-                let _ = renderer.render(lines.iter().map(Row::from_line).collect());
+                let _ = popup.paint(lines.iter().map(Row::from_line).collect());
             })
         });
         self.effects.borrow_mut().push(handle);

@@ -153,3 +153,72 @@ fn popup_set_title_updates_open_and_hidden_popups() {
     assert_eq!(title(&popup), " three ");
     popup.close();
 }
+
+#[nvim_oxi::test]
+fn popup_locked_is_painted_but_not_edited() {
+    setup();
+    let popup = Popup::new(PopupOptions { size: Size::cells(20, 3), locked: true, ..Default::default() }).unwrap();
+    popup.set_content(&[Line::raw("one"), Line::raw("two")]).unwrap();
+    popup.open().unwrap();
+    lua_run("pcall(vim.cmd, 'normal! dd')");
+    assert_eq!(lines(popup.buffer()), v(&["one", "two"]));
+    popup.set_content(&[Line::raw("new")]).unwrap();
+    assert_eq!(lines(popup.buffer()), v(&["new"]));
+    assert!(!popup.buffer().option::<bool>("modifiable").unwrap());
+    popup.close();
+}
+
+#[nvim_oxi::test]
+fn popup_sized_to_fit_follows_its_content_and_title() {
+    setup();
+    let popup = Popup::new(PopupOptions { size: Size::fit_content(30, 4), ..Default::default() }).unwrap();
+    popup.set_content(&[Line::raw("12345"), Line::raw("héllo wörld")]).unwrap();
+    popup.open().unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (11, 2));
+    // Changed while open.
+    popup.set_content(&[Line::raw("123")]).unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (3, 1));
+    popup.set_title(" A longer title ").unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (16, 1));
+    let long = Line::raw("x".repeat(50));
+    popup.set_content(&vec![long; 9]).unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (30, 4));
+    popup.close();
+}
+
+#[nvim_oxi::test]
+fn popup_sized_to_fit_follows_reactive_content() {
+    setup();
+    let n = Signal::new(2usize);
+    let popup = Popup::new(PopupOptions { size: Size::fit_content(30, 9), ..Default::default() }).unwrap();
+    let count = n.clone();
+    popup.render_reactive(move || (0..count.get()).map(|_| Line::raw("row")).collect());
+    popup.open().unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (3, 2));
+    n.set(5);
+    assert_eq!(popup.inner_size().unwrap(), (3, 5));
+    popup.close();
+}
+
+#[nvim_oxi::test]
+fn menu_and_input_sized_to_fit() {
+    setup();
+    let items = vec![MenuItem::new("one", 1), MenuItem::new("three", 3)];
+    let menu = Menu::new(items, MenuOptions { size: Size::fit_content(30, 9), ..Default::default() }).unwrap();
+    let popup = menu.popup().clone();
+    menu.open(|_| {}).unwrap();
+    // It stays put as the selection is drawn.
+    feed("j");
+    assert_eq!(popup.inner_size().unwrap(), (9, 2));
+    popup.close();
+
+    let opts = |title: &str, initial: &str| InputOptions {
+        title: Some(title.into()),
+        width: Size::fit_content(30, 1),
+        initial: initial.into(),
+        ..Default::default()
+    };
+    let size = |o| Input::new(o).unwrap().popup().inner_size().unwrap();
+    assert_eq!(size(opts(" T ", "name")), (14, 1));
+    assert_eq!(size(opts(" A title of 22 cells. ", "")), (22, 1));
+}

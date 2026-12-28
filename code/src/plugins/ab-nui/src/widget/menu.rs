@@ -1,16 +1,15 @@
 //! `Menu` — a selectable list. Reactive selection state drives the rendering;
-//! `j`/`k` (or any motion) move, `<CR>` confirms, `<Esc>`/`q` cancel.
+//! `j`/`k`, `<Tab>`/`<S-Tab>` (or any motion) move, `<CR>` confirms, `<Esc>`/`q` cancel.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
 use crate::error::Result;
 use crate::geometry::{Position, Size};
-use crate::nvim::BufferExt;
 use crate::nvim::WindowOptions;
 use crate::nvim::{self, Border, TitlePos};
 use crate::reactive::Signal;
-use crate::text::{Line, Span};
+use crate::text::{Line, Span, display_width};
 use crate::theme::groups;
 use crate::widget::popup::{Popup, PopupOptions};
 
@@ -29,6 +28,7 @@ impl<T> MenuItem<T> {
 /// Builder/configuration for a [`Menu`].
 pub struct MenuOptions {
     pub title: Option<String>,
+    /// [`Dim::Fit`](crate::geometry::Dim::Fit) fits the items.
     pub size: Size,
     pub position: Position,
     pub border: Border,
@@ -58,10 +58,16 @@ impl<T: Clone + 'static> Menu<T> {
             border: opts.border,
             // Focus leaving the menu dismisses it (see `Menu::open`).
             close_on_leave: true,
+            // The list is display-only.
+            locked: true,
             // The selected row is the cursor's (kept there below).
             window: WindowOptions { cursorline: Some(true), wrap: Some(false), ..Default::default() },
             ..Default::default()
         })?;
+        // The marker before each label, and as much after it.
+        let width = items.iter().map(|i| display_width(&i.label) as u32 + 2).max().unwrap_or(0);
+        popup.set_fit_margin(2);
+        popup.set_content_size((width, items.len() as u32))?;
         Ok(Self { popup, items, selected: Signal::new(0) })
     }
 
@@ -82,8 +88,8 @@ impl<T: Clone + 'static> Menu<T> {
     /// The menu is fully closed before `on_done` runs. (If `open` itself
     /// fails, `on_done` is never called.)
     ///
-    /// The cursor row is the selection: `j`/`k`/arrows move it (wrapping, with
-    /// counts), and any other motion (`G`, `gg`, search, the mouse) selects
+    /// The cursor row is the selection: `j`/`k`, arrows and `<Tab>`/`<S-Tab>` move it
+    /// (wrapping, with counts), and any other motion (`G`, `gg`, search, the mouse) selects
     /// the row it lands on.
     pub fn open(self, on_done: impl Fn(Option<T>) + 'static) -> Result<()> {
         let popup = self.popup.clone();
@@ -135,9 +141,6 @@ impl<T: Clone + 'static> Menu<T> {
             }));
         }
 
-        // The list is display-only; render_reactive already drew it once.
-        self.popup.buffer().lock()?;
-
         let count = self.items.len();
         let values: Vec<T> = self.items.into_iter().map(|i| i.value).collect();
 
@@ -157,7 +160,9 @@ impl<T: Clone + 'static> Menu<T> {
         }
 
         // Navigation (wrapping; `3j` moves three).
-        for (key, forward) in [("j", true), ("<Down>", true), ("k", false), ("<Up>", false)] {
+        for (key, forward) in
+            [("j", true), ("<Down>", true), ("<Tab>", true), ("k", false), ("<Up>", false), ("<S-Tab>", false)]
+        {
             let sel = self.selected.clone();
             self.popup.on_key("n", key, move || {
                 if count == 0 {

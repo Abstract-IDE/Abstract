@@ -97,7 +97,6 @@ fn select_impl(items: &Table, opts: Option<&Table>, on_choice: Function) -> Resu
 
     let mut entries: Vec<MenuItem<usize>> = Vec::new();
     let mut originals: Vec<Value> = Vec::new();
-    let mut max_width: u16 = 0;
     for (i, item) in items.clone().sequence_values::<Value>().enumerate() {
         let item = item?;
         let label: String = match &format_item {
@@ -105,19 +104,16 @@ fn select_impl(items: &Table, opts: Option<&Table>, on_choice: Function) -> Resu
             None => tostring.call(item.clone())?,
         };
         let label = single_line(&label).into_owned();
-        max_width = max_width.max(crate::text::display_width(&label));
         entries.push(MenuItem::new(label, i));
         originals.push(item);
     }
 
     let title: Option<String> = opts.and_then(|o| o.get::<String>("prompt").ok());
-    let height = (entries.len() as u32).clamp(1, 20);
-    let width = (max_width as u32 + 4).clamp(20, 80);
     let menu = Menu::new(
         entries,
         MenuOptions {
             title: title.as_deref().map(title_from_prompt),
-            size: Size { width: Dim::Cells(width), height: Dim::Cells(height) },
+            size: Size { width: Dim::Fit { min: 20, max: 80 }, height: Dim::Fit { min: 1, max: 20 } },
             position: Position::Center,
             ..Default::default()
         },

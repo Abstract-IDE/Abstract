@@ -263,6 +263,22 @@ fn menu_long_list_scrolls_window_cursor() {
     assert!(top > 1, "the view scrolled (top line {top})");
 }
 
+#[nvim_oxi::test]
+fn menu_tab_goes_through_the_options() {
+    setup();
+    let (chosen, cancelled) = (log(), Rc::new(Cell::new(0)));
+    let popup = open_menu(&chosen, &cancelled);
+    let buf = popup.buffer();
+    feed("<Tab>");
+    assert_eq!(lines(buf), v(&["  one", "▌ two", "  three"]));
+    feed("<Tab><Tab>");
+    assert_eq!(lines(buf), v(&["▌ one", "  two", "  three"]));
+    feed("<S-Tab>");
+    assert_eq!(lines(buf), v(&["  one", "  two", "▌ three"]));
+    feed("<CR>");
+    assert_eq!(*chosen.borrow(), v(&["3"]));
+}
+
 // ---- Input ----------------------------------------------------------------------
 
 /// Put the Input window into a state where typed text appends: Neovim's

@@ -352,6 +352,16 @@ visible tabline — so a `Size::ratio(1.0, 1.0)` popup fills the screen without
 being clipped and `Center` is truly centred. `Rect::resolve(size, pos)` is the
 border-less form.
 
+`Dim::Fit { min, max }` sizes a float to its content (and its title), within
+limits: a `Popup` follows its lines as they change, a `Menu` its items, an
+`Input` its initial text with some room to type. `Size::fit_content(max_w,
+max_h)` is the short form. A `Surface` fills the size it is given, so there it
+is `min`.
+
+`Position::Beside { row, col }` puts a float next to an editor cell (the
+cursor, a list's row): below it, or above when there is more room there,
+always within the bounds.
+
 `Bounds` says what a float's size and position are measured against:
 `Bounds::Editor` (the default: `usable_area()`, which may cover status lines)
 or `Bounds::Windows` (`windows_area()`: also without the status line along
@@ -439,7 +449,8 @@ Imperative components for quick UIs:
     window and never touches or deletes the buffer,
   - `inner_size()` — its content size in cells (used by `Surface`).
   - `PopupOptions` also takes `window: WindowOptions` (what to set on the
-    window), `bounds: Bounds`, `backdrop: Option<Backdrop>` (fade the editor
+    window), `locked` (display only: the user cannot edit it, painting still
+    works; help, details), `bounds: Bounds`, `backdrop: Option<Backdrop>` (fade the editor
     behind it while it is open), `on_top` (open above ab-nui's floats on
     screen; its backdrop stays below them, so they aren't faded), `footer` /
     `footer_pos` (text on the bottom border; `Popup::set_footer` changes it)
@@ -457,7 +468,8 @@ Imperative components for quick UIs:
   - Each popup owns a unique autocmd group; `WinClosed` keeps `is_open()`
     truthful after an external `:q`, and `VimResized` re-anchors it.
 - **`Menu`** — selectable list over `Popup`. The cursor row *is* the selection
-  (any motion — `G`, counts, search, mouse — moves the `▌` marker too).
+  (`j`/`k`, arrows and `<Tab>`/`<S-Tab>` wrap; any other motion — `G`, search,
+  mouse — moves the `▌` marker too).
   `open(|choice: Option<T>| ..)` calls back **exactly once**: `Some` on `<CR>`,
   `None` on cancel — `<Esc>`, `q`, `<CR>` on an empty list, the window being
   closed any other way (`:q`, `<C-w>c`, another plugin), or focus leaving it.
@@ -867,7 +879,9 @@ Canvas::new(w, h) / .reset(w, h) / .to_rows() / .to_lines()   // wp_ui::view::ca
 Span::raw(s) / Span::hl(s, group);  Line::raw(s) / Line::from_spans([..]) / Line::empty()
 
 // geometry
-Size::cells(w, h) / Size::ratio(w, h);  Position::Center / ::At { row, col } / ::Ratio { row, col }
+Size::cells(w, h) / Size::ratio(w, h) / Size::fit_content(max_w, max_h);  Dim::Cells / ::Ratio / ::Fit { min, max }
+                                                Position::Center / ::At { row, col } / ::Ratio { row, col }
+                                               / ::Beside { row, col }  // below (or above) that cell
 
 // core components
 Popup::new(opts)? -> .open()? .set_content(&[..])? .render_rows(rows)? .invalidate() .namespace()

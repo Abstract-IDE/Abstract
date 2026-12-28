@@ -1117,6 +1117,29 @@ fn view_of(win: Window) -> Option<(usize, usize)> {
     view.get()
 }
 
+/// The editor cell (0-based row, column) of the selected row's icon — the
+/// cursor's row when that is out of view. `None` without a window.
+pub fn selected_cell() -> Option<(u32, u32)> {
+    let win = window()?;
+    let (top, left) = view_of(win)?;
+    let bar = usize::from(win.option::<String>("winbar").is_ok_and(|b| !b.is_empty()));
+    let rows = (win.height().ok()? as usize).saturating_sub(bar).max(1);
+    let in_view = |line: &usize| (top..top + rows).contains(line);
+    let selected = with_state(|s| {
+        let p = s.selected.as_ref()?;
+        s.rows.iter().position(|r| r.path == *p).map(row_to_line)
+    })
+    .flatten();
+    let line = selected
+        .filter(in_view)
+        .or_else(|| win.cursor().ok().map(|(l, _)| l))
+        .filter(in_view)
+        .unwrap_or(top);
+    let icon = with_state(|s| s.extents.get(line_to_row(line)?).map(|&(icon, ..)| icon)).flatten().unwrap_or(0);
+    let (row, col) = win.position().ok()?;
+    Some(((row + bar + line - top) as u32, (col + icon.saturating_sub(left)) as u32))
+}
+
 /// Show the tree from line `top` and column `left`. Neovim keeps a view
 /// only with the cursor in it, so the cursor goes in first: on the
 /// selected row when that is in view, else the nearest row that is (within

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use wl_nvim::{Buffer, Window, vimscript};
 use wp_ui::geometry::{Dim, Position, Size};
-use wp_ui::text::{Line, Span};
+use wp_ui::text::{Line, Span, display_width};
 use wp_ui::view::Level;
 use wp_ui::widget::{Input, InputOptions, Menu, MenuItem, MenuOptions, Popup, PopupOptions};
 use wp_ui::{Error, Result};
@@ -382,21 +382,20 @@ fn filter() -> Result<()> {
 fn help() -> Result<()> {
     let Some(config) = with_state(|s| s.config.clone()) else { return Ok(()) };
     let rows = explorer::help_lines(&config);
-    let key_w = rows.iter().map(|(k, _)| wp_ui::text::display_width(k)).max().unwrap_or(0) as usize;
+    let key_w = rows.iter().map(|(k, _)| display_width(k)).max().unwrap_or(0) as usize;
     let lines: Vec<Line> = rows
         .iter()
         .map(|(keys, what)| {
             Line::from_spans([
                 Span::hl(format!(" {keys:<key_w$}  "), crate::hl::SOURCE_ACTIVE),
-                Span::raw(what.to_string()),
+                Span::raw(format!("{what}  ")),
             ])
         })
         .collect();
-    let width = lines.iter().map(Line::width).max().unwrap_or(20) as u32 + 2;
     let popup = Popup::new(PopupOptions {
         title: Some(" Explorer keys ".into()),
-        size: Size { width: Dim::Cells(width), height: Dim::Cells(lines.len() as u32) },
-        position: Position::Center,
+        size: Size::fit_content(100, lines.len() as u32),
+        locked: true,
         close_on_leave: true,
         ..Default::default()
     })?;
@@ -442,11 +441,22 @@ fn size(bytes: u64) -> String {
 // File operations
 // ============================================================================
 
+/// Where prompts and menus go: next to the row they are about.
+fn beside_row() -> Position {
+    explorer::selected_cell().map_or(Position::Center, |(row, col)| Position::Beside { row, col })
+}
+
 /// Ask for a line of text (`initial` filled in); `then` gets it when given.
 fn ask(title: &str, initial: String, then: impl Fn(String) -> Result<()> + 'static) -> Result<()> {
     // Edited the Vim way: `<Esc>` to normal mode, `<Esc>`/`q` there cancels.
-    let input =
-        Input::new(InputOptions { title: Some(format!(" {title} ")), initial, vim_modes: true, ..Default::default() })?;
+    let input = Input::new(InputOptions {
+        title: Some(format!(" {title} ")),
+        width: Size { width: Dim::Fit { min: 40, max: 80 }, height: Dim::Cells(1) },
+        position: beside_row(),
+        initial,
+        vim_modes: true,
+        ..Default::default()
+    })?;
     input.open(move |text| {
         if let Some(t) = text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()) {
             report(then(t));
@@ -471,7 +481,8 @@ fn changed(path: Option<PathBuf>) {
 
 fn add(row: Option<&Row>, dir_only: bool) -> Result<()> {
     let dir = target_dir(row);
-    let shown = crate::fs::display(&dir);
+    // By name: the prompt is next to it in the tree.
+    let shown = dir.file_name().map_or_else(|| crate::fs::display(&dir), |n| n.to_string_lossy().into_owned());
     let title = if dir_only {
         format!("Add directory in {shown}")
     } else {
@@ -502,7 +513,8 @@ fn delete(row: Option<Row>) -> Result<()> {
         vec![MenuItem::new("No", false), MenuItem::new(format!("Yes, delete {}", r.name), true)],
         MenuOptions {
             title: Some(format!(" Delete {}? ", r.name)),
-            size: Size { width: Dim::Cells((r.name.len() as u32 + 20).clamp(24, 80)), height: Dim::Cells(2) },
+            size: Size { width: Dim::Fit { min: 24, max: 80 }, height: Dim::Cells(2) },
+            position: beside_row(),
             ..Default::default()
         },
     )?;
@@ -628,12 +640,12 @@ fn yank_path(row: Option<Row>) -> Result<()> {
         ("relative", crate::fs::relative(&r.path, &root).to_string_lossy().into_owned()),
         ("absolute", r.path.to_string_lossy().into_owned()),
     ];
-    let width = choices.iter().map(|(k, v)| k.len() + v.len() + 4).max().unwrap_or(20) as u32;
     let menu = Menu::new(
         choices.iter().map(|(k, v)| MenuItem::new(format!("{k}: {v}"), v.clone())).collect(),
         MenuOptions {
             title: Some(" Yank ".into()),
-            size: Size { width: Dim::Cells(width.clamp(20, 100)), height: Dim::Cells(3) },
+            size: Size { width: Dim::Fit { min: 20, max: 100 }, height: Dim::Cells(3) },
+            position: beside_row(),
             ..Default::default()
         },
     )?;

@@ -10,6 +10,12 @@ pub enum Dim {
     Cells(u32),
     /// A fraction (0.0–1.0) of the available space.
     Ratio(f64),
+    /// As much as the content takes, within `min..=max` cells. The widget
+    /// that has the content measures it ([`Dim::fit`]): a `Popup` its lines,
+    /// a `Menu` its items, an `Input` its initial text; all of them their
+    /// title too. Where nothing is measured (a `Surface`, whose view fills
+    /// the size it is given), it is `min`.
+    Fit { min: u32, max: u32 },
 }
 
 impl Dim {
@@ -18,8 +24,22 @@ impl Dim {
         let raw = match self {
             Dim::Cells(n) => n,
             Dim::Ratio(r) => (total as f64 * r).round() as u32,
+            Dim::Fit { min, .. } => min,
         };
         raw.clamp(1, total.max(1))
+    }
+
+    /// The length for `content` cells of content: [`Dim::Fit`] becomes that
+    /// many [`Dim::Cells`], within its limits; the others stay as they are.
+    pub fn fit(self, content: u32) -> Self {
+        match self {
+            Dim::Fit { min, max } => Dim::Cells(content.max(min).min(max)),
+            fixed => fixed,
+        }
+    }
+
+    fn is_fit(self) -> bool {
+        matches!(self, Dim::Fit { .. })
     }
 }
 
@@ -38,6 +58,22 @@ impl Size {
     pub fn ratio(width: f64, height: f64) -> Self {
         Self { width: Dim::Ratio(width), height: Dim::Ratio(height) }
     }
+
+    /// As large as the content, up to `max_width` x `max_height` (and the
+    /// room there is); see [`Dim::Fit`].
+    pub fn fit_content(max_width: u32, max_height: u32) -> Self {
+        Self { width: Dim::Fit { min: 1, max: max_width }, height: Dim::Fit { min: 1, max: max_height } }
+    }
+
+    /// [`Dim::fit`] in both directions.
+    pub fn fit(self, (width, height): (u32, u32)) -> Self {
+        Self { width: self.width.fit(width), height: self.height.fit(height) }
+    }
+
+    /// Whether the content decides either direction.
+    pub(crate) fn is_fit(self) -> bool {
+        self.width.is_fit() || self.height.is_fit()
+    }
 }
 
 /// Where to anchor a floating widget.
@@ -52,6 +88,10 @@ pub enum Position {
     /// Unlike [`Position::At`], this stays put relative to the editor when it
     /// is resized.
     Ratio { row: f64, col: f64 },
+    /// Next to an editor cell (a word, a list's row, the cursor), without covering
+    /// its row: the box starts right below it at `col`, or ends right above it
+    /// when there is more room there; moved left as far as needed to fit.
+    Beside { row: u32, col: u32 },
 }
 
 /// The part of the editor a float is laid out in: what [`Size`] ratios and
@@ -123,6 +163,17 @@ impl Rect {
             Position::At { row, col } => (row, col),
             Position::Ratio { row, col } => {
                 (area.row + free(area.height, outer_h, row), area.col + free(area.width, outer_w, col))
+            },
+            Position::Beside { row, col } => {
+                let (top, left) = (area.row as u32, area.col as u32);
+                let (bottom, right) = (top + area.height, left + area.width);
+                let below = bottom.saturating_sub(row + 1);
+                let above = row.saturating_sub(top);
+                let r = if outer_h <= below || below >= above { row + 1 } else { row.saturating_sub(outer_h) };
+                // In the area whatever the cell (then over its row, if it must).
+                let r = r.min(bottom.saturating_sub(outer_h)).max(top);
+                let c = col.min(right.saturating_sub(outer_w)).max(left);
+                (r as f64, c as f64)
             },
         };
         Rect { row, col, width, height }
@@ -212,5 +263,32 @@ mod tests {
     fn ratio_position_uses_the_free_space_around_the_box() {
         let r = Rect::layout_in(AREA, Size::cells(20, 5), Position::Ratio { row: 1.0, col: 1.0 }, (2, 2));
         assert_eq!((r.row, r.col), (16.0, 58.0));
+    }
+
+    #[test]
+    fn fit_takes_the_content_within_its_limits() {
+        let fit = Dim::Fit { min: 10, max: 30 };
+        assert_eq!(fit.fit(4), Dim::Cells(10));
+        assert_eq!(fit.fit(20), Dim::Cells(20));
+        assert_eq!(fit.fit(99), Dim::Cells(30));
+        assert_eq!(fit.resolve(80), 10);
+        assert_eq!(Dim::Ratio(0.5).fit(99), Dim::Ratio(0.5));
+    }
+
+    #[test]
+    fn beside_goes_below_the_cell_or_above_and_stays_in_the_area() {
+        let at = |row, col| {
+            let r = Rect::layout_in(AREA, Size::cells(20, 2), Position::Beside { row, col }, (2, 2));
+            (r.row, r.col)
+        };
+        assert_eq!(at(5, 3), (6.0, 3.0));
+        // The last row it fits below, then above.
+        assert_eq!(at(18, 3), (19.0, 3.0));
+        assert_eq!(at(19, 3), (15.0, 3.0));
+        assert_eq!(at(22, 70), (18.0, 58.0));
+        // No room on either side: in the area all the same.
+        let small = Rect { row: 1.0, height: 5, ..AREA };
+        let r = Rect::layout_in(small, Size::cells(20, 2), Position::Beside { row: 3, col: 0 }, (2, 2));
+        assert_eq!(r.row, 2.0);
     }
 }
