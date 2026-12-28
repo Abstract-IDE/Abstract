@@ -14,7 +14,8 @@ return function(data, repo)
     end
 
     local code = repo .. "/code"
-    local profile = "debug"
+    -- local profile = "debug"
+    local profile = "release"
     local lib_ext = vim.fn.has("mac") == 1 and "dylib" or "so"
     local lib_path = code .. "/target/" .. profile .. "/libabstract." .. lib_ext
 

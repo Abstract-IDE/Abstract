@@ -97,7 +97,7 @@ name = "flutter-tools.nvim"
 source = "https://github.com/nvim-flutter/flutter-tools.nvim.git"
 follows = "default"
 branch = "main"
-commit = "b45e6ee72636469a2752dfebb8f35106f0b517c4"
+commit = "3767461a36cf4c9148859e261db864508ccb951c"
 
 [[plugin]]
 name = "friendly-snippets"
@@ -174,7 +174,7 @@ name = "lazydev.nvim"
 source = "https://github.com/folke/lazydev.nvim.git"
 follows = "default"
 branch = "main"
-commit = "ff2cbcba459b637ec3fd165a2be59b7bbaeedf0d"
+commit = "0583847fc59842925555f133113fe920dbce07c8"
 
 [[plugin]]
 name = "markview.nvim"
@@ -230,7 +230,7 @@ name = "mini.icons"
 source = "https://github.com/nvim-mini/mini.icons.git"
 follows = "default"
 branch = "main"
-commit = "5d58117d176c133f4cb5585ec8cb3450881c89a0"
+commit = "a1cd71362cf7dbb60dd9cdcfbd3cda9665b2b4a4"
 
 [[plugin]]
 name = "neotest"
@@ -244,7 +244,7 @@ name = "neovim-session-manager"
 source = "https://github.com/Shatur/neovim-session-manager.git"
 follows = "default"
 branch = "master"
-commit = "89d253a6c68af60b49570044591d5b8701866601"
+commit = "ccc8e0d5fea5dbc72b7baf8b576e7e70b034f42d"
 
 [[plugin]]
 name = "noice.nvim"
@@ -321,7 +321,7 @@ name = "nvim-lspconfig"
 source = "https://github.com/neovim/nvim-lspconfig.git"
 follows = "default"
 branch = "master"
-commit = "69e09c3172550c5c345ebdde6e57e9967733c0d9"
+commit = "f8af3741eff36b4034edcf7f624e461ce3e0d055"
 
 [[plugin]]
 name = "nvim-nio"
@@ -342,14 +342,14 @@ name = "nvim-treesitter"
 source = "https://github.com/nvim-treesitter/nvim-treesitter.git"
 follows = "default"
 branch = "main"
-commit = "adb5e8f64e96dd372bc77aab5fdab6bc7544fef0"
+commit = "8ba77e79d8d734ac2184bfee0aaff397d3eb7f49"
 
 [[plugin]]
 name = "nvim-ts-autotag"
 source = "https://github.com/windwp/nvim-ts-autotag.git"
 follows = "default"
 branch = "main"
-commit = "dbecc3dacf47cfb6a68c444fc2243034986a61ee"
+commit = "1d0a655cbb22cfd01d489bf95e990b40d075b477"
 
 [[plugin]]
 name = "nvim-ts-context-commentstring"
@@ -398,7 +398,7 @@ name = "schemastore.nvim"
 source = "https://github.com/b0o/schemastore.nvim.git"
 follows = "default"
 branch = "main"
-commit = "9af67c7f3b059857c51b0d663c0d6eb8182e8b94"
+commit = "c0d0c784f2be152608edd9ce14d0a5142f0f2891"
 
 [[plugin]]
 name = "spring-boot.nvim"

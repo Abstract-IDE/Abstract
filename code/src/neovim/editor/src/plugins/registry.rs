@@ -32,7 +32,6 @@ pub fn plugins() -> Registry {
         "configs/colorful-menu.lua",
         "configs/bqf.lua",
         "configs/flutter-tools.lua",
-        "configs/markview.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Markview) },
         "configs/rustaceanvim.lua",
         "configs/mini_comment.lua" {
             HOOK_SETUP: lua_section!("configs/ts-context-commentstring.lua", "setup"),
