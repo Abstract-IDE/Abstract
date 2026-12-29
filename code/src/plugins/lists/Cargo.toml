@@ -1,0 +1,20 @@
+[package]
+name         = "abstract-lists"
+description  = "Diagnostics, symbols and other places of the code in lists, and a better quickfix window, of Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Windows, buffers and keys through neovim-rs (the C API); the help and the
+# drawing from our UI library; places from peek, symbols from winbar, the
+# filter from seek; mlua for diagnostics and the LSP client, which are Lua's.
+wl_nvim    = { workspace = true }
+wl_utils   = { workspace = true }
+wp_ui      = { workspace = true }
+wp_peek    = { workspace = true }
+wp_seek    = { workspace = true }
+wp_winbar  = { workspace = true }
+mlua       = { workspace = true }

@@ -18,8 +18,6 @@ pub enum Key {
     Kulala,
     LspConfig,
     Markview,
-    Oil,
-    Trouble,
 }
 
 // Global static keymap

@@ -93,7 +93,7 @@ matcher.
 - **Last window** (`close_if_last_window`): when the explorer is all that is
   left in the tab, Neovim quits (or the tab closes).
 - **The review** (`gd`, `:AbstractExplorer review`; in Abstract
-  `<Leader>vd` and `:Gitsigns diff`): a tab for going through what changed.
+  `<Leader>vd`): a tab for going through what changed.
   The explorer comes along on the git source, with no header over it and
   its keys in a line fixed at its bottom (`? help  <CR> diff  q close`);
   beside it, the selected file as it was at HEAD (left) and as it is now
@@ -111,6 +111,52 @@ matcher.
   only in the tab it is in). When its tab closes (`:tabclose`), it opens
   again in the tab you land in.
 
+## A directory as text
+
+`-` (in Abstract), `:AbstractExplorer edit [dir]`, or `e` in the tree opens a
+directory as a buffer (`dir:///path/`) with a name on each line. Edit it like
+any text; `:w` does to the files what was changed:
+
+| in the text                                  | the file is |
+| -------------------------------------------- | ----------- |
+| its name is changed                          | renamed (moved, for `other/name` or `../name`) |
+| its line is deleted                          | deleted |
+| its line is deleted, and put in another directory | moved |
+| its line is yanked, and put somewhere else, with another name in the same directory | copied |
+| a new line                                   | created; a directory with `/` at the end; `a/b/c.rs` makes `a/b` too |
+
+- Each line has a hidden mark that says which file it is, so sorting,
+  `:s`, macros and undo work, and names can be swapped (`a` to `b` and `b` to
+  `a`). Names that aren't on the disk yet are coloured as added or changed.
+- `:w` saves all changed directories at once. It checks everything first (two
+  files with one name, one that exists, a directory into itself…), then lists
+  what it will do and asks: `y` / `n`, or `<Tab>` and `<CR>`. *No* is chosen at
+  first when something would be deleted. Deleted files are gone, there is no
+  trash.
+- Nothing is ever written over. When a step fails it stops there and says so.
+- After `:w`, `u` brings the text from before back; another `:w` then takes
+  renames and moves back.
+- Open buffers follow their files, here and in the tree.
+- Language servers are asked before files are created, renamed or deleted, and
+  told after, here and in the tree: those that can, change the imports. The
+  files they change are left unsaved.
+
+| key | does |
+| --- | ---- |
+| `<CR>` | open the file or directory |
+| `<C-s>` `<C-h>` `<C-t>` | open in a vertical split / split / tab |
+| `<C-p>` | preview, follows the cursor |
+| `-` / `_` | the directory it is in / the working directory |
+| `` ` `` / `~` | make it the working directory / the tab's |
+| `gs` | sort by name, newest or largest |
+| `g.` | show / hide hidden files |
+| `gx` | open with the system's program |
+| `<C-l>` | read it again |
+| `<C-c>` | back to the file |
+| `g?` | the keys |
+
+## Keeping current
+
 It reads the tree again after you write a file, when buffers come and go,
 when Neovim gets the focus back, after a shell command, and after its own
 file operations; `R` refreshes by hand. Git status is per repository: each
@@ -124,6 +170,8 @@ on a thread per repository; its answer is drawn when it comes.
 - `:AbstractExplorer open [dir]` — open (at `dir`)
 - `:AbstractExplorer close`, `focus`, `reveal` (the current file), `project`
   (the root back to the current file's project), `refresh`
+- `:AbstractExplorer edit [dir]` — edit a directory as text (without one, that
+  of the current file)
 - `:AbstractExplorer review` — review what changed (see above)
 - `:AbstractExplorer filesystem | buffers | git_status` — open on a source
 
@@ -136,9 +184,11 @@ explorer.reveal()            -- the current file
 explorer.refresh()
 explorer.show("git_status")  -- a source
 explorer.review()            -- review what changed
+explorer.edit("~/code")      -- a directory as text, or explorer.edit(): the current file's
 ```
 
-In Abstract, `;f` toggles it and `<Leader>vd` opens the review (normal mode).
+In Abstract, `;f` toggles it, `-` edits the current file's directory as text and
+`<Leader>vd` opens the review (normal mode).
 
 ### Keys in the explorer
 
@@ -152,6 +202,7 @@ In Abstract, `;f` toggles it and `<Leader>vd` opens the review (normal mode).
 | `z` / `Z`                  | `close_all_nodes` / `expand_all_nodes` | close everything / open everything below |
 | `P`                        | `toggle_preview`         | preview the file under the cursor (follows the cursor) |
 | `a` / `A`                  | `add` / `add_directory`  | add a file (end the name with `/` for a directory) / a directory |
+| `e`                        | `edit`                   | edit the directory as text (see above) |
 | `d`                        | `delete`                 | delete (asks first) |
 | `r`                        | `rename`                 | rename (open buffers follow) |
 | `c` / `m`                  | `copy` / `move`          | copy / move to a path (relative to the root, or absolute) |
@@ -251,7 +302,7 @@ require("explorer").setup({
         open = { "<CR>", "o", "<2-LeftMouse>" }, open_split = "S", open_vsplit = "s", open_tab = "t",
         expand = false, collapse = false, toggle_node = "<Space>",
         close_all_nodes = "z", expand_all_nodes = "Z", toggle_preview = "P",
-        add = "a", add_directory = "A", delete = "d", rename = "r", copy = "c", move = "m",
+        add = "a", add_directory = "A", edit = "e", delete = "d", rename = "r", copy = "c", move = "m",
         copy_to_clipboard = "y", cut_to_clipboard = "x", paste_from_clipboard = "p", yank_path = "Y",
         toggle_hidden = "H", filter = "/", clear_filter = "<C-x>", refresh = "R",
         navigate_up = "<BS>", set_root = ".", project_root = "gp", show_info = "i",
@@ -300,4 +351,5 @@ groups the styles set: `AbstractExplorer{Root,Directory,DirectoryIcon,File,FileI
 `AbstractExplorerGit{Added,Modified,Deleted,Renamed,Untracked,Ignored,Conflict,Staged,Unstaged}`,
 `AbstractExplorerDiagnostic{Error,Warn,Info,Hint}`.
 
-The tree's buffer has the filetype `abstract_explorer`, the header's `abstract_explorer_header`.
+The tree's buffer has the filetype `abstract_explorer`, the header's `abstract_explorer_header`, a
+directory's as text `abstract_directory`.

@@ -6,11 +6,12 @@
 use std::path::PathBuf;
 
 use wl_nvim::{KeymapOpts, Mode, keymap, vimscript};
+use wp_lists::List;
 use wp_seek::Mode as Seek;
 use wp_ui::Result;
 use wp_ui::view::{Level, NotifyOptions, notify};
 
-use Mode::{Insert as I, Normal as N, Terminal as T, Visual as X};
+use Mode::{Insert as I, Normal as N, OperatorPending as O, Terminal as T, Visual as X};
 
 struct Key {
     modes: &'static [Mode],
@@ -28,9 +29,10 @@ const GROUPS: &[(&[Mode], &str, &str)] = &[
     (&[N], "<Leader>g", "Go"),
     (&[N, X], "<Leader>l", "LSP"),
     (&[N], "<Leader>lp", "Preview"),
+    (&[N], "<Leader>lt", "Lists"),
     (&[N], "<Leader>m", "Manager"),
     (&[N], "<Leader>ms", "Session"),
-    (&[N], "<Leader>v", "Version Control - Git"),
+    (&[N, X], "<Leader>v", "Version Control - Git"),
 ];
 
 const fn key(modes: &'static [Mode], lhs: &'static str, desc: &'static str, run: fn() -> Result<()>) -> Key {
@@ -85,6 +87,7 @@ const SEEK: &[Key] = &[
 
 const EXPLORER: &[Key] = &[
     key(&[N], ";f", "File Explorer(toggle)", wp_explorer::toggle),
+    key(&[N], "-", "Edit the directory as text", || wp_explorer::edit(None)),
     key(&[N], "<Leader>vd", "Review changes (diff)", wp_explorer::review),
 ];
 
@@ -100,6 +103,33 @@ const HOP: &[Key] = &[key(&[N], "f", "Jump anywhere", wp_hop::words)];
 
 /// Pressed again, it moves into the popup.
 const HOVER: &[Key] = &[key(&[N], "K", "Hover", wp_hover::show)];
+
+const GIT: &[Key] = &[
+    key(&[N, X], "]c", "Next change", wp_git::next),
+    key(&[N, X], "[c", "Previous change", wp_git::previous),
+    key(&[X, O], "ih", "Change (git)", wp_git::select),
+    key(&[N], "<Leader>vs", "Stage change /unstage", || wp_git::stage(None)),
+    key(&[X], "<Leader>vs", "Stage selected lines /unstage", || wp_git::stage(selected()?)),
+    key(&[N], "<Leader>vr", "Reset change", || wp_git::reset(None)),
+    key(&[X], "<Leader>vr", "Reset selected lines", || wp_git::reset(selected()?)),
+    key(&[N], "<Leader>vS", "Stage file", wp_git::stage_file),
+    key(&[N], "<Leader>vU", "Unstage file", wp_git::unstage_file),
+    key(&[N], "<Leader>vR", "Reset file", wp_git::reset_file),
+    key(&[N], "<Leader>vp", "Preview change", wp_git::preview),
+    key(&[N], "<Leader>vb", "Blame line", wp_git::blame),
+    key(&[N], "<Leader>vB", "Blame file /toggle", wp_git::blame_file),
+    key(&[N], "<Leader>vt", "Blame after the line /toggle", wp_git::toggle_line_blame),
+    key(&[N], "<Leader>vf", "Diff this file", || wp_git::diff("")),
+    key(&[N], "<Leader>vl", "List all changes", wp_git::list),
+];
+
+/// The selected lines, the selection ended.
+fn selected() -> Result<wp_git::Lines> {
+    let line = |mark: &str| vimscript::call::<usize>("line", (mark,));
+    let lines = (line("v")?, line(".")?);
+    vimscript::command("execute \"normal! \\<Esc>\"")?;
+    Ok(Some(lines))
+}
 
 const GRAPPLE: &[Key] = &[
     key(&[N], "<Leader>gt", "Show tags", wp_grapple::tags),
@@ -147,6 +177,15 @@ const PEEK: &[Key] = &[
 ];
 
 const WINBAR: &[Key] = &[key(&[N], "<Leader>lk", "Pick a symbol of the winbar", wp_winbar::pick)];
+
+const LISTS: &[Key] = &[
+    key(&[N], "<Leader>ltt", "Diagnostics /project", || wp_lists::toggle(List::Diagnostics)),
+    key(&[N], "<Leader>ltT", "Diagnostics /buffer", || wp_lists::toggle(List::BufferDiagnostics)),
+    key(&[N], "<Leader>lts", "Symbols", || wp_lists::toggle(List::Symbols)),
+    key(&[N], "<Leader>ltl", "LSP Definitions/references/...", || wp_lists::toggle(List::Lsp)),
+    key(&[N], "<Leader>ltq", "Quickfix List", || wp_lists::toggle(List::Quickfix)),
+    key(&[N], "<Leader>ltL", "Location List", || wp_lists::toggle(List::Location)),
+];
 
 const KEYS: &[Key] = &[key(&[N], "<Leader>?", "This buffer's keys", || {
     wp_keys::show(wp_keys::Show { local: true, ..Default::default() })
@@ -220,6 +259,10 @@ pub fn peek_keys() -> wl_nvim::Result<()> {
     map("Peek", PEEK)
 }
 
+pub fn lists_keys() -> wl_nvim::Result<()> {
+    map("Lists", LISTS)
+}
+
 pub fn winbar_keys() -> wl_nvim::Result<()> {
     map("Winbar", WINBAR)
 }
@@ -242,6 +285,10 @@ pub fn hop_keys() -> wl_nvim::Result<()> {
 
 pub fn hover_keys() -> wl_nvim::Result<()> {
     map("Hover", HOVER)
+}
+
+pub fn git_keys() -> wl_nvim::Result<()> {
+    map("Git", GIT)
 }
 
 pub fn grapple_keys() -> wl_nvim::Result<()> {

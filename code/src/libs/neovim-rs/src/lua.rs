@@ -4,6 +4,8 @@
 //! - [`schedule`] / [`defer`]: Neovim doesn't export `vim.schedule`'s C
 //!   function, so even nvim-oxi calls the Lua one.
 //! - [`Timer`]: libuv timers, through `vim.uv`.
+//! - [`background`]: work on a thread, its answer on the main loop.
+//! - [`FsWatch`]: told when a file or directory changes, through `vim.uv`.
 //! - [`notify`]: `vim.notify`, which plugins replace.
 //! - expr mappings and keymap listing with descriptions (see
 //!   [`crate::keymap`]).
@@ -15,7 +17,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::mem::ManuallyDrop;
+use std::path::Path;
 use std::rc::Rc;
+use std::sync::mpsc::{TryRecvError, channel};
 
 use mlua::{Function, Table};
 
@@ -204,6 +208,83 @@ impl Timer {
 impl Drop for Timer {
     fn drop(&mut self) {
         let _ = self.close();
+    }
+}
+
+// -----------------------------------------------------------------------------
+// Threads and files
+// -----------------------------------------------------------------------------
+
+/// Run `work` on a thread of its own, then `done` with its answer on the main
+/// loop. `done` is not called when `work` panics.
+pub fn background<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+    done: impl FnOnce(T) + 'static,
+) -> Result<()> {
+    /// How often the answer is looked for.
+    const POLL_MS: u64 = 5;
+    let (tx, rx) = channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(work());
+    });
+    // The timer holds itself, until it has the answer.
+    let timer: Rc<RefCell<Option<Timer>>> = Rc::default();
+    let (slot, done) = (timer.clone(), Cell::new(Some(done)));
+    *timer.borrow_mut() = Some(Timer::interval(POLL_MS, move || {
+        let answer = match rx.try_recv() {
+            Err(TryRecvError::Empty) => return,
+            answer => answer.ok(),
+        };
+        // Not dropped here: this is its callback.
+        if let Some(timer) = slot.borrow_mut().take() {
+            let _ = timer.close();
+            let _ = schedule(move || drop(timer));
+        }
+        if let (Some(answer), Some(done)) = (answer, done.take()) {
+            done(answer);
+        }
+    })?);
+    Ok(())
+}
+
+const WATCH_LUA: &str = r#"
+local path, cb = ...
+local w = assert(vim.uv.new_fs_event())
+local ok, err = w:start(path, {}, vim.schedule_wrap(function(e, name) if not e then cb(name) end end))
+if not ok then w:close() error(err) end
+return function() if not w:is_closing() then w:stop() w:close() end end
+"#;
+
+/// Watches a file, or what is directly in a directory, until dropped.
+pub struct FsWatch {
+    stop: Function,
+    active: Rc<Cell<bool>>,
+}
+
+impl FsWatch {
+    /// Call `f`, on the main loop, when something at `path` changes: with
+    /// the name of what did, when the system says. One change may come as
+    /// several calls.
+    pub fn start(path: &Path, f: impl Fn(Option<&str>) + 'static) -> Result<Self> {
+        let active = Rc::new(Cell::new(true));
+        let alive = active.clone();
+        let l = lua();
+        let cb = l.create_function(move |_, name: Option<mlua::String>| {
+            if alive.get() {
+                f(name.map(|n| n.to_string_lossy()).as_deref());
+            }
+            Ok(())
+        })?;
+        let path = l.create_string(path.as_os_str().as_encoded_bytes())?;
+        let stop = l.load(WATCH_LUA).set_name("neovim-rs/watch").call((path, cb))?;
+        Ok(Self { stop, active })
+    }
+}
+
+impl Drop for FsWatch {
+    fn drop(&mut self) {
+        self.active.set(false);
+        let _ = self.stop.call::<()>(());
     }
 }
 

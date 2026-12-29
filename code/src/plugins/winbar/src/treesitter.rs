@@ -56,3 +56,9 @@ pub fn beside(buf: Buffer, pos: Pos, depth: usize) -> Result<Vec<Symbol>> {
     let (module, kind) = module()?;
     read(module.get::<Function>("beside")?.call((buf.id(), pos.0, pos.1, kind, depth + 1))?)
 }
+
+/// All of them, not nested.
+pub fn all(buf: Buffer) -> Result<Vec<Symbol>> {
+    let (module, kind) = module()?;
+    read(module.get::<Function>("all")?.call((buf.id(), kind))?)
+}

@@ -30,7 +30,7 @@ impl Default for Config {
                 "NvimTree",
                 "Outline",
                 "TelescopePrompt",
-                "Trouble",
+                "abstract_lists",
                 "dashboard",
                 "lir",
                 "neogitstatus",

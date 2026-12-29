@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use wl_nvim::{Buffer, TabPage, Window, vimscript};
+use wl_utils::git;
 use wp_ui::nvim::Timer;
 use wp_ui::view::Level;
 use wp_ui::{Error, Result, lua};
 
 use crate::config::Source;
 use crate::explorer::{self, message, report, with_state};
-use crate::git::git;
 use crate::hl;
 use crate::model::Kind;
 use crate::render;
@@ -65,7 +65,7 @@ pub fn open() -> Result<()> {
         return Ok(());
     }
     let cwd = std::env::current_dir().map_err(|e| Error::invalid(e.to_string()))?;
-    let status = git(&cwd, &["status", "--porcelain"]).ok_or_else(|| Error::invalid("not in a git repository"))?;
+    let status = git::run(&cwd, ["status", "--porcelain"]).map_err(|_| Error::invalid("not in a git repository"))?;
     if status.iter().all(u8::is_ascii_whitespace) {
         message("Nothing changed", Level::Info);
         return Ok(());
@@ -138,7 +138,7 @@ pub fn show(path: &Path) -> Result<()> {
         repo_path(path).unwrap_or_else(|| (path.parent().map(Path::to_path_buf).unwrap_or_default(), file_name(path)));
 
     // The left: the file at HEAD (empty when it is new).
-    let head = git(&root, &["show", &format!("HEAD:{rel}")]).unwrap_or_default();
+    let head = git::run(&root, ["show", &format!("HEAD:{rel}")]).unwrap_or_default();
     let buf = scratch(&text_lines(&head))?;
     base.set_buffer(buf)?;
     // Named once the one it replaces is gone (two can't share a name); the
@@ -286,8 +286,7 @@ pub fn balance() {
 
 /// The repository `path` is in, and `path` relative to it.
 fn repo_path(path: &Path) -> Option<(PathBuf, String)> {
-    let top = git(path.parent()?, &["rev-parse", "--show-toplevel"])?;
-    let root = PathBuf::from(String::from_utf8_lossy(&top).trim());
+    let root = git::root(path.parent()?)?;
     let rel = path.strip_prefix(&root).ok()?.to_string_lossy().into_owned();
     Some((root, rel))
 }

@@ -20,12 +20,14 @@ members = [
   "src/plugins/conduit",
   "src/plugins/dashboard",
   "src/plugins/explorer",
+  "src/plugins/git",
   "src/plugins/grapple",
   "src/plugins/helpview",
   "src/plugins/hop",
   "src/plugins/hover",
   "src/plugins/indent",
   "src/plugins/keys",
+  "src/plugins/lists",
   "src/plugins/messages",
   "src/plugins/notifier",
   "src/plugins/peek",
@@ -77,12 +79,14 @@ wp_colorizer = { package = "abstract-colorizer", path = "./src/plugins/colorizer
 wp_conduit  = { package = "abstract-conduit", path = "./src/plugins/conduit", default-features = false }
 wp_dashboard = { package = "abstract-dashboard", path = "./src/plugins/dashboard" }
 wp_explorer = { package = "abstract-explorer", path = "./src/plugins/explorer" }
+wp_git      = { package = "abstract-git", path = "./src/plugins/git" }
 wp_grapple  = { package = "abstract-grapple", path = "./src/plugins/grapple" }
 wp_helpview = { package = "abstract-helpview", path = "./src/plugins/helpview" }
 wp_hop      = { package = "abstract-hop", path = "./src/plugins/hop" }
 wp_hover    = { package = "abstract-hover", path = "./src/plugins/hover" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
 wp_keys     = { package = "abstract-keys", path = "./src/plugins/keys" }
+wp_lists    = { package = "abstract-lists", path = "./src/plugins/lists" }
 wp_messages = { package = "abstract-messages", path = "./src/plugins/messages" }
 wp_notifier = { package = "abstract-notifier", path = "./src/plugins/notifier" }
 wp_peek     = { package = "abstract-peek", path = "./src/plugins/peek" }

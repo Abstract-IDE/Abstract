@@ -33,6 +33,11 @@ pub trait BufferExt: Copy {
 
     /// Lock the buffer against the user's edits (display-only widgets).
     fn lock(self) -> Result<()>;
+
+    /// Highlight the text as `filetype`'s (treesitter when there is a parser,
+    /// else regex syntax), without giving the buffer that filetype: nothing
+    /// attaches. `""` turns it off.
+    fn set_syntax(self, filetype: &str) -> Result<()>;
 }
 
 /// Run `f` with `buf` writable, restoring `modifiable` and `readonly` after
@@ -85,5 +90,9 @@ impl BufferExt for Buffer {
     fn lock(self) -> Result<()> {
         self.set_option("modifiable", false)?;
         Ok(self.set_option("readonly", true)?)
+    }
+
+    fn set_syntax(self, filetype: &str) -> Result<()> {
+        Ok(crate::lua::driver_fn("set_syntax")?.call((self.id(), filetype))?)
     }
 }

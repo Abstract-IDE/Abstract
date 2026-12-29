@@ -86,13 +86,6 @@ branch = "main"
 commit = "7a1c9f7897a4eb078b157a04c7af81e5869215b1"
 
 [[plugin]]
-name = "gitsigns.nvim"
-source = "https://github.com/lewis6991/gitsigns.nvim.git"
-follows = "default"
-branch = "main"
-commit = "af9d944f1975414b5642cc189fb80af65f04d547"
-
-[[plugin]]
 name = "kitehost.nvim"
 source = "https://github.com/selimacerbas/kitehost.nvim.git"
 follows = "default"
@@ -104,7 +97,7 @@ name = "kulala.nvim"
 source = "https://github.com/mistweaverco/kulala.nvim.git"
 follows = "default"
 branch = "main"
-commit = "0ed96c85dd6f43ded4735eaaa8f6fd1239bca8c0"
+commit = "5129023d9f8fc4c26041d6549fc8d64adb325de8"
 
 [[plugin]]
 name = "lazydev.nvim"
@@ -163,13 +156,6 @@ branch = "main"
 commit = "838f6f9df491bf0d3e5afc91866a052ed5d6e680"
 
 [[plugin]]
-name = "nvim-bqf"
-source = "https://github.com/kevinhwang91/nvim-bqf.git"
-follows = "default"
-branch = "main"
-commit = "fe83fafb9ed0d2144285aa2586a2674ec340aef9"
-
-[[plugin]]
 name = "nvim-dap"
 source = "https://github.com/mfussenegger/nvim-dap.git"
 follows = "default"
@@ -202,7 +188,7 @@ name = "nvim-lspconfig"
 source = "https://github.com/neovim/nvim-lspconfig.git"
 follows = "default"
 branch = "master"
-commit = "d74c816c4917a3b752adb68b24f82c3900088705"
+commit = "57a0b8f0d20062ba0f8bf821f02eec96c99461d9"
 
 [[plugin]]
 name = "nvim-nio"
@@ -216,14 +202,7 @@ name = "nvim-treesitter"
 source = "https://github.com/nvim-treesitter/nvim-treesitter.git"
 follows = "default"
 branch = "main"
-commit = "d86b5a1fd44471614162e03af641480136472313"
-
-[[plugin]]
-name = "oil.nvim"
-source = "https://github.com/stevearc/oil.nvim.git"
-follows = "default"
-branch = "master"
-commit = "4111fbea7a68b1f64527f3e531f78be895b286ee"
+commit = "1285aae97d646781e5993b751d30ec546a27da9a"
 
 [[plugin]]
 name = "plenary.nvim"
@@ -245,13 +224,6 @@ source = "https://github.com/JavaHello/spring-boot.nvim.git"
 follows = "commit:218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"
 branch = "main"
 commit = "218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"
-
-[[plugin]]
-name = "trouble.nvim"
-source = "https://github.com/folke/trouble.nvim.git"
-follows = "default"
-branch = "main"
-commit = "2013559c707ee997a205b29fb21cdde058bb9ad7"
 
 [[plugin]]
 name = "typescript-tools.nvim"

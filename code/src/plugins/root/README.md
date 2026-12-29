@@ -88,7 +88,7 @@ adds yours on top).
 - **Starting Neovim** roots the session: `nvim` in `code/` (dashboard, no
   file) moves to the repository, like opening a file there would.
 - **Entering a buffer** moves the cwd only for files: terminals, help,
-  scratch buffers and `scheme://` buffers (fugitive, oil) leave it alone.
+  scratch buffers and `scheme://` buffers (fugitive) leave it alone.
 - **`:AbstractRoot`, `cd`, `get()` and `info()`** on a buffer that is not a
   file look from the cwd instead.
 - The `:cd` fires `DirChanged` as usual.

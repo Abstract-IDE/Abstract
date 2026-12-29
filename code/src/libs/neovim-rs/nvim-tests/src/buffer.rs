@@ -224,3 +224,14 @@ fn call_runs_with_the_buffer_current() {
     // An error from the closure comes back.
     assert!(b.call(|| Err(Error::invalid("boom"))).is_err());
 }
+
+#[nvim_oxi::test]
+fn bytes_that_are_not_utf8() {
+    let b = Buffer::scratch().unwrap();
+    b.set_line_bytes(.., [&b"a\xff"[..], b"nul\0", b"c"]).unwrap();
+    assert_eq!(b.bytes(..).unwrap(), b"a\xff\nnul\0\nc\n");
+    assert_eq!(b.bytes(1..2).unwrap(), b"nul\0\n");
+    assert_eq!(b.bytes(3..9).unwrap(), b"");
+    b.set_line_bytes(1..2, [b"\xfe"]).unwrap();
+    assert_eq!(b.bytes(..).unwrap(), b"a\xff\n\xfe\nc\n");
+}

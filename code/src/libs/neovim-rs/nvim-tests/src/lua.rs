@@ -4,7 +4,7 @@ use std::rc::Rc;
 use wl_nvim::lua::{self, Level, Timer};
 use wl_nvim::vimscript;
 
-use crate::wait_until;
+use crate::{log, wait_until};
 
 #[nvim_oxi::test]
 fn lua_evaluates() {
@@ -147,4 +147,46 @@ fn lua_error_is_error() {
     let r: Result<i64, _> = lua::lua().load("error('x')").eval();
     assert!(r.is_err());
     assert!(vimscript::command("lua error('boom')").is_err());
+}
+
+#[nvim_oxi::test]
+fn background_answers_on_the_main_loop() {
+    let main = std::thread::current().id();
+    let got = log::<(bool, i32)>();
+    let g = got.clone();
+    lua::background(
+        move || {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            (std::thread::current().id() != main, 7)
+        },
+        move |(elsewhere, n)| {
+            assert_eq!(std::thread::current().id(), main);
+            g.borrow_mut().push((elsewhere, n));
+        },
+    )
+    .unwrap();
+    assert!(got.borrow().is_empty());
+    let g = got.clone();
+    assert!(wait_until(2000, move || !g.borrow().is_empty()));
+    wait_until(50, || false);
+    assert_eq!(*got.borrow(), [(true, 7)]);
+}
+
+#[nvim_oxi::test]
+fn fs_watch_tells_until_dropped() {
+    let dir = std::env::temp_dir().join(format!("neovim-rs-watch-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let got = log::<Option<String>>();
+    let g = got.clone();
+    let watch = lua::FsWatch::start(&dir, move |name| g.borrow_mut().push(name.map(String::from))).unwrap();
+    std::fs::write(dir.join("a"), "x").unwrap();
+    let g = got.clone();
+    assert!(wait_until(2000, move || g.borrow().contains(&Some("a".into()))));
+    drop(watch);
+    got.borrow_mut().clear();
+    std::fs::write(dir.join("b"), "x").unwrap();
+    wait_until(100, || false);
+    assert!(got.borrow().is_empty());
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(lua::FsWatch::start(&dir, |_| {}).is_err());
 }

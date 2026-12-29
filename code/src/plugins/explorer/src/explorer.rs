@@ -1542,7 +1542,12 @@ fn update_preview() -> Result<()> {
     })
     .flatten();
     let Some(view) = view else { return Ok(()) };
-    let text = std::fs::read(&path).ok().filter(|b| b.len() < 2 << 20 && !b.contains(&0));
+    show_file(&view, &path)
+}
+
+/// The text of the file `path` in `view`.
+pub fn show_file(view: &CodeView, path: &Path) -> Result<()> {
+    let text = std::fs::read(path).ok().filter(|b| b.len() < 2 << 20 && !b.contains(&0));
     let Some(text) = text else {
         return view.set_content(&["(binary or too large)"], "");
     };

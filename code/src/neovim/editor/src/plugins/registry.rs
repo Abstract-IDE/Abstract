@@ -30,7 +30,6 @@ pub fn plugins() -> Registry {
         "configs/treesitter.lua" { NVIM_TS_HOME: &constants::NVIM_TREESITTER_HOME },
         "configs/blink.lua",
         "configs/colorful-menu.lua",
-        "configs/bqf.lua",
         "configs/flutter-tools.lua",
         "configs/rustaceanvim.lua",
         "configs/mdkite.lua",
@@ -41,10 +40,7 @@ pub fn plugins() -> Registry {
         "configs/luasnip.lua",
         "configs/abstract-cursor.lua",
         // ── Files, buffers, tabs ──
-        "configs/oil.lua" { MAPPING: MAPPING.get_map(Key::Oil) },
         "configs/csvview.lua",
-        // ── Git ──
-        "configs/gitsigns.lua",
         // ── LSP and tools ──
         "configs/mason.lua" {
             LSP_SETUP: lua_section!("../core/lsp.lua", "setup", &[("LSP_MAPPING", MAPPING.get_map(Key::LspConfig))]),
@@ -54,7 +50,6 @@ pub fn plugins() -> Registry {
             NVIM_DAP_SETUP: lua_section!("configs/mason-nvim-dap.lua", "setup"),
         },
         "configs/lazydev-nvim.lua",
-        "configs/trouble.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Trouble) },
         // ── Languages ──
         "configs/typescript-tools.lua",
         "configs/java.lua",

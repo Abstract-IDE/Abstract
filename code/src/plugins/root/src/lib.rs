@@ -162,7 +162,7 @@ fn file_of(buf: i64) -> Result<Option<PathBuf>> {
         return Ok(None);
     }
     let name = Buffer::from_id(buf).name()?;
-    // `scheme://…` buffers (fugitive, oil, http) are not files on disk.
+    // `scheme://…` buffers (fugitive, http) are not files on disk.
     if name.is_empty() || name.contains("://") {
         return Ok(None);
     }

@@ -32,11 +32,13 @@ wp_colorizer = { workspace = true }
 wp_conduit  = { workspace = true, features = ["default"] }
 wp_dashboard = { workspace = true }
 wp_explorer = { workspace = true }
+wp_git      = { workspace = true }
 wp_grapple  = { workspace = true }
 wp_helpview = { workspace = true }
 wp_hop      = { workspace = true }
 wp_hover    = { workspace = true }
 wp_indent   = { workspace = true }
+wp_lists    = { workspace = true }
 wp_messages = { workspace = true }
 wp_notifier = { workspace = true }
 wp_renamer  = { workspace = true }

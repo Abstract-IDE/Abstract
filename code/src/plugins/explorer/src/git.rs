@@ -3,8 +3,9 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
+
+use wl_utils::git;
 
 /// The kind of change, most important first (a directory shows its
 /// children's most important one).
@@ -82,19 +83,13 @@ pub fn spawn(dir: PathBuf) -> Receiver<Option<Repo>> {
     rx
 }
 
-/// `git -C dir args…`'s output, when it succeeds.
-pub fn git(dir: &Path, args: &[&str]) -> Option<Vec<u8>> {
-    let out = Command::new("git").arg("-C").arg(dir).args(args).output().ok()?;
-    out.status.success().then_some(out.stdout)
-}
-
 fn read(dir: &Path) -> Option<Repo> {
-    let top = git(dir, &["rev-parse", "--show-toplevel"])?;
-    let root = PathBuf::from(String::from_utf8_lossy(&top).trim());
-    let out = git(&root, &["status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=normal"])?;
+    let root = git::root(dir)?;
+    let out =
+        git::run(&root, ["status", "--porcelain=v1", "-z", "--ignored=matching", "--untracked-files=normal"]).ok()?;
     let mut repo = parse(&root, &out);
     // No HEAD yet (no commit): no counts.
-    if let Some(numstat) = git(&root, &["diff", "--numstat", "-z", "HEAD"]) {
+    if let Ok(numstat) = git::run(&root, ["diff", "--numstat", "-z", "HEAD"]) {
         repo.stats = parse_numstat(&root, &numstat);
     }
     let untracked: Vec<PathBuf> = repo

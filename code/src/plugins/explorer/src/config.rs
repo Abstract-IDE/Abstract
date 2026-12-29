@@ -61,6 +61,8 @@ pub enum Action {
     TogglePreview,
     Add,
     AddDirectory,
+    /// The directory as text: its names are the lines of a buffer.
+    Edit,
     Delete,
     Rename,
     Copy,
@@ -91,7 +93,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 35] = [
+    pub const ALL: [Action; 36] = [
         Action::Open,
         Action::OpenSplit,
         Action::OpenVSplit,
@@ -104,6 +106,7 @@ impl Action {
         Action::TogglePreview,
         Action::Add,
         Action::AddDirectory,
+        Action::Edit,
         Action::Delete,
         Action::Rename,
         Action::Copy,
@@ -144,6 +147,7 @@ impl Action {
             Action::TogglePreview => "toggle_preview",
             Action::Add => "add",
             Action::AddDirectory => "add_directory",
+            Action::Edit => "edit",
             Action::Delete => "delete",
             Action::Rename => "rename",
             Action::Copy => "copy",
@@ -185,6 +189,7 @@ impl Action {
             Action::TogglePreview => "preview the file",
             Action::Add => "add a file (end with / for a directory)",
             Action::AddDirectory => "add a directory",
+            Action::Edit => "edit the directory as text (rename, move, delete many)",
             Action::Delete => "delete",
             Action::Rename => "rename",
             Action::Copy => "copy to…",
@@ -225,6 +230,7 @@ impl Action {
             Action::TogglePreview => &["P"],
             Action::Add => &["a"],
             Action::AddDirectory => &["A"],
+            Action::Edit => &["e"],
             Action::Delete => &["d"],
             Action::Rename => &["r"],
             Action::Copy => &["c"],

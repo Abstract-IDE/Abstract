@@ -278,12 +278,10 @@ fn subject(win: Window) -> (Window, String) {
     (win, mode)
 }
 
-/// gitsigns' branch and counts (`b:gitsigns_head`, `b:gitsigns_status_dict`).
+/// The branch, and how many lines aren't staged.
 fn git(buf: Buffer) -> Option<Git> {
-    let head = buf.var::<String>("gitsigns_head").ok().filter(|h| !h.is_empty())?;
-    let counts = buf.var::<Dict>("gitsigns_status_dict").ok();
-    let n = |key| counts.as_ref().and_then(|d| d.get(key)).and_then(|v| v.as_int()).unwrap_or(0);
-    Some(Git { head, added: n("added"), changed: n("changed"), removed: n("removed") })
+    let wp_git::Status { head, added, changed, removed } = wp_git::status(buf)?;
+    Some(Git { head, added: added as i64, changed: changed as i64, removed: removed as i64 })
 }
 
 /// The language servers and diagnostics of `buf`, from the cache or Lua.

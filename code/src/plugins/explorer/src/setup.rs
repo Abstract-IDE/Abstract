@@ -44,6 +44,15 @@ pub fn reveal() -> Result<()> {
     }
 }
 
+/// Edit a directory as text, `dir`, or that of the current file (from a
+/// directory, the one it is in).
+pub fn edit(dir: Option<PathBuf>) -> Result<()> {
+    match dir {
+        Some(dir) => crate::edit::open_dir(&dir),
+        None => crate::edit::open_here(),
+    }
+}
+
 /// Review what changed: a tab with the explorer on the git source, and the
 /// selected file's diff against HEAD beside it (going back to it when one is
 /// open).
@@ -79,6 +88,8 @@ fn try_setup(config: Config) -> Result<()> {
         nvim::autocmd_once(&["VimEnter"], None, Some(group), |_| drop_netrw_autocmds())?;
     }
 
+    crate::edit::install(group)?;
+    crate::disk::announce()?;
     nvim::autocmd(&["ColorScheme"], None, Some(group), |_| {
         // After the other handlers: the groups git colours come from may be
         // defined again by them (a status line's).
@@ -119,6 +130,8 @@ fn try_setup(config: Config) -> Result<()> {
         Some(group),
         |_| explorer::refresh_soon(),
     )?;
+    // From abstract-git: something was staged, committed or checked out.
+    nvim::autocmd(&["User"], Some("AbstractGitChanged"), Some(group), |_| explorer::refresh_soon())?;
     nvim::autocmd(&["OptionSet"], Some("modified"), Some(group), |_| {
         if explorer::is_visible() {
             explorer::refresh_modified();
@@ -145,6 +158,7 @@ fn try_setup(config: Config) -> Result<()> {
         "focus",
         "reveal",
         "project",
+        "edit",
         "refresh",
         "review",
         "filesystem",
@@ -159,7 +173,7 @@ fn try_setup(config: Config) -> Result<()> {
         &CommandOpts {
             nargs: Some("*"),
             desc: Some(
-                "AbstractExplorer: toggle | open [dir] | close | focus | reveal | project | refresh | review | <source>".into(),
+                "AbstractExplorer: toggle | open [dir] | close | focus | reveal | project | edit [dir] | refresh | review | <source>".into(),
             ),
             choices,
             ..Default::default()
@@ -182,6 +196,7 @@ fn run(args: &str) -> Result<()> {
         },
         "focus" => explorer::open(None, true),
         "reveal" => reveal(),
+        "edit" => edit(dir),
         "review" => review(),
         "project" => crate::actions::project_root(),
         "refresh" => {
@@ -270,6 +285,13 @@ fn export_api() -> Result<()> {
         "open",
         l.create_function(|_, dir: Option<String>| {
             report(open(dir.map(|d| expand(&d))));
+            Ok(())
+        })?,
+    )?;
+    api.set(
+        "edit",
+        l.create_function(|_, dir: Option<String>| {
+            report(edit(dir.map(|d| expand(&d))));
             Ok(())
         })?,
     )?;

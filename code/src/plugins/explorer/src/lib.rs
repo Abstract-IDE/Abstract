@@ -9,10 +9,14 @@
 //!   collapse, preview, add, delete, rename, copy, move, cut / copy /
 //!   paste, yank paths, hidden files, fuzzy filter, root up / here, info,
 //!   git changes, sources, review, help
+//! - A directory as text: its names are lines to edit, `:w` renames, moves,
+//!   copies, creates and deletes (after asking), across directories
+//! - The language servers are told of files created, renamed and deleted, so
+//!   that imports follow
 //! - A review: a tab with the git source and each changed file's diff
 //!   against HEAD beside it
 //! - `:AbstractExplorer toggle | open [dir] | close | focus | reveal |
-//!   review | refresh | filesystem | buffers | git_status`,
+//!   edit [dir] | review | refresh | filesystem | buffers | git_status`,
 //!   `require("explorer")`
 //! - [`setup`] with a [`Config`]; from Lua, `require("explorer").setup({ .. })`
 //!
@@ -21,19 +25,25 @@
 
 mod actions;
 mod config;
+mod confirm;
+mod disk;
+mod edit;
 mod explorer;
 mod fs;
 mod git;
 mod hl;
 mod model;
+mod plan;
 mod render;
 mod review;
 mod setup;
+mod text;
 
 pub use config::{
     Action, Config, DiagnosticSymbols, GitSymbols, Highlights, Icons, Indent, Project, Side, Source, SourceLabels,
     Style,
 };
+pub use edit::FILETYPE as DIRECTORY_FILETYPE;
 pub use explorer::{FILETYPE, FOOTER_FILETYPE, HEADER_FILETYPE};
 pub use review::TAB_NAME_VAR;
-pub use setup::{close, config, open, reveal, review, setup, show, toggle};
+pub use setup::{close, config, edit, open, reveal, review, setup, show, toggle};

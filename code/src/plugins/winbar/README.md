@@ -25,6 +25,8 @@ in its directory. In a symbol's menu, `l` goes to the symbols inside one and
   of the innermost symbol, without the mouse
 - `require("winbar")` has a function for each, and `.is_enabled()`. From Rust,
   `wp_winbar::set_enabled(on)`, `wp_winbar::pick()`
+- For other plugins: `wp_winbar::symbols(buf)`; `User AbstractSymbolsChanged`
+  fires when they are others
 
 ## Options
 

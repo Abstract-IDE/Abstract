@@ -108,6 +108,39 @@ impl Buffer {
         Ok(b.get_lines(start..end, false)?.map(|l| l.to_string_lossy().into_owned()).collect())
     }
 
+    /// The lines in `range` as the bytes they are, each ended by a newline:
+    /// also where they aren't UTF-8.
+    pub fn bytes(self, range: impl RangeBounds<usize>) -> Result<Vec<u8>> {
+        let b = backend::buf(self);
+        let (start, end) = line_limits(range);
+        let count = b.line_count()?;
+        let end = end.unwrap_or(count).min(count);
+        let mut out = Vec::new();
+        if start < end {
+            for line in b.get_lines(start..end, false)? {
+                out.extend_from_slice(line.as_bytes());
+                out.push(b'\n');
+            }
+        }
+        Ok(out)
+    }
+
+    /// [`set_lines`](Self::set_lines) with lines that may not be UTF-8.
+    pub fn set_line_bytes<S: AsRef<[u8]>>(
+        self,
+        range: impl RangeBounds<usize>,
+        lines: impl IntoIterator<Item = S>,
+    ) -> Result<()> {
+        let mut b = backend::buf(self);
+        let (start, end) = line_limits(range);
+        let lines = lines.into_iter().map(|l| nvim_oxi::String::from_bytes(l.as_ref()));
+        match end {
+            Some(end) => b.set_lines(start..end, false, lines)?,
+            None => b.set_lines(start.., false, lines)?,
+        }
+        Ok(())
+    }
+
     /// One line (0-based); `None` past the end.
     pub fn line(self, row: usize) -> Result<Option<String>> {
         Ok(self.lines(row..row + 1)?.into_iter().next())

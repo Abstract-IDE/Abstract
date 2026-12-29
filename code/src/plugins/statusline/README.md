@@ -11,7 +11,7 @@ Abstract's status line, in Rust (a port of abstract-line):
   to the working directory or `~`, directories shortened to their first
   letter), a lock for read-only and a mark for modified buffers, the file's
   size, the Python virtualenv (`$VIRTUAL_ENV`), the git branch with
-  added / changed / removed counts (from gitsigns), grapple's tags.
+  added / changed / removed counts (from abstract-git), grapple's tags.
 - **Middle**: diagnostic counts and the language servers attached (minus
   `hidden_clients`).
 - **Right**: `searchcount()` while a search is highlighted, and the cursor's
@@ -45,7 +45,7 @@ Abstract lists Seek's prompt (`wp_seek::FILETYPE`).
 ```lua
 require("statusline").setup({
     -- Filetypes that show just the file name (%f).
-    exclude_filetypes = { "NvimTree", "Outline", "TelescopePrompt", "Trouble",
+    exclude_filetypes = { "NvimTree", "Outline", "TelescopePrompt", "abstract_lists",
         "dashboard", "lir", "neogitstatus", "packer", "spectre_panel", "startify", "toggleterm" },
     hide_filetypes = { "alpha" },     -- a blank line in the editor's background
     hidden_clients = { "null-ls" },   -- language servers not listed

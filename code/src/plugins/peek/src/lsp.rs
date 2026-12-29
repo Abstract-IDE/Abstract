@@ -47,7 +47,7 @@ impl Kind {
     }
 
     /// As it reads in a sentence.
-    fn text(self) -> &'static str {
+    pub fn text(self) -> &'static str {
         match self {
             Kind::TypeDefinition => "type definition",
             kind => kind.name(),
@@ -57,24 +57,25 @@ impl Kind {
 
 /// Somewhere in a file: `row` 1-based, `col` a 0-based byte.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Place {
-    file: String,
-    row: usize,
-    col: usize,
-    end: (usize, usize),
-    text: String,
+pub struct Place {
+    pub file: String,
+    pub row: usize,
+    pub col: usize,
+    pub end: (usize, usize),
+    /// The line it is in.
+    pub text: String,
 }
 
-/// Show where the symbol under the cursor is defined, used, and so on.
-pub fn peek(kind: Kind) -> Result<()> {
-    let (win, buf) = (Window::current(), Buffer::current());
+/// Ask the language servers where the symbol under `win`'s cursor is defined,
+/// used, and so on, then `done`. `false` when none can tell.
+pub fn places(win: Window, kind: Kind, done: impl Fn(Vec<Place>) + 'static) -> Result<bool> {
+    let buf = win.buffer()?;
     let l = lua::lua();
     let filter = l.create_table()?;
     filter.set("bufnr", buf.id())?;
     filter.set("method", kind.method())?;
     if vim_fn("lsp.get_clients")?.call::<Table>(filter)?.is_empty() {
-        inform(&format!("No language server here can find the {}", kind.text()));
-        return Ok(());
+        return Ok(false);
     }
     let params = l.create_function(move |l, client: Table| {
         let encoding: String = client.get("offset_encoding")?;
@@ -87,20 +88,31 @@ pub fn peek(kind: Kind) -> Result<()> {
         }
         Ok(params)
     })?;
-    let at = win.cursor()?;
-    let done = l.create_function(move |_, results: Table| {
+    let done = Rc::new(done);
+    let answered = l.create_function(move |_, results: Table| {
         let places = read(&results).map_err(mlua::Error::external)?;
         // Not from inside the request: a server in this process answers at
         // once.
-        lua::schedule(move || {
-            // The cursor has moved on: it was about something else.
-            if Window::current() == win && Buffer::current() == buf && win.cursor().is_ok_and(|c| c == at) {
-                report(show(kind, places));
-            }
-        })
-        .map_err(mlua::Error::external)
+        let done = done.clone();
+        lua::schedule(move || done(places)).map_err(mlua::Error::external)
     })?;
-    vim_fn("lsp.buf_request_all")?.call::<Value>((buf.id(), kind.method(), params, done))?;
+    vim_fn("lsp.buf_request_all")?.call::<Value>((buf.id(), kind.method(), params, answered))?;
+    Ok(true)
+}
+
+/// Show where the symbol under the cursor is defined, used, and so on.
+pub fn peek(kind: Kind) -> Result<()> {
+    let (win, buf) = (Window::current(), Buffer::current());
+    let at = win.cursor()?;
+    let asked = places(win, kind, move |places| {
+        // The cursor has moved on: it was about something else.
+        if Window::current() == win && Buffer::current() == buf && win.cursor().is_ok_and(|c| c == at) {
+            report(show(kind, places));
+        }
+    })?;
+    if !asked {
+        inform(&format!("No language server here can find the {}", kind.text()));
+    }
     Ok(())
 }
 

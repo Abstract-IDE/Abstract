@@ -3,6 +3,7 @@
 mod autocmd;
 mod buffer;
 mod command;
+mod diff;
 mod editor;
 mod extmark;
 mod highlight;

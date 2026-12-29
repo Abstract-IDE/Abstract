@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use mlua::{Table, Value};
 use wl_nvim::lua::{self, vim_fn};
-use wl_nvim::{Buffer, editor};
+use wl_nvim::{Buffer, autocmd, editor};
 use wp_ui::Result;
 
 use crate::kinds::Kind;
@@ -61,6 +61,22 @@ pub fn tree(buf: Buffer) -> Result<Option<Rc<Tree>>> {
     Ok(Some(tree))
 }
 
+/// The symbols of a buffer, from whatever knows them.
+pub fn symbols(buf: Buffer) -> Result<Rc<Tree>> {
+    if let Some(tree) = tree(buf)? {
+        return Ok(tree);
+    }
+    // A text without a parser, or a parser that fails: none.
+    let symbols = nest(treesitter::all(buf).unwrap_or_default());
+    Ok(Rc::new(Tree { symbols, encoding: "utf-8".into() }))
+}
+
+/// Other symbols are known than before.
+fn changed() {
+    bar::update_soon(true);
+    let _ = autocmd::exec(&["User"], Some("AbstractSymbolsChanged"), None::<wl_nvim::Value>);
+}
+
 /// The symbols beside the one of `depth` that `pos` is in, where there is no
 /// [`tree`].
 pub fn beside(buf: Buffer, pos: Pos, depth: usize) -> Result<Vec<Symbol>> {
@@ -105,7 +121,7 @@ fn ask(buf: Buffer, asked: u64) -> Result<()> {
     if clients(buf)? == 0 {
         // Gone, or never there.
         if buf.filetype()? != "markdown" && with(buf, |k| k.tree.take()).is_some() {
-            bar::update_soon(true);
+            changed();
         }
         return Ok(());
     }
@@ -132,7 +148,7 @@ fn ask(buf: Buffer, asked: u64) -> Result<()> {
         });
         match again {
             Some(ms) => ask_in(buf, ms),
-            None => bar::update_soon(true),
+            None => changed(),
         }
         Ok(())
     })?;

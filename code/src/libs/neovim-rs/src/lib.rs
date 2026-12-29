@@ -26,6 +26,7 @@
 //! | [`window`]    | [`Window`]: open floats/splits ([`WinConfig`]), view     |
 //! | [`tabpage`]   | [`TabPage`]                                             |
 //! | [`option`]    | options, global or in a [`Scope`]                       |
+//! | [`diff`]      | what differs between two texts                          |
 //! | [`extmark`]   | [`Namespace`], [`Extmark`], [`DecorationProvider`]      |
 //! | [`highlight`] | highlight groups: define, link, read ([`Highlight`])    |
 //! | [`autocmd`]   | [`Autocmd`], [`Augroup`]                                |
@@ -34,7 +35,7 @@
 //! | [`command`]   | user [`Command`]s                                       |
 //! | [`vimscript`] | Ex commands, vimscript functions, expressions           |
 //! | [`editor`]    | mode, input, messages, variables, runtime paths         |
-//! | [`lua`]       | the Lua fallback: schedule, timers, notify, Lua itself  |
+//! | [`lua`]       | the Lua fallback: schedule, timers, work on a thread, … |
 //! | [`value`]     | [`Value`] and its conversions                           |
 //!
 //! Everything must run on Neovim's main thread (from a callback, an
@@ -45,6 +46,7 @@ mod backend;
 pub mod buffer;
 pub mod buftype;
 pub mod command;
+pub mod diff;
 pub mod editor;
 pub mod error;
 pub mod extmark;
@@ -62,6 +64,7 @@ pub use autocmd::{Augroup, Autocmd, AutocmdArgs, AutocmdId, AutocmdInfo};
 pub use buffer::Buffer;
 pub use buftype::Buftype;
 pub use command::{Addr, Command, CommandArgs, Complete, Nargs};
+pub use diff::Hunk;
 pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};
 pub use highlight::Highlight;

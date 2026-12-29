@@ -165,6 +165,12 @@ mod tests {
     }
 
     #[test]
+    fn news_take_the_place_of_the_old() {
+        let news = |t: &str| Text { replace: true, ..text(t) };
+        assert_eq!(join([&news("\"f\" "), &news("\"f\" 2L, 4B written")]), "\"f\" 2L, 4B written");
+    }
+
+    #[test]
     fn carriage_returns() {
         assert_eq!(join([&text("10%\r20%\r30%\r\ndone  ")]), "30%\ndone");
     }

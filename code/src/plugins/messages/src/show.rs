@@ -18,6 +18,8 @@ struct Message {
     text: Text,
     /// Out of a command that was typed.
     typed: bool,
+    /// Says how far something is.
+    progress: bool,
     /// Ended in failure (`:!cmd`).
     failed: bool,
     /// As Neovim sent it.
@@ -74,8 +76,13 @@ pub fn on_message(args: &MultiValue) -> bool {
             return false;
         },
     };
+    let append = is_true(args.get(4));
+    // One with an id is in place of the last with it: a write says the file,
+    // then again with what was written.
+    let replace = is_true(args.get(2)) || matches!(class, Class::Progress(_)) && !append;
     let message = Message {
-        text: Text { text: text(args.get(1)), append: is_true(args.get(4)), replace: is_true(args.get(2)) },
+        text: Text { text: text(args.get(1)), append, replace },
+        progress: kind == "progress",
         typed: string(args.get(6)).as_deref() == Some("typed_cmd"),
         failed: kind == "shell_ret",
         class,
@@ -126,14 +133,15 @@ fn show(messages: Vec<Message>) -> Result<()> {
         let args: Vec<MultiValue> = messages.into_iter().map(|m| m.args).collect();
         return ui2::page(&args, false);
     }
+    let progress = messages.iter().any(|m| m.progress);
     let failed = messages.iter().any(|m| m.failed);
     let (level, title) = match class {
         Class::Error => return show_error(text),
         Class::Warning => (Level::Warn, "Warning"),
         Class::Shell if failed => (Level::Error, "Shell"),
         Class::Shell => (Level::Info, "Shell"),
-        Class::Progress(_) => (Level::Info, "Progress"),
-        Class::Info => (Level::Info, "Messages"),
+        Class::Progress(_) if progress => (Level::Info, "Progress"),
+        Class::Progress(_) | Class::Info => (Level::Info, "Messages"),
     };
     let mut n = Notification { msg: text, level, title: Some(title.into()), ..Default::default() };
     if let Class::Progress(id) = &class {

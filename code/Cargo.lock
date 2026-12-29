@@ -58,12 +58,14 @@ dependencies = [
  "abstract-dashboard",
  "abstract-db",
  "abstract-explorer",
+ "abstract-git",
  "abstract-grapple",
  "abstract-helpview",
  "abstract-hop",
  "abstract-hover",
  "abstract-indent",
  "abstract-keys",
+ "abstract-lists",
  "abstract-messages",
  "abstract-notifier",
  "abstract-peek",
@@ -218,6 +220,19 @@ dependencies = [
  "ignore",
  "mlua",
  "neovim-rs",
+ "tempfile",
+]
+
+[[package]]
+name = "abstract-git"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]
@@ -284,6 +299,19 @@ dependencies = [
  "mlua",
  "neovim-rs",
  "tracing",
+]
+
+[[package]]
+name = "abstract-lists"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-peek",
+ "abstract-seek",
+ "abstract-utils",
+ "abstract-winbar",
+ "mlua",
+ "neovim-rs",
 ]
 
 [[package]]
@@ -383,6 +411,7 @@ name = "abstract-statusline"
 version = "0.1.0"
 dependencies = [
  "ab-nui",
+ "abstract-git",
  "abstract-grapple",
  "abstract-utils",
  "mlua",

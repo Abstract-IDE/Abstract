@@ -60,20 +60,26 @@ local function around(buf, row, col, kind)
     return symbols, nodes
 end
 
--- The symbols right inside a node.
-local function inside(node, buf, kind, out)
+-- The symbols right inside a node; `deep`: and those in them.
+local function inside(node, buf, kind, out, deep)
     for child in node:iter_children() do
         local found = child:named() and symbol(child, buf, kind)
         if found then
             out[#out + 1] = found
-        elseif child:named() then
-            inside(child, buf, kind, out)
+        end
+        if child:named() and (deep or not found) then
+            inside(child, buf, kind, out, deep)
         end
     end
     return out
 end
 
 return {
+    all = function(buf, kind)
+        local parser = ts.get_parser(buf, nil, { error = false })
+        local tree = parser and parser:parse()[1]
+        return tree and inside(tree:root(), buf, kind, {}, true) or {}
+    end,
     around = function(buf, row, col, kind)
         return (around(buf, row, col, kind))
     end,

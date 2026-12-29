@@ -13,6 +13,6 @@ mod setup;
 mod window;
 
 pub use config::Config;
-pub use lsp::{Kind, peek};
+pub use lsp::{Kind, Place, peek, places};
 pub use setup::{config, setup};
 pub use window::{close_all, open};

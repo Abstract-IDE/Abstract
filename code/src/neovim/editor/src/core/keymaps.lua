@@ -7,11 +7,9 @@ _G.ABSTRACT_PLUGIN_GROUP = {
     lsp       = "LSP",
     workspace = "Workspace",
     debug     = "Debug",
-    files     = "Files",
     http      = "HTTP",
     run_code  = "Run Code",
     ui        = "UI",
-    trouble   = "Trouble",
 }
 
 local M = {}
@@ -58,25 +56,6 @@ M.lsp_config = --@lsp_config
         { "<Leader>lwl", function() print(vim.inspect(vim.lsp.buf.list_workspace_folders())) end, desc = "List workspace folders" },
     },
     { "<Leader>Ll", function() vim.cmd('tabnew ' .. vim.lsp.get_log_path()) end, desc = "LSP logs" },
-}
---@end
-
-M.trouble = --@trouble
-{
-    { "<leader>lt",  group = _G.ABSTRACT_PLUGIN_GROUP.trouble },
-    { "<Leader>ltt", "<CMD>Trouble diagnostics toggle<CR>",                        desc = "Diagnostics /project" },
-    { "<leader>ltL", "<cmd>Trouble loclist toggle<cr>",                            desc = "Location List" },
-    { "<leader>ltT", "<cmd>Trouble diagnostics toggle filter.buf=0<cr>",           desc = "Diagnostics /buffer" },
-    { "<leader>ltl", "<cmd>Trouble lsp toggle focus=false win.position=right<cr>", desc = "LSP Definitions/references/..." },
-    { "<leader>ltq", "<cmd>Trouble qflist toggle<cr>",                             desc = "Quickfix List" },
-    { "<leader>lts", "<cmd>Trouble symbols toggle focus=false<cr>",                desc = "Symbols" },
-}
---@end
-
-M.oil = --@oil
-{
-    { "-", group = _G.ABSTRACT_PLUGIN_GROUP.files },
-    { "-", "<CMD>Oil<CR>",                        desc = "Open parent directory" },
 }
 --@end
 

@@ -27,7 +27,6 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use crate::error::Result;
-use crate::lua;
 use crate::media::{self, Picture};
 use crate::nvim::{self, Buffer, Extmark, Namespace, Timer};
 use crate::nvim::{BufferExt, WindowOptions};
@@ -281,7 +280,7 @@ impl CodeView {
         buf.write_all(lines.iter().map(|l| l.as_ref().replace(['\n', '\r'], " ")))?;
         buf.clear_namespace(self.0.ns, ..)?;
         self.0.line.set(None);
-        call("set_syntax", (buf.id(), filetype))
+        buf.set_syntax(filetype)
     }
 
     /// Replace the text and highlight it as `filetype` (`""`: no highlighting).
@@ -396,9 +395,4 @@ impl CodeView {
         }
         self.0.win.close();
     }
-}
-
-fn call(name: &'static str, args: impl mlua::IntoLuaMulti) -> Result<()> {
-    lua::driver_fn(name)?.call::<()>(args)?;
-    Ok(())
 }

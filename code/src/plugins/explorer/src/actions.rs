@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use wl_nvim::{Buffer, Window, vimscript};
+use wl_nvim::{Window, vimscript};
 use wp_ui::geometry::{Dim, Position, Size};
 use wp_ui::text::{Line, Span, display_width};
 use wp_ui::view::Level;
@@ -11,8 +11,10 @@ use wp_ui::widget::{Input, InputOptions, Menu, MenuItem, MenuOptions, Popup, Pop
 use wp_ui::{Error, Result};
 
 use crate::config::{Action, Side, Source};
+use crate::disk;
 use crate::explorer::{self, Clip, Filter, message, report, with_state};
 use crate::model::{Kind, Row};
+use crate::plan::Op;
 
 /// How a file opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -109,6 +111,7 @@ fn try_run(action: Action) -> Result<()> {
         Action::TogglePreview => explorer::toggle_preview(),
         Action::Add => add(row.as_ref(), false),
         Action::AddDirectory => add(row.as_ref(), true),
+        Action::Edit => crate::edit::open_dir(&target_dir(row.as_ref())),
         Action::Delete => delete(row),
         Action::Rename => rename(row),
         Action::Copy => copy_or_move(row, false),
@@ -489,18 +492,8 @@ fn add(row: Option<&Row>, dir_only: bool) -> Result<()> {
         format!("Add in {shown} (end with / for a directory)")
     };
     ask(&title, String::new(), move |name| {
-        let path = dir.join(&name);
-        if path.exists() {
-            return Err(Error::invalid(format!("{} already exists", path.display())));
-        }
-        if dir_only || name.ends_with('/') {
-            std::fs::create_dir_all(&path).io()?;
-        } else {
-            if let Some(parent) = path.parent() {
-                std::fs::create_dir_all(parent).io()?;
-            }
-            std::fs::File::create(&path).io()?;
-        }
+        let path = dir.join(name.trim_end_matches('/'));
+        disk::apply_one(Op::Create { path: path.clone(), dir: dir_only || name.ends_with('/') })?;
         changed(Some(path));
         Ok(())
     })
@@ -522,13 +515,9 @@ fn delete(row: Option<Row>) -> Result<()> {
         if yes != Some(true) {
             return;
         }
-        let res = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
-        match res {
-            Ok(()) => {
-                wipe_buffers(&path);
-                changed(path.parent().map(Path::to_path_buf));
-            },
-            Err(e) => message(&format!("delete {}: {e}", path.display()), Level::Error),
+        match disk::apply_one(Op::Delete { path: path.clone() }) {
+            Ok(()) => changed(path.parent().map(Path::to_path_buf)),
+            Err(e) => message(&format!("delete {e}"), Level::Error),
         }
     })
 }
@@ -538,7 +527,7 @@ fn rename(row: Option<Row>) -> Result<()> {
     let from = r.path.clone();
     ask(&format!("Rename {}", r.name), r.name.clone(), move |name| {
         let to = from.parent().map(|p| p.join(&name)).unwrap_or_else(|| PathBuf::from(&name));
-        move_path(&from, &to)?;
+        disk::apply_one(Op::Move { from: from.clone(), to: to.clone() })?;
         changed(Some(to));
         Ok(())
     })
@@ -556,17 +545,8 @@ fn copy_or_move(row: Option<Row>, moving: bool) -> Result<()> {
         if to == from {
             return Ok(());
         }
-        if to.exists() {
-            return Err(Error::invalid(format!("{} already exists", to.display())));
-        }
-        if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent).io()?;
-        }
-        if moving {
-            move_path(&from, &to)?
-        } else {
-            copy_path(&from, &to)?
-        }
+        let (from, target) = (from.clone(), to.clone());
+        disk::apply_one(if moving { Op::Move { from, to: target } } else { Op::Copy { from, to: target } })?;
         changed(Some(to));
         Ok(())
     })
@@ -604,13 +584,13 @@ fn paste(row: Option<&Row>) -> Result<()> {
     for (from, how) in items {
         let Some(name) = from.file_name() else { continue };
         let to = unique(&dir.join(name));
-        let res = match how {
-            Clip::Copy => copy_path(&from, &to),
-            Clip::Cut => move_path(&from, &to),
+        let op = match how {
+            Clip::Copy => Op::Copy { from, to: to.clone() },
+            Clip::Cut => Op::Move { from, to: to.clone() },
         };
-        match res {
+        match disk::apply_one(op) {
             Ok(()) => last = Some(to),
-            Err(e) => message(&format!("paste {}: {e}", from.display()), Level::Error),
+            Err(e) => message(&format!("paste {e}"), Level::Error),
         }
     }
     changed(last);
@@ -619,7 +599,7 @@ fn paste(row: Option<&Row>) -> Result<()> {
 
 /// `path`, or `name copy`, `name copy 2`… when it is taken.
 fn unique(path: &Path) -> PathBuf {
-    if !path.exists() {
+    if !disk::exists(path) {
         return path.to_path_buf();
     }
     let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -628,7 +608,7 @@ fn unique(path: &Path) -> PathBuf {
     (1..)
         .map(|n| if n == 1 { format!("{stem} copy{ext}") } else { format!("{stem} copy {n}{ext}") })
         .map(|name| dir.join(name))
-        .find(|p| !p.exists())
+        .find(|p| !disk::exists(p))
         .unwrap_or_else(|| path.to_path_buf())
 }
 
@@ -656,60 +636,4 @@ fn yank_path(row: Option<Row>) -> Result<()> {
         let _ = vimscript::call::<i64>("setreg", ("+", text.clone()));
         message(&format!("yanked {text}"), Level::Info);
     })
-}
-
-/// Move (rename) a file or directory, also across file systems; open
-/// buffers follow it.
-fn move_path(from: &Path, to: &Path) -> Result<()> {
-    if to.exists() {
-        return Err(Error::invalid(format!("{} already exists", to.display())));
-    }
-    if std::fs::rename(from, to).is_err() {
-        copy_path(from, to)?;
-        if from.is_dir() { std::fs::remove_dir_all(from).io()? } else { std::fs::remove_file(from).io()? }
-    }
-    rename_buffers(from, to);
-    Ok(())
-}
-
-fn copy_path(from: &Path, to: &Path) -> Result<()> {
-    if from.is_dir() {
-        std::fs::create_dir_all(to).io()?;
-        for entry in std::fs::read_dir(from).io()? {
-            let entry = entry.io()?;
-            copy_path(&entry.path(), &to.join(entry.file_name()))?;
-        }
-    } else {
-        std::fs::copy(from, to).io()?;
-    }
-    Ok(())
-}
-
-/// Buffers of files below `old` now under `new` (reloaded, when unchanged).
-fn rename_buffers(old: &Path, new: &Path) {
-    for buf in Buffer::list() {
-        let Some(name) = buf.name().ok().map(PathBuf::from) else { continue };
-        let Ok(rest) = name.strip_prefix(old) else { continue };
-        let target = if rest.as_os_str().is_empty() { new.to_path_buf() } else { new.join(rest) };
-        if buf.set_name(&target.to_string_lossy()).is_err() {
-            continue;
-        }
-        if buf.is_loaded() && !buf.option::<bool>("modified").unwrap_or(true) {
-            let _ = wp_ui::lua::lua().and_then(|l| {
-                let f: mlua::Function = l
-                    .load("function(b) vim.api.nvim_buf_call(b, function() vim.cmd('silent! edit!') end) end")
-                    .eval()?;
-                Ok(f.call::<()>(buf.id())?)
-            });
-        }
-    }
-}
-
-/// Wipe the buffers of files below `path` (deleted).
-fn wipe_buffers(path: &Path) {
-    for buf in Buffer::list() {
-        if buf.name().is_ok_and(|n| Path::new(&n).starts_with(path)) {
-            let _ = buf.delete(true);
-        }
-    }
 }

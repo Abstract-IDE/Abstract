@@ -126,7 +126,7 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // is searched for.
     let _stage = crash::stage("init: autopairs");
     wp_autopairs::setup(wp_autopairs::Config {
-        ignore_filetypes: vec![wp_seek::FILETYPE.into()],
+        ignore_filetypes: vec![wp_seek::FILETYPE.into(), wp_explorer::DIRECTORY_FILETYPE.into()],
         ..Default::default()
     });
     // Big files skip what makes them slow; set before anything is opened.
@@ -154,6 +154,10 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     let _stage = crash::stage("init: colorizer");
     wp_colorizer::setup(Default::default());
     plugin_keymaps::comment_keys()?;
+    // What changed in a file since it was last staged, and who changed it.
+    let _stage = crash::stage("init: git");
+    wp_git::setup(Default::default());
+    plugin_keymaps::git_keys()?;
     // Tags on files, a key away.
     let _stage = crash::stage("init: grapple");
     wp_grapple::setup(Default::default());
@@ -176,6 +180,10 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     let _stage = crash::stage("init: peek");
     wp_peek::setup(Default::default());
     plugin_keymaps::peek_keys()?;
+    // Diagnostics, symbols and such in lists; the quickfix window.
+    let _stage = crash::stage("init: lists");
+    wp_lists::setup(Default::default());
+    plugin_keymaps::lists_keys()?;
     // Renames symbols through the language server.
     let _stage = crash::stage("init: renamer");
     wp_renamer::setup(Default::default());
