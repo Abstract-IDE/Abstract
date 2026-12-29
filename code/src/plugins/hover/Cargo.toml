@@ -1,0 +1,17 @@
+[package]
+name         = "abstract-hover"
+description  = "What is known about the word under the cursor, for Abstract: the language server, man pages, a dictionary"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows and keys through neovim-rs (the C API); the popup from our
+# UI library; mlua for the LSP client and `vim.system`, which are Lua's.
+wl_nvim    = { workspace = true }
+wl_utils   = { workspace = true }
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }
+serde_json = { workspace = true }

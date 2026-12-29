@@ -354,7 +354,9 @@ border-less form.
 
 `Dim::Fit { min, max }` sizes a float to its content (and its title), within
 limits: a `Popup` follows its lines as they change, a `Menu` its items, an
-`Input` its initial text with some room to type. `Size::fit_content(max_w,
+`Input` its initial text with some room to type. In a window that wraps
+(`WindowOptions::wrap`), the height counts the rows long lines take, without
+those that are concealed. `Size::fit_content(max_w,
 max_h)` is the short form. A `Surface` fills the size it is given, so there it
 is `min`.
 
@@ -453,7 +455,8 @@ Imperative components for quick UIs:
     works; help, details), `bounds: Bounds`, `backdrop: Option<Backdrop>` (fade the editor
     behind it while it is open), `on_top` (open above ab-nui's floats on
     screen; its backdrop stays below them, so they aren't faded), `footer` /
-    `footer_pos` (text on the bottom border; `Popup::set_footer` changes it)
+    `footer_pos` (text on the bottom border; `Popup::set_footer` changes it;
+    like the title a `Line`, whose spans can each have their own highlight)
     and `syntax` (highlight the buffer as a treesitter language, e.g.
     `"markdown"`, without giving it a filetype: no ftplugin, nothing
     attaches).
@@ -577,8 +580,10 @@ the buffer — so they move, clip and scroll with the window. A video frame
 uses `ffmpeg`, a PDF page `pdftoppm` or `mutool`, when installed.
 
 `icons::file(name)` gives a file's icon and highlight, in the file type's own
-colour: from mini.icons when it is set up, else nvim-web-devicons (cached;
-`None` without either). An `Embed` takes all the space it is given unless
+colour; `icons::filetype(ft)` a filetype's. The icons are ab-nui's own
+(`icons::setup()` defines their groups, `AbstractIcon…`), and
+`icons::register_devicons()` answers `require("nvim-web-devicons")` with them,
+for Lua plugins that ask it. An `Embed` takes all the space it is given unless
 given a fixed `.height(rows)` (a `BufferInput` is one row).
 
 Widget state that must survive rebuilds lives in clone-shareable bundles

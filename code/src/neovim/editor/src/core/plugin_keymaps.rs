@@ -84,6 +84,9 @@ const NOTIFIER: &[Key] = &[key(&[N], "<Leader>Ln", "Notification history", wp_no
 
 const HOP: &[Key] = &[key(&[N], "f", "Jump anywhere", wp_hop::words)];
 
+/// Pressed again, it moves into the popup.
+const HOVER: &[Key] = &[key(&[N], "K", "Hover", wp_hover::show)];
+
 const GRAPPLE: &[Key] = &[
     key(&[N], "<Leader>gt", "Show tags", wp_grapple::tags),
     key(&[N], "<Leader>gl", "Show everywhere with tags", wp_grapple::loaded),
@@ -111,6 +114,9 @@ const SESSION: &[Key] = &[
 ];
 
 /// Among the LSP keys (`lsp_config` in `keymaps.lua` has their group).
+const CODEACTION: &[Key] = &[key(&[N, X], "<Leader>la", "Code action", wp_codeaction::code_action)];
+
+/// Among the LSP keys too.
 const RENAMER: &[Key] = &[key(&[N], "<Leader>lR", "Rename symbol", wp_renamer::rename)];
 
 /// The window stays; another buffer takes its place.
@@ -173,12 +179,20 @@ pub fn bufdelete_keys() -> wl_nvim::Result<()> {
     map("Bufdelete", BUFDELETE)
 }
 
+pub fn codeaction_keys() -> wl_nvim::Result<()> {
+    map("Code action", CODEACTION)
+}
+
 pub fn renamer_keys() -> wl_nvim::Result<()> {
     map("Renamer", RENAMER)
 }
 
 pub fn hop_keys() -> wl_nvim::Result<()> {
     map("Hop", HOP)
+}
+
+pub fn hover_keys() -> wl_nvim::Result<()> {
+    map("Hover", HOVER)
 }
 
 pub fn grapple_keys() -> wl_nvim::Result<()> {

@@ -52,43 +52,6 @@ function M.set_syntax(buf, ft)
   end
 end
 
--- File icons in their own colours: mini.icons when it is set up (its colour
--- groups exist only after `setup()`), else nvim-web-devicons, else an
--- un-set-up mini.icons (icons without colour); nil without any. The third
--- result says whether that is final: until a coloured provider shows up (a
--- lazy-loaded plugin, mini.icons' `setup()`), look again now and then.
-local icon_provider, provider_final, probed_at = nil, false, -math.huge
-local function mini_provider(mini)
-  return function(n)
-    local ok, icon, hl = pcall(mini.get, "file", n)
-    if ok then return icon, hl end
-  end
-end
-function M.file_icon(name)
-  local now = vim.uv.now()
-  if not provider_final and now - probed_at >= 2000 then
-    probed_at = now
-    icon_provider = nil
-    local ok, mini = pcall(require, "mini.icons")
-    local has_mini = ok and type(mini.get) == "function"
-    if has_mini and _G.MiniIcons ~= nil then
-      icon_provider, provider_final = mini_provider(mini), true
-    else
-      local ok2, dev = pcall(require, "nvim-web-devicons")
-      if ok2 then
-        icon_provider, provider_final = function(n)
-          return dev.get_icon(n, vim.fn.fnamemodify(n, ":e"), { default = true })
-        end, true
-      elseif has_mini then
-        icon_provider = mini_provider(mini)
-      end
-    end
-  end
-  if not icon_provider then return nil, nil, provider_final end
-  local icon, hl = icon_provider(name)
-  return icon, hl, provider_final
-end
-
 return M
 "#;
 

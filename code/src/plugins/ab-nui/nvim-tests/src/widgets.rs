@@ -620,7 +620,7 @@ fn notify_cut_rows_say_how_many_on_the_bottom_border() {
     let _h = notify("a\nb\nc\nd\ne", opts).unwrap();
     let c = floats()[0].config().unwrap();
     assert_eq!(c.height.unwrap(), 2);
-    assert_eq!(c.footer.as_deref(), Some(" +3 "));
+    assert_eq!(c.footer, Some(vec![" +3 ".into()]));
     dismiss_all();
 }
 

@@ -279,7 +279,7 @@ pub struct Icons {
     pub folder_empty: String,
     /// A file without an icon from the icon plugin.
     pub default_file: String,
-    /// Icons from mini.icons / nvim-web-devicons for files.
+    /// Each file type's own icon for files.
     pub file_icons: bool,
 }
 

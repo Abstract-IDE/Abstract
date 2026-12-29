@@ -34,6 +34,6 @@ pub use config::{
     Action, Config, DiagnosticSymbols, GitSymbols, Highlights, Icons, Indent, Project, Side, Source, SourceLabels,
     Style,
 };
-pub use explorer::FILETYPE;
+pub use explorer::{FILETYPE, FOOTER_FILETYPE, HEADER_FILETYPE};
 pub use review::TAB_NAME_VAR;
 pub use setup::{close, config, open, reveal, review, setup, show, toggle};

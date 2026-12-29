@@ -39,13 +39,10 @@ pub fn plugins() -> Registry {
         "configs/dap.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Dap) },
         // ── Editing ──
         "configs/luasnip.lua",
-        "configs/ts-autotag.lua",
-        "configs/colorizer.lua",
         "configs/abstract-cursor.lua",
         // ── Files, buffers, tabs ──
         "configs/oil.lua" { MAPPING: MAPPING.get_map(Key::Oil) },
         "configs/dropbar-nvim.lua",
-        "configs/tabby.lua",
         "configs/csvview.lua",
         // ── Git ──
         "configs/gitsigns.lua",
@@ -59,27 +56,20 @@ pub fn plugins() -> Registry {
         },
         "configs/lazydev-nvim.lua",
         "configs/fidget.lua",
-        "configs/tiny-code-action.lua",
         "configs/goto-preview.lua" { MAPPING_SET: MAPPING.set_map_str(Key::GotoPreview) },
         "configs/trouble.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Trouble) },
-        "configs/hovercraft.lua" { MAPPING: MAPPING.get_map(Key::Hovercraft) },
         // ── Languages ──
         "configs/typescript-tools.lua",
         "configs/java.lua",
         "configs/dart-vim-plugin.lua",
         "configs/typst-preview.lua",
-        "configs/helpview.lua",
         "configs/kulala.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Kulala) },
         // ── Interface ──
         "configs/which-key.lua" { MAPPING: MAPPING.get_map(Key::WhichKey) },
-        "configs/noice.lua",
         "configs/code-runner.lua" { MAPPING_SET: MAPPING.set_map_str(Key::CodeRunner) },
         // ── Libraries, declared in Rust (configs/*.rs): loaded by whatever requires them ──
         configs::Plenary,
-        configs::Nui,
         configs::Nio,
-        configs::MiniIcons,
-        configs::WebDevicons,
         configs::SchemaStore,
     }
 }

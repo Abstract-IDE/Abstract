@@ -53,7 +53,7 @@ use wp_ui::{Error, Result, lua};
 
 pub use config::Config;
 pub use entry::Mode;
-pub use picker::{Picker, PickerOptions, highlight, rank};
+pub use picker::{Picker, PickerOptions, Preview, highlight, rank};
 pub use session::FILETYPE;
 use session::{OpenOpts, Session};
 pub use ui_select::register_ui_select;

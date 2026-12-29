@@ -8,7 +8,7 @@
 //! - expr mappings and keymap listing with descriptions (see
 //!   [`crate::keymap`]).
 //! - [`lua`] / [`vim_fn`]: the host's Lua itself, for Lua-only APIs and
-//!   plugins (treesitter, `vim.filetype`, mini.icons, ...).
+//!   plugins (treesitter, `vim.filetype`, ...).
 //!
 //! Everything else in this crate is a C call.
 
@@ -237,6 +237,20 @@ pub(crate) fn keymap_set_expr(
     Ok(())
 }
 
+/// The mapping of `lhs` that is `buf`'s own, as `maparg()` gives it.
+pub(crate) fn buffer_mapping(buf: Buffer, mode: &str, lhs: &str) -> Result<Option<Table>> {
+    let get = "local buf, lhs, mode = ... return vim.api.nvim_buf_call(buf, function() return vim.fn.maparg(lhs, mode, false, true) end)";
+    let map: Table = lua().load(get).call((buf.id(), lhs, mode))?;
+    Ok((map.get::<Option<i64>>("buffer")? == Some(1)).then_some(map))
+}
+
+/// Set a mapping [`buffer_mapping`] gave again.
+pub(crate) fn restore_mapping(buf: Buffer, map: Table) -> Result<()> {
+    let set = "local buf, map = ... vim.api.nvim_buf_call(buf, function() vim.fn.mapset(map) end)";
+    Ok(lua().load(set).call((buf.id(), map))?)
+}
+
+/// The mappings of a mode: a buffer's own, or the global ones.
 pub(crate) fn keymaps(buf: Option<Buffer>, mode: &str) -> Result<Vec<KeymapInfo>> {
     let api: Table = vim()?.get("api")?;
     let maps: Vec<Table> = match buf {

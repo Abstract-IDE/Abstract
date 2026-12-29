@@ -7,17 +7,12 @@ pub mod conduit;
 pub mod dashboard;
 pub mod explorer;
 pub mod indent;
-mod mini_icons;
+pub mod java_ui;
 mod nio;
 pub mod notifier;
-mod nui;
 mod plenary;
 mod schemastore;
-mod web_devicons;
 
-pub use mini_icons::MiniIcons;
 pub use nio::Nio;
-pub use nui::Nui;
 pub use plenary::Plenary;
 pub use schemastore::SchemaStore;
-pub use web_devicons::WebDevicons;

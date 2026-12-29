@@ -325,7 +325,10 @@ move, `<CR>` chooses, `<Esc>`/`<C-c>` cancel; a click selects, a double click
 chooses.
 
 `wp_seek::register_ui_select()` installs it as `vim.ui.select` (Abstract does,
-so session pickers, code actions and the like can be filtered).
+so session pickers, code actions and the like can be filtered). A caller that
+gives a `preview_item` (`:h vim.ui.select()`) gets its buffer shown below the
+list, for the item selected; `<C-d>`/`<C-u>` scroll it. From Rust, that is
+`Picker::preview`.
 
 ```rust
 use wp_seek::{Picker, PickerOptions};

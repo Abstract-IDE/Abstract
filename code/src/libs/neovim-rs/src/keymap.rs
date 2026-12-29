@@ -154,6 +154,28 @@ pub fn del(mode: Mode, lhs: &str) -> Result<()> {
     Ok(api::del_keymap(mode.to_backend(), lhs)?)
 }
 
+/// A buffer's key while something else has it ([`Buffer::borrow_key`]).
+/// Dropping it gives the key back.
+#[must_use = "the key is given back when this is dropped"]
+pub struct BorrowedKey {
+    buf: Buffer,
+    mode: Mode,
+    lhs: String,
+    before: Option<mlua::Table>,
+}
+
+impl Drop for BorrowedKey {
+    fn drop(&mut self) {
+        if !self.buf.is_valid() {
+            return;
+        }
+        let _ = self.buf.del_keymap(self.mode, &self.lhs);
+        if let Some(before) = self.before.take() {
+            let _ = lua::restore_mapping(self.buf, before);
+        }
+    }
+}
+
 /// A mapping, as listed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeymapInfo {
@@ -196,6 +218,21 @@ impl Buffer {
         f: impl Fn() -> String + 'static,
     ) -> Result<()> {
         lua::keymap_set_expr(Some(self), mode.as_str(), lhs, opts, f)
+    }
+
+    /// Map `lhs` to a Rust callback in this buffer for as long as the
+    /// [`BorrowedKey`] is kept; then the buffer's own mapping of it, if there
+    /// was one, is back.
+    pub fn borrow_key(
+        self,
+        mode: Mode,
+        lhs: &str,
+        opts: &KeymapOpts,
+        f: impl FnMut() + 'static,
+    ) -> Result<BorrowedKey> {
+        let before = lua::buffer_mapping(self, mode.as_str(), lhs)?;
+        self.set_keymap_fn(mode, lhs, opts, f)?;
+        Ok(BorrowedKey { buf: self, mode, lhs: lhs.into(), before })
     }
 
     pub fn del_keymap(self, mode: Mode, lhs: &str) -> Result<()> {

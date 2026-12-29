@@ -236,9 +236,24 @@ fn a_modal_surface_blocks_the_background_and_keeps_the_cursor() {
 }
 
 #[nvim_oxi::test]
-fn icons_are_none_without_an_icon_plugin() {
+fn icons_and_their_colours() {
     setup();
-    assert_eq!(wp_ui::icons::file("main.rs"), None);
+    wp_ui::icons::setup().unwrap();
+    let (_, hl) = wp_ui::icons::file("src/main.rs").unwrap();
+    let fg = |hl: &str| wl_nvim::highlight::get(hl, true).unwrap().fg.unwrap();
+    let dark = fg(&hl);
+    ex("set background=light | doautocmd ColorScheme");
+    assert_ne!(fg(&hl), dark);
+    // For Lua plugins.
+    wp_ui::icons::register_devicons().unwrap();
+    let ok: bool = lua_eval(
+        "local d = require('nvim-web-devicons') \
+         local i, h = d.get_icon('main.rs', 'rs') \
+         return h == 'AbstractIconRs' and i == d.get_icon(nil, 'rs') and i == (d.get_icon_by_filetype('rust')) \
+           and d.get_icon('what') == nil and d.get_icon('what', nil, { default = true }) ~= nil \
+           and d.get_icons_by_extension().rs.icon == i and d.get_icon_color('a.rs') == i",
+    );
+    assert!(ok);
 }
 
 #[nvim_oxi::test]

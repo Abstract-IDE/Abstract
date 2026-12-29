@@ -10,6 +10,7 @@ use nvim_oxi::api::{
 
 use crate::backend::{self, CbError, Obj};
 use crate::error::Result;
+use crate::extmark::Chunk;
 use crate::option::{self, Scope};
 use crate::value::{Dict, FromValue, IntoValue};
 use crate::{Buffer, TabPage, vimscript};
@@ -119,10 +120,11 @@ pub struct WinConfig {
     /// `style = "minimal"`: no numbers, sign column, ... .
     pub minimal: bool,
     pub border: Option<Border>,
-    /// The title on the top border; `Some("")` clears it.
-    pub title: Option<String>,
+    /// The title on the top border; an empty one clears it.
+    pub title: Option<Vec<Chunk>>,
     pub title_pos: Option<TitlePos>,
-    pub footer: Option<String>,
+    /// The text on the bottom border, likewise.
+    pub footer: Option<Vec<Chunk>>,
     pub footer_pos: Option<TitlePos>,
     pub hide: Option<bool>,
     pub fixed: Option<bool>,
@@ -204,13 +206,13 @@ impl WinConfig {
             TitlePos::Right => WindowTitlePosition::Right,
         };
         if let Some(t) = &self.title {
-            c.title(WindowTitle::SimpleString(t.as_str().into()));
+            c.title(border_text(t));
         }
         if let Some(p) = self.title_pos {
             c.title_pos(pos(p));
         }
         if let Some(t) = &self.footer {
-            c.footer(WindowTitle::SimpleString(t.as_str().into()));
+            c.footer(border_text(t));
         }
         if let Some(p) = self.footer_pos {
             c.footer_pos(pos(p));
@@ -240,10 +242,11 @@ impl WinConfig {
             WindowTitlePosition::Right => TitlePos::Right,
         };
         let text = |t: WindowTitle| match t {
-            WindowTitle::SimpleString(s) => s.to_string_lossy().into_owned(),
-            WindowTitle::ListOfText(chunks) => {
-                chunks.into_iter().map(|(t, _)| t.to_string_lossy().into_owned()).collect()
-            },
+            WindowTitle::SimpleString(s) => vec![Chunk::from(&*s.to_string_lossy())],
+            WindowTitle::ListOfText(chunks) => chunks
+                .into_iter()
+                .map(|(t, hl)| Chunk::new(t.to_string_lossy(), hl.map(|h| h.to_string_lossy().into_owned())))
+                .collect(),
         };
         Self {
             relative: c.relative.and_then(|r| match r {
@@ -288,6 +291,15 @@ impl WinConfig {
             noautocmd: false,
         }
     }
+}
+
+/// A title: plain, for the border's own highlighting, unless some of it has
+/// one.
+fn border_text(chunks: &[Chunk]) -> WindowTitle {
+    if chunks.iter().all(|c| c.hl.is_none()) {
+        return WindowTitle::SimpleString(chunks.iter().map(|c| c.text.as_str()).collect::<String>().as_str().into());
+    }
+    WindowTitle::ListOfText(chunks.iter().map(|c| (c.text.as_str().into(), c.hl.as_deref().map(Into::into))).collect())
 }
 
 /// A border as Neovim reports it: a preset by name, or (what
@@ -495,6 +507,17 @@ impl Window {
         let top: usize = vimscript::call("line", ("w0", self.id()))?;
         let bottom: usize = vimscript::call("line", ("w$", self.id()))?;
         Ok((top, bottom))
+    }
+
+    /// The screen lines its whole text takes: wrapped lines, virtual ones and
+    /// all, without folded and concealed ones (`nvim_win_text_height`).
+    pub fn text_height(self) -> Result<usize> {
+        // Through Lua: nvim-oxi doesn't have it.
+        let api: mlua::Table = crate::lua::vim()?.get("api")?;
+        let height: mlua::Table = api
+            .get::<mlua::Function>("nvim_win_text_height")?
+            .call((self.id(), crate::lua::lua().create_table()?))?;
+        Ok(height.get("all")?)
     }
 
     /// Put the cursor on line `lnum` (clamped) and centre it; `None` or line

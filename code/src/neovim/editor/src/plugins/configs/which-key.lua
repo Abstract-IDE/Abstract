@@ -144,7 +144,7 @@ spec.opts = {
         --- Set to `false` to disable keymap icons from rules
         ---@type wk.IconRule[]|false
         rules = {},
-        -- use the highlights from mini.icons
+        -- use the highlights from our icons (ab-nui answers for mini.icons)
         -- When `false`, it will use `WhichKeyIcon` instead
         colors = true,
         -- used by key format

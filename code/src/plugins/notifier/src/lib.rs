@@ -16,6 +16,7 @@ mod setup;
 mod view;
 
 pub use config::{Config, Icons};
+pub use history::Key;
 pub use level::Level;
 pub use notifier::{Notification, hide, hide_all, notify};
 pub use setup::setup;

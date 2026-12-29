@@ -11,6 +11,7 @@ use wp_ui::{Result, lua};
 
 use crate::config::{Config, Keys};
 use crate::ops::{self, Around};
+use crate::rename;
 
 thread_local! {
     static CONFIG: RefCell<Config> = RefCell::default();
@@ -28,16 +29,18 @@ pub fn config() -> Config {
 pub fn setup(config: Config) {
     let keys = config.keys.clone();
     CONFIG.with(|c| *c.borrow_mut() = config);
-    report(define_highlight().and_then(|()| map(&keys)).and_then(|()| export_api()));
+    report(autocmds().and_then(|()| map(&keys)).and_then(|()| export_api()));
 }
 
-/// Unless the colorscheme has it — and again after one, which clears it.
-fn define_highlight() -> Result<()> {
+fn autocmds() -> Result<()> {
+    // Unless the colorscheme has it — and again after one, which clears it.
     let define = || highlight::set(ops::HIGHLIGHT, &Highlight { default: true, ..Highlight::link("Visual") });
     let group = nvim::augroup("AbstractSurround")?;
     nvim::autocmd(&["ColorScheme"], None, Some(group), move |_| {
         let _ = define();
     })?;
+    nvim::autocmd(&["InsertEnter"], None, Some(group), |_| report(rename::remember()))?;
+    nvim::autocmd(&["InsertLeave"], None, Some(group), |_| report(rename::follow()))?;
     Ok(define()?)
 }
 
@@ -69,6 +72,11 @@ fn map(keys: &Keys) -> Result<()> {
         let opts = KeymapOpts { silent: true, desc: Some(desc.into()), ..Default::default() };
         keymap::set_fn(mode, lhs, &opts, move || report(run()))?;
         MAPPED.with(|m| m.borrow_mut().push((mode, lhs.into())));
+    }
+    if !config().close_tags.is_empty() {
+        let opts = KeymapOpts { silent: true, desc: Some("Close the tag".into()), ..Default::default() };
+        keymap::set_expr(Mode::Insert, ">", &opts, ops::close_tag)?;
+        MAPPED.with(|m| m.borrow_mut().push((Mode::Insert, ">".into())));
     }
     Ok(())
 }

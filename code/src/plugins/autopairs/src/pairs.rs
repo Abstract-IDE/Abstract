@@ -246,6 +246,10 @@ pub fn opens_up(text: Text, config: &Config) -> bool {
     if config.brackets.contains(&(prev, next)) {
         return true;
     }
+    // A tag: `<div>|</div>`.
+    if prev == '>' && text.after.starts_with("</") {
+        return true;
+    }
     if !config.quotes.contains(&next) {
         return false;
     }
@@ -434,10 +438,10 @@ mod tests {
             let (before, after) = line.split_once('|').unwrap();
             opens_up(Text { before, after, filetype: "x" }, &Config::default())
         };
-        for line in ["f({|})", "(|)", "[|]", "```|```", "  ```rust|```", "\"\"\"|\"\"\""] {
+        for line in ["f({|})", "(|)", "[|]", "```|```", "  ```rust|```", "\"\"\"|\"\"\"", "<p a=\"b\">|</p>"] {
             assert!(opens(line), "{line}");
         }
-        for line in ["{a|}", "{|", "\"|\"", "(|]", "`a` ```|", "```a``` |```"] {
+        for line in ["{a|}", "{|", "\"|\"", "(|]", "`a` ```|", "```a``` |```", "<p>|a</p>", "->|"] {
             assert!(!opens(line), "{line}");
         }
     }

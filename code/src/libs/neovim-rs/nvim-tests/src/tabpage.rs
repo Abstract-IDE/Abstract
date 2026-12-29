@@ -48,3 +48,14 @@ fn closing_tab_invalidates() {
     assert_eq!(TabPage::count(), 1);
     assert!(second.number().is_err());
 }
+
+#[nvim_oxi::test]
+fn variables_are_the_tabs_own() {
+    let first = TabPage::current();
+    first.set_var("wl_name", "one").unwrap();
+    vimscript::command("tabnew").unwrap();
+    assert_eq!(first.var::<String>("wl_name").unwrap(), "one");
+    assert!(TabPage::current().var::<String>("wl_name").is_err());
+    first.del_var("wl_name").unwrap();
+    assert!(first.var::<String>("wl_name").is_err());
+}

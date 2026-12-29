@@ -21,7 +21,7 @@ pub fn show_lines(title: &str, lines: Vec<Line>, filetype: Option<&str>) -> Resu
     let height = (lines.len() as u32).clamp(1, rows.saturating_sub(6).max(3));
     let popup = Popup::new(PopupOptions {
         size: Size::cells(width, height),
-        title: Some(format!(" {title} ")),
+        title: Some(format!(" {title} ").into()),
         close_on_leave: true,
         // Above the manager and its forms.
         zindex: 70,

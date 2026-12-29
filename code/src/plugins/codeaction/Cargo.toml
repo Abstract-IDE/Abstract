@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-codeaction"
+description  = "Code actions for Abstract, with what each changes shown before it is applied"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers through neovim-rs (the C API); the command from our UI library;
+# mlua for the LSP client, which Neovim offers only to Lua.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

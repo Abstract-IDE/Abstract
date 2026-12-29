@@ -13,6 +13,7 @@ use crate::change::{self, Delims};
 use crate::config::{Config, MoveCursor};
 use crate::find::{self, Pair, Target};
 use crate::setup::{config, report};
+use crate::tags;
 use crate::text::{Edit, Indent, Text, moved};
 
 pub const HIGHLIGHT: &str = "AbstractSurround";
@@ -110,17 +111,36 @@ pub fn insert(block: bool) -> Result<()> {
     window.set_cursor(at + into, &edits)
 }
 
+/// What a `>` typed in insert mode types: also what closes the tag it ends.
+/// Typed, so that it is part of the insert.
+pub fn close_tag() -> String {
+    // `<C-]>`: a mapped character doesn't expand an abbreviation by itself.
+    const KEY: &str = "<C-]>>";
+    let close = || {
+        let filetype: String = Buffer::current().option("filetype").ok()?;
+        // Not in Replace mode: it would overwrite the text.
+        if !editor::mode().starts_with('i') || !config().close_tags.contains(&filetype) {
+            return None;
+        }
+        tags::closing(&Loaded::new().ok()?.text, &filetype)
+    };
+    match close() {
+        Some(tag) => format!("{KEY}{}{}", tag.replace('<', "<lt>"), "<C-g>U<Left>".repeat(tag.chars().count())),
+        None => KEY.into(),
+    }
+}
+
 /// The lines around the cursor.
-struct Loaded {
-    buf: Buffer,
+pub struct Loaded {
+    pub buf: Buffer,
     /// The row the text starts at.
     row: usize,
-    text: Text,
+    pub text: Text,
     indent: Indent,
 }
 
 impl Loaded {
-    fn new() -> Result<Self> {
+    pub fn new() -> Result<Self> {
         let cursor = Window::current().cursor()?;
         Self::reaching(cursor, cursor.0 - 1, cursor.0 - 1)
     }
@@ -139,7 +159,7 @@ impl Loaded {
     }
 
     /// `(row, col)`, 0-based, as an offset; past the line's end, its end.
-    fn offset(&self, row: usize, col: usize) -> usize {
+    pub fn offset(&self, row: usize, col: usize) -> usize {
         let s = &self.text.s;
         let start = match row - self.row {
             0 => 0,
@@ -153,12 +173,12 @@ impl Loaded {
     }
 
     /// An offset as `(row, col)`, 0-based.
-    fn position(&self, at: usize) -> (usize, usize) {
+    pub fn position(&self, at: usize) -> (usize, usize) {
         let row = self.text.s[..at].bytes().filter(|&b| b == b'\n').count();
         (self.row + row, at - self.text.line_start(at))
     }
 
-    fn apply(&self, edits: &[Edit]) -> Result<()> {
+    pub fn apply(&self, edits: &[Edit]) -> Result<()> {
         // From the last one, for the positions of the others to hold.
         for e in edits.iter().rev().filter(|e| !(e.range.is_empty() && e.text.is_empty())) {
             self.buf.set_text(self.position(e.range.start), self.position(e.range.end), e.text.split('\n'))?;

@@ -97,6 +97,10 @@ fn plugins_init() -> wl_nvim::Result<()> {
     if let Err(e) = wp_ui::theme::setup() {
         tracing::warn!("ab-nui theme setup failed: {e}");
     }
+    // Its file icons, also for the Lua plugins that ask nvim-web-devicons.
+    if let Err(e) = wp_ui::icons::setup().and_then(|()| wp_ui::icons::register_devicons()) {
+        tracing::warn!("ab-nui icons setup failed: {e}");
+    }
     // ab-nui provides vim.ui.input, Seek vim.ui.select (below).
     if let Err(e) = wp_ui::vim_ui::register_input() {
         tracing::warn!("ab-nui vim.ui registration failed: {e}");
@@ -104,6 +108,9 @@ fn plugins_init() -> wl_nvim::Result<()> {
     // vim.notify, before anything has something to say.
     let _stage = crash::stage("init: notifier");
     plugins::configs::notifier::setup();
+    // The command line, and what Neovim says as notifications.
+    let _stage = crash::stage("init: messages");
+    wp_messages::setup(Default::default());
     plugins_setup()?;
     runtime::spawn(async {
         let _ = async_setup().await;
@@ -125,6 +132,11 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Big files skip what makes them slow; set before anything is opened.
     let _stage = crash::stage("init: bigfile");
     plugins::configs::bigfile::setup();
+    // What nvim-java's windows are made with.
+    let _stage = crash::stage("init: java windows");
+    if let Err(e) = plugins::configs::java_ui::setup() {
+        tracing::warn!("java windows setup failed: {e}");
+    }
     let _stage = crash::stage("init: plugin manager");
     plugins::manager::setup()?;
 
@@ -136,16 +148,26 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     wp_bufdelete::setup();
     plugin_keymaps::bufdelete_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractBufdelete);
+    // Colours in their own colour.
+    let _stage = crash::stage("init: colorizer");
+    wp_colorizer::setup(Default::default());
     plugin_keymaps::comment_keys()?;
     // Tags on files, a key away.
     let _stage = crash::stage("init: grapple");
     wp_grapple::setup(Default::default());
     plugin_keymaps::grapple_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractGrapple);
+    // Help pages that are easier to read.
+    let _stage = crash::stage("init: helpview");
+    wp_helpview::setup(Default::default());
     // Jumps to any word on the screen.
     let _stage = crash::stage("init: hop");
     wp_hop::setup(Default::default());
     plugin_keymaps::hop_keys()?;
+    // What is known about the word under the cursor.
+    let _stage = crash::stage("init: hover");
+    wp_hover::setup(Default::default());
+    plugin_keymaps::hover_keys()?;
     // Detects each buffer's indentation; draws the indent guides.
     let _stage = crash::stage("init: indent");
     plugins::configs::indent::setup();
@@ -164,6 +186,15 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Adds, changes and deletes brackets, quotes and tags around a text.
     let _stage = crash::stage("init: surround");
     wp_surround::setup(Default::default());
+    // The tabs and their files; the explorer's windows are no files.
+    let _stage = crash::stage("init: tabline");
+    wp_tabline::setup(wp_tabline::Config {
+        ignore_filetypes: [wp_explorer::FILETYPE, wp_explorer::HEADER_FILETYPE, wp_explorer::FOOTER_FILETYPE]
+            .map(String::from)
+            .into(),
+        name_var: wp_explorer::TAB_NAME_VAR.into(),
+        ..Default::default()
+    });
     // How much of the editor shows through behind the terminal (percent).
     let _stage = crash::stage("init: terminal");
     let backdrop = Some(wp_ui::widget::Backdrop { blend: 25 });
@@ -199,6 +230,11 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     if let Err(e) = wp_seek::register_ui_select() {
         tracing::warn!("Seek vim.ui.select registration failed: {e}");
     }
+    // Code actions, previewed there.
+    let _stage = crash::stage("init: codeaction");
+    wp_codeaction::setup(Default::default());
+    plugin_keymaps::codeaction_keys()?;
+    let _stage = crash::stage("init: seek keys");
     plugin_keymaps::seek_keys()?;
     keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
     // The start screen (shown at UIEnter when there is nothing to edit).

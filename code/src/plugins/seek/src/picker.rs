@@ -6,16 +6,22 @@
 //! Keys (in the prompt): `<Down>`/`<C-n>`/`<C-j>`/`<Tab>` and
 //! `<Up>`/`<C-p>`/`<C-k>`/`<S-Tab>` move, `<CR>` chooses, `<Esc>`/`<C-c>`
 //! cancel. A click selects an item, a double click chooses it.
+//!
+//! With a [preview](Picker::preview), a buffer about the selected item shows
+//! below the list; `<C-d>`/`<C-u>` scroll it.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use wp_ui::Result;
 use wp_ui::geometry::{Position, Size};
-use wp_ui::nvim::{self, Border, TitlePos};
+use wp_ui::nvim::{self, Border, Buffer, Extmark, Namespace, TitlePos, Window, WindowOptions};
 use wp_ui::text::{Line, Span};
 use wp_ui::theme::groups;
-use wp_ui::view::{BufferInput, CrossAxis, Divider, Expanded, List, ListState, Surface, Text};
+use wp_ui::view::{
+    BufferInput, Column, CrossAxis, Divider, EmbedOptions, EmbeddedWindow, Expanded, List, ListState, SizedBox,
+    Surface, Text,
+};
 use wp_ui::widget::{MenuItem, PopupOptions};
 
 use crate::fuzzy::{Pattern, Scratch};
@@ -43,10 +49,24 @@ impl Default for PickerOptions {
     }
 }
 
+/// What a [`Picker`] shows about an item: a buffer, at a place in it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Preview {
+    /// Never deleted by the picker: one made for this has `bufhidden=wipe`.
+    pub buf: Buffer,
+    /// (1-based row, 0-based byte column) to bring into view.
+    pub at: Option<(usize, usize)>,
+    /// The end of what is at `at` (exclusive), to highlight it.
+    pub to: Option<(usize, usize)>,
+}
+
+type PreviewFn<T> = Box<dyn Fn(&T) -> Option<Preview>>;
+
 /// A list narrowed by typing.
 pub struct Picker<T: Clone + 'static> {
     items: Vec<MenuItem<T>>,
     opts: PickerOptions,
+    preview: Option<(u16, PreviewFn<T>)>,
 }
 
 /// The items `query` matches, best first (ties keep their order): their
@@ -86,7 +106,15 @@ pub fn highlight(label: &str, query: &str) -> Line {
 
 impl<T: Clone + 'static> Picker<T> {
     pub fn new(items: Vec<MenuItem<T>>, opts: PickerOptions) -> Self {
-        Self { items, opts }
+        Self { items, opts, preview: None }
+    }
+
+    /// Show what `f` gives for the selected item below the list, which then
+    /// takes `rows` rows and leaves the rest to it. `f` runs each time
+    /// another item is selected.
+    pub fn preview(mut self, rows: u16, f: impl Fn(&T) -> Option<Preview> + 'static) -> Self {
+        self.preview = Some((rows.max(1), Box::new(f)));
+        self
     }
 
     /// Open the picker. `on_done` is called exactly once, after it has
@@ -97,6 +125,11 @@ impl<T: Clone + 'static> Picker<T> {
         let labels: Rc<Vec<String>> = Rc::new(self.items.iter().map(|i| i.label.clone()).collect());
         let values: Vec<T> = self.items.into_iter().map(|i| i.value).collect();
         let opts = self.opts;
+        let previewer = self.preview.map(|(rows, f)| {
+            let values = values.clone();
+            Previewer { rows, of: Box::new(move |i| f(values.get(i)?)), shown: RefCell::default() }
+        });
+        let previewer = previewer.map(Rc::new);
         let input = BufferInput::new()?.placeholder(opts.placeholder).start_insert(true);
         let query = input.value();
         let list = ListState::new();
@@ -157,7 +190,17 @@ impl<T: Clone + 'static> Picker<T> {
         }
         {
             let (list, ranked, finish) = (list.clone(), ranked.clone(), finish.clone());
+            let (labels, query, prompt) = (labels.clone(), query.clone(), input.buffer());
             input.on_key(&["i", "n"], "<CR>", move || {
+                // Pressed right after typing, before the list has followed:
+                // the best match for what is typed.
+                let typed = prompt.line(0).ok().flatten().unwrap_or_default();
+                if typed != query.get_untracked() {
+                    if let Some(&i) = rank(&labels, &typed).first() {
+                        finish(Some(i));
+                    }
+                    return;
+                }
                 // Nothing matches: nothing to choose.
                 if let Some(&i) = ranked().get(list.selected.get_untracked()) {
                     finish(Some(i));
@@ -168,6 +211,12 @@ impl<T: Clone + 'static> Picker<T> {
             let finish = finish.clone();
             input.on_key(&["i", "n"], lhs, move || finish(None))?;
         }
+        if let Some(p) = &previewer {
+            for (lhs, down) in [("<C-d>", true), ("<C-u>", false)] {
+                let p = p.clone();
+                input.on_key(&["i", "n"], lhs, move || p.scroll(down))?;
+            }
+        }
         // Left (another window clicked) or closed from elsewhere: cancelled.
         {
             let on_close = finish.clone();
@@ -177,7 +226,7 @@ impl<T: Clone + 'static> Picker<T> {
         }
 
         let popup = PopupOptions {
-            title: opts.title,
+            title: opts.title.map(Into::into),
             title_pos: TitlePos::Center,
             size: opts.size,
             position: opts.position,
@@ -198,26 +247,91 @@ impl<T: Clone + 'static> Picker<T> {
             }
             let ranked = Rc::new(rank(&labels, &q));
             let (labels, finish, chosen) = (labels.clone(), finish.clone(), ranked.clone());
-            wp_ui::col![
-                wp_ui::row![Text::new(" ❯ ").fg(groups::PROMPT), Expanded::new(input.widget())],
-                Divider::new().fg(groups::BORDER),
-                Expanded::new(
-                    List::with_render(ranked.to_vec(), &list, move |&i, _| highlight(&labels[i], &q))
-                        .scrollbar(false)
-                        .mouse_select(true)
-                        .on_select(move |pos| {
-                            if let Some(&i) = chosen.get(pos) {
-                                finish(Some(i));
-                            }
-                        }),
-                ),
-            ]
+            let prompt = wp_ui::row![Text::new(" ❯ ").fg(groups::PROMPT), Expanded::new(input.widget())];
+            let rule = || Divider::new().fg(groups::BORDER);
+            let items = List::with_render(ranked.to_vec(), &list, move |&i, _| highlight(&labels[i], &q))
+                .scrollbar(false)
+                .mouse_select(true)
+                .on_select(move |pos| {
+                    if let Some(&i) = chosen.get(pos) {
+                        finish(Some(i));
+                    }
+                });
+            let view: Column = match &previewer {
+                None => wp_ui::col![prompt, rule(), Expanded::new(items)],
+                Some(p) => {
+                    let below = p.show(ranked.get(list.selected.get()).copied());
+                    let below = match below {
+                        Some(win) => Expanded::new(win.widget()),
+                        None => Expanded::new(Text::new("  No preview").fg(groups::MUTED)),
+                    };
+                    wp_ui::col![prompt, rule(), SizedBox::new(u16::MAX, p.rows).child(items), rule(), below]
+                },
+            };
             // The selection bar spans the float's full width.
-            .cross(CrossAxis::Stretch)
+            view.cross(CrossAxis::Stretch)
         })?;
         *surface.borrow_mut() = Some(shown);
         Ok(())
     }
+}
+
+/// The preview of a [`Picker`], and the item it is of.
+struct Previewer {
+    rows: u16,
+    of: Box<dyn Fn(usize) -> Option<Preview>>,
+    shown: RefCell<Option<(usize, Option<EmbeddedWindow>)>>,
+}
+
+impl Previewer {
+    /// The window showing item `i`: the same one while it stays selected.
+    /// The one before it, no longer in the picker's view, is closed with it.
+    fn show(&self, i: Option<usize>) -> Option<EmbeddedWindow> {
+        let Some(i) = i else {
+            self.shown.take();
+            return None;
+        };
+        if let Some((shown, win)) = &*self.shown.borrow()
+            && *shown == i
+        {
+            return win.clone();
+        }
+        let win = (self.of)(i).and_then(|p| preview_window(p).ok());
+        *self.shown.borrow_mut() = Some((i, win.clone()));
+        win
+    }
+
+    /// Scroll by half a page.
+    fn scroll(&self, down: bool) {
+        let win = self.shown.borrow().as_ref().and_then(|(_, w)| w.as_ref()?.window());
+        if let Some(win) = win {
+            let half = (win.height().unwrap_or(2) as i64 / 2).max(1);
+            let _ = win.scroll_lines(if down { half } else { -half });
+        }
+    }
+}
+
+fn preview_window(p: Preview) -> Result<EmbeddedWindow> {
+    let window = WindowOptions { wrap: Some(false), foldenable: Some(false), ..WindowOptions::bare() };
+    let win = EmbeddedWindow::with_buffer(p.buf, EmbedOptions { window, ..Default::default() })?;
+    if let Some((row, col)) = p.at {
+        if let Some((end_row, end_col)) = p.to {
+            let mark = Extmark {
+                end_row: Some(end_row.saturating_sub(1)),
+                end_col: Some(end_col),
+                hl_group: Some(groups::CODE_MATCH.into()),
+                priority: Some(200),
+                ..Default::default()
+            };
+            let ns = Namespace::create("seek_picker_preview");
+            let _ = p.buf.clear_namespace(ns, ..);
+            let _ = p.buf.set_extmark(ns, row.saturating_sub(1), col, &mark);
+        }
+        win.on_open(move |w: Window| {
+            let _ = w.view_line(Some(row));
+        });
+    }
+    Ok(win)
 }
 
 #[cfg(test)]

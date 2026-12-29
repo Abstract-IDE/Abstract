@@ -202,7 +202,7 @@ pub fn open(
         Mode::Edit(old) => format!(" Connection settings: {old} "),
     };
     let surface = Surface::float(PopupOptions {
-        title: Some(title),
+        title: Some(title.into()),
         size: Size::cells(92, 25),
         // Above the manager: its backdrop fades the manager too.
         zindex: 60,

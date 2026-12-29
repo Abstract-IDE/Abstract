@@ -41,7 +41,7 @@ macro_rules! lua {
 /// registry! {
 ///     "configs/abstract-cs.lua",                          // a Lua spec file
 ///     "configs/markview.lua" { MAPPING_SET: value },      // with its `--[[@rs $VAR ]]` values
-///     configs::Nui,                                       // a type implementing `PluginConfig`
+///     configs::Plenary,                                   // a type implementing `PluginConfig`
 /// }
 /// ```
 ///

@@ -23,7 +23,6 @@ pub enum Key {
     CodeRunner,
     Dap,
     GotoPreview,
-    Hovercraft,
     Kulala,
     LspConfig,
     Markview,

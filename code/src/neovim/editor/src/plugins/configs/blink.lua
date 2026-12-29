@@ -289,4 +289,23 @@ spec.opts = {
     },
 }
 
+spec.config = function(_, opts)
+    require("blink.cmp").setup(opts)
+    -- The rest of the word, on our command line: blink only knows noice's.
+    local ghost = require("blink.cmp.completion.windows.ghost_text.utils")
+    local buf, offset = ghost.get_buf, ghost.get_offset
+    function ghost.get_buf()
+        if not ghost.is_cmdline() then
+            return buf()
+        end
+        local cmdline = package.loaded["messages"] and require("messages").cmdline()
+        -- It draws on the first row.
+        return cmdline and cmdline.row == 0 and cmdline.buf or nil
+    end
+    function ghost.get_offset()
+        -- After the `:`.
+        return ghost.is_cmdline() and #vim.fn.getcmdtype() + #vim.fn.getcmdprompt() or offset()
+    end
+end
+
 return spec

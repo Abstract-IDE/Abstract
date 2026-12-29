@@ -65,7 +65,7 @@ pub use command::{Addr, Command, CommandArgs, Complete, Nargs};
 pub use error::{Error, Result};
 pub use extmark::{Chunk, DecorationProvider, DrawRange, DrawWin, Extmark, HlMode, Namespace, VirtTextPos};
 pub use highlight::Highlight;
-pub use keymap::{KeymapOpts, Mode};
+pub use keymap::{BorrowedKey, KeymapOpts, Mode};
 pub use operator::MotionKind;
 pub use option::Scope;
 pub use tabpage::TabPage;

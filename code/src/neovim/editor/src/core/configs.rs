@@ -123,7 +123,7 @@ impl Config {
         set_opt("splitright", true)?; // vertical splits to right
         set_opt("laststatus", 3)?; // always show status line (3 = global status)
         // set_opt("colorcolumn", "79")?; // vertical word limit line
-        set_opt("cmdheight", 1)?; // command height
+        set_opt("cmdheight", 0)?; // the command line takes no row while unused
 
         // ----------------------------
         // Buffers / commands
@@ -145,7 +145,6 @@ impl Config {
         // Misc
         // ----------------------------
         set_opt("showmode", false)?; // disable insert/replace/visual mode messages
-        // set_opt("cmdheight", 0)?; // command height
 
         Ok(())
     }

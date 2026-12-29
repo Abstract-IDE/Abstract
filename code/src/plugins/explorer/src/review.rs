@@ -21,7 +21,7 @@ use crate::model::Kind;
 use crate::render;
 
 /// The tab variable a tab line can show as the tab's name (Abstract's
-/// tabby setup does).
+/// does).
 pub const TAB_NAME_VAR: &str = "abstract_tab_name";
 const TAB_NAME: &str = "Review";
 /// What the HEAD side's buffers are named under.
@@ -74,7 +74,7 @@ pub fn open() -> Result<()> {
     let was_open = explorer::is_visible();
     let source = with_state(|s| s.source).unwrap_or(Source::Filesystem);
     vimscript::command("tabnew")?;
-    vimscript::command(&format!("let t:{TAB_NAME_VAR} = '{TAB_NAME}'"))?;
+    TabPage::current().set_var(TAB_NAME_VAR, TAB_NAME)?;
     let work = Window::current();
     vimscript::command("leftabove vsplit")?;
     let base = Window::current();

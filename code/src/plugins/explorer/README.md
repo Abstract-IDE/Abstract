@@ -37,7 +37,7 @@ matcher.
   abstract-root keeps that at the project root). `<BS>` moves it up a level,
   `.` to the directory under the cursor.
 - **Indent guides** down the levels, folder icons (open, closed, empty),
-  file icons from mini.icons / nvim-web-devicons.
+  file icons (ab-nui's).
 - **Marks** on the right: the modified mark of a changed buffer, the worst
   diagnostic of a file (and of a directory, for what is below it), and git
   status: the kind of change, then staged / unstaged. Names are drawn in their
@@ -220,7 +220,7 @@ require("explorer").setup({
     icons = {
         folder_closed = "", folder_open = "", folder_empty = "󰜌",
         default_file = "*",           -- a file without an icon
-        file_icons = true,            -- icons from mini.icons / nvim-web-devicons
+        file_icons = true,            -- each file type's own icon
     },
     modified_symbol = "",
     git = true,                       -- git status (marks, the git_status source)

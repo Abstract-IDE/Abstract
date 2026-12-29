@@ -8,6 +8,8 @@ pub use wl_nvim::window::{Anchor, Border, Relative, SplitDir, TitlePos, WinConfi
 use crate::error::Result;
 use crate::geometry::Rect;
 use crate::nvim::buffer::Buffer;
+use crate::nvim::extmark::Chunk;
+use crate::text::Line;
 
 /// Everything needed to open a floating window over `rect`.
 #[derive(Clone, Debug)]
@@ -19,10 +21,10 @@ pub struct FloatConfig {
     /// buffer. Only valid with [`Relative::Win`].
     pub bufpos: Option<(usize, usize)>,
     pub border: Border,
-    pub title: Option<String>,
+    pub title: Option<Line>,
     pub title_pos: TitlePos,
     /// Text on the bottom border.
-    pub footer: Option<String>,
+    pub footer: Option<Line>,
     pub footer_pos: TitlePos,
     pub focusable: bool,
     pub zindex: u32,
@@ -85,26 +87,33 @@ impl FloatConfig {
         // A title lives on the top border: without one there is nothing to
         // show (and Neovim rejects it).
         if self.border != Border::None {
-            match self.title.as_deref().filter(|t| !t.is_empty()) {
+            match self.title.as_ref().filter(|t| t.width() > 0) {
                 Some(title) => {
-                    c.title = Some(crate::nvim::render::single_line(title).into_owned());
+                    c.title = Some(border_text(title));
                     c.title_pos = Some(self.title_pos);
                 },
                 // An absent title leaves the old one in place: clear it.
-                None if update => c.title = Some(String::new()),
+                None if update => c.title = Some(Vec::new()),
                 None => {},
             }
-            match self.footer.as_deref().filter(|t| !t.is_empty()) {
+            match self.footer.as_ref().filter(|t| t.width() > 0) {
                 Some(footer) => {
-                    c.footer = Some(crate::nvim::render::single_line(footer).into_owned());
+                    c.footer = Some(border_text(footer));
                     c.footer_pos = Some(self.footer_pos);
                 },
-                None if update => c.footer = Some(String::new()),
+                None if update => c.footer = Some(Vec::new()),
                 None => {},
             }
         }
         c
     }
+}
+
+fn border_text(line: &Line) -> Vec<Chunk> {
+    line.spans
+        .iter()
+        .map(|s| Chunk::new(crate::nvim::render::single_line(&s.text), s.hl.clone()))
+        .collect()
 }
 
 /// Everything needed to open a split window.

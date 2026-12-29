@@ -27,7 +27,7 @@ They only close where that helps:
   end the one open.
 - **Three quotes** open a string of their own in the languages that have them
   (`"""`, `'''`), and ```` ``` ```` everywhere; `<CR>` after a fence's
-  language opens it up.
+  language opens it up, and so it does between two tags (`<p>|</p>`).
 - **By language**: `'` in Rust leaves lifetimes alone (`&'a`, `<'a>`,
   `T: 'a`, `+ 'a`); it doesn't close in Nix, Lisps, OCaml, Haskell or TeX, nor
   a `"` that starts a comment in Vim script. `<!--` closes in HTML, XML,

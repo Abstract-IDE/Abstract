@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-colorizer"
+description  = "Show the colours written in a text in their own colour, for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Drawn while Neovim redraws: lines are read and marks placed through
+# neovim-rs (the C API); mlua for `require("colorizer")`.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }

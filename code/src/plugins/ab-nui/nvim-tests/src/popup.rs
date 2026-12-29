@@ -222,3 +222,43 @@ fn menu_and_input_sized_to_fit() {
     assert_eq!(size(opts(" T ", "name")), (14, 1));
     assert_eq!(size(opts(" A title of 22 cells. ", "")), (22, 1));
 }
+
+#[nvim_oxi::test]
+fn popup_sized_to_fit_counts_wrapped_lines() {
+    setup();
+    let window = wp_ui::nvim::WindowOptions { wrap: Some(true), ..Default::default() };
+    let size = Size::fit_content(10, 8);
+    let popup = Popup::new(PopupOptions { size, window, ..Default::default() }).unwrap();
+    popup.set_content(&[Line::raw("x".repeat(25)), Line::raw("y")]).unwrap();
+    popup.open().unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (10, 4));
+    popup.set_content(&[Line::raw("x")]).unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (1, 1));
+    popup.close();
+
+    // A buffer the caller made is measured too.
+    let buf = wp_ui::nvim::Buffer::scratch().unwrap();
+    buf.set_lines(.., ["12345", "123"]).unwrap();
+    let popup = Popup::with_buffer(buf, PopupOptions { size, ..Default::default() }).unwrap();
+    popup.open().unwrap();
+    assert_eq!(popup.inner_size().unwrap(), (5, 2));
+    popup.close();
+}
+
+#[nvim_oxi::test]
+fn popup_title_can_be_highlighted() {
+    setup();
+    let title = Line::from_spans([Span::hl("one", "Title"), Span::raw(" two")]);
+    let popup =
+        Popup::new(PopupOptions { size: Size::cells(20, 3), title: Some(title), ..Default::default() }).unwrap();
+    popup.open().unwrap();
+    let id = popup.window().unwrap().id();
+    let title = |n: u32, m: u32| -> Option<String> {
+        lua_eval(&format!("return vim.api.nvim_win_get_config({id}).title[{n}][{m}]"))
+    };
+    assert_eq!((title(1, 1).unwrap(), title(1, 2).unwrap()), ("one".into(), "Title".into()));
+    assert_eq!(title(2, 1).unwrap(), " two");
+    popup.set_title("").unwrap();
+    assert!(lua_eval::<bool>(&format!("return vim.api.nvim_win_get_config({id}).title == nil")));
+    popup.close();
+}

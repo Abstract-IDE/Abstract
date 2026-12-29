@@ -181,3 +181,25 @@ fn visual_mode_mapping() {
     type_keys("vlzqa");
     assert_eq!(b.line(0).unwrap().as_deref(), Some("c"));
 }
+
+#[nvim_oxi::test]
+fn a_borrowed_key_is_given_back() {
+    let b = Buffer::current();
+    let (own, borrowed) = (counter(), counter());
+    let (own2, borrowed2) = (own.clone(), borrowed.clone());
+    b.set_keymap_fn(Mode::Normal, "zqg", &opts_desc("own"), move || own2.set(own2.get() + 1)).unwrap();
+    let key = b
+        .borrow_key(Mode::Normal, "zqg", &KeymapOpts::default(), move || borrowed2.set(borrowed2.get() + 1))
+        .unwrap();
+    type_keys("zqg");
+    assert_eq!((own.get(), borrowed.get()), (0, 1));
+    drop(key);
+    type_keys("zqg");
+    assert_eq!((own.get(), borrowed.get()), (1, 1));
+    assert_eq!(b.keymaps(Mode::Normal).unwrap()[0].desc.as_deref(), Some("own"));
+
+    // One that wasn't the buffer's own leaves nothing behind.
+    keymap::set(Mode::Normal, "zqh", "x", &KeymapOpts::default()).unwrap();
+    drop(b.borrow_key(Mode::Normal, "zqh", &KeymapOpts::default(), || {}).unwrap());
+    assert_eq!(b.keymaps(Mode::Normal).unwrap().len(), 1);
+}

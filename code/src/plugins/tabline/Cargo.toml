@@ -1,0 +1,18 @@
+[package]
+name         = "abstract-tabline"
+description  = "The tab line: the tabs, and the files in the current one, for Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Drawn on every redraw of the tab line: tabs, windows and buffers are read
+# through neovim-rs (the C API); mlua for `require("tabline")`. File icons
+# and the prompt for a name come from our UI library.
+wl_nvim  = { workspace = true }
+wl_utils = { workspace = true }
+wp_ui    = { workspace = true }
+mlua     = { workspace = true }
+tracing  = { workspace = true }

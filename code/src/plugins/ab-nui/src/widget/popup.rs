@@ -17,7 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use crate::error::{Error, Result};
-use crate::geometry::{Bounds, Position, Rect, Size};
+use crate::geometry::{Bounds, Dim, Position, Rect, Size};
 use crate::nvim::{
     self, Border, Buffer, BufferExt, FloatConfig, KeymapOpts, Namespace, Renderer, Row, TitlePos, Window, WindowExt,
     WindowOptions,
@@ -54,10 +54,12 @@ pub struct PopupOptions {
     /// What `size` and `position` are relative to (floats).
     pub bounds: Bounds,
     pub border: Border,
-    pub title: Option<String>,
+    /// The title on the top border (floats with a border). Text without a
+    /// highlight group takes the title's.
+    pub title: Option<Line>,
     pub title_pos: TitlePos,
     /// Text on the bottom border (floats with a border).
-    pub footer: Option<String>,
+    pub footer: Option<Line>,
     pub footer_pos: TitlePos,
     pub focusable: bool,
     pub enter: bool,
@@ -272,7 +274,7 @@ impl Popup {
         width += self.fit_margin.get();
         if !matches!(opts.border, Border::None | Border::Shadow) {
             for text in [&opts.title, &opts.footer].into_iter().flatten() {
-                width = width.max(display_width(text) as u32);
+                width = width.max(text.width() as u32);
             }
         }
         opts.size.fit((width, height))
@@ -320,16 +322,16 @@ impl Popup {
     /// Change the title on the top border (the open window is updated
     /// immediately). Floats only, and only shown when the popup has a border.
     /// An empty title clears it, like [`Popup::clear_title`].
-    pub fn set_title(&self, title: impl Into<String>) -> Result<()> {
+    pub fn set_title(&self, title: impl Into<Line>) -> Result<()> {
         let title = title.into();
-        self.opts.borrow_mut().title = (!title.is_empty()).then_some(title);
+        self.opts.borrow_mut().title = (title.width() > 0).then_some(title);
         self.relayout()
     }
 
     /// Change the text on the bottom border (floats with a border; empty or
     /// `None` clears it).
     pub fn set_footer(&self, footer: Option<String>) -> Result<()> {
-        self.opts.borrow_mut().footer = footer.filter(|f| !f.is_empty());
+        self.opts.borrow_mut().footer = footer.filter(|f| !f.is_empty()).map(Line::raw);
         self.relayout()
     }
 
@@ -418,6 +420,7 @@ impl Popup {
         if matches!(host, Host::Float) && self.opts.borrow().on_top {
             self.raise_to(top_zindex() + 1);
         }
+        self.measure_buffer()?;
         self.show_backdrop()?;
         let win = match host {
             Host::Float => nvim::open_float(self.buf, &self.float_config()?)?,
@@ -431,6 +434,7 @@ impl Popup {
         self.opts.borrow().window.apply(win)?;
         *self.win.borrow_mut() = Some(win);
         track(win, true);
+        self.fit_wrapped(win)?;
 
         // Keep `is_open()` truthful if the window is closed externally (`:q`,
         // `<C-w>c`, another plugin): clear the stored handle when THIS window
@@ -510,7 +514,39 @@ impl Popup {
         {
             let config = self.float_config()?;
             win.reconfigure(&config)?;
+            self.fit_wrapped(win)?;
         }
+        Ok(())
+    }
+
+    /// As tall as its text once wrapped, when the height is
+    /// [`Dim::Fit`](crate::geometry::Dim::Fit) and lines wrap
+    /// ([`WindowOptions::wrap`]): what only the window knows.
+    fn fit_wrapped(&self, win: Window) -> Result<()> {
+        {
+            let opts = self.opts.borrow();
+            let fits = matches!(opts.size.height, Dim::Fit { .. }) && opts.window.wrap == Some(true);
+            if !fits || !matches!(opts.host, Host::Float) {
+                return Ok(());
+            }
+        }
+        let height = win.text_height()? as u32;
+        let (width, before) = self.content.get();
+        if height != before {
+            self.content.set((width, height));
+            win.reconfigure(&self.float_config()?)?;
+        }
+        Ok(())
+    }
+
+    /// The text of a buffer the caller made, for a size that fits it.
+    fn measure_buffer(&self) -> Result<()> {
+        if self.owns_buffer || !self.opts.borrow().size.is_fit() {
+            return Ok(());
+        }
+        let lines = self.buf.lines(..)?;
+        let width = lines.iter().map(|l| display_width(l) as u32).max().unwrap_or(0);
+        self.content.set((width, lines.len() as u32));
         Ok(())
     }
 

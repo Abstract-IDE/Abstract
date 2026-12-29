@@ -15,7 +15,9 @@ mod change;
 mod config;
 mod find;
 mod ops;
+mod rename;
 mod setup;
+mod tags;
 mod text;
 
 pub use change::Delims;

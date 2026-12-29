@@ -49,9 +49,8 @@ a name (`"warn"`). `opts` takes what nvim-notify takes, and more:
 | `keep`    | a function: while it returns `true`, the notification stays    |
 | `history` | `false`: left out of the history                               |
 
-**noice.nvim** owns `vim.notify` once it loads, and shows its `notify` view
-(notifications, errors, warnings) through this notifier: `noice.lua`
-registers a noice backend calling `require("notifier")`.
+What Neovim itself says (`:echo`, errors, a command's output) comes here
+through the messages plugin (`src/plugins/messages`).
 
 A notification sent from a fast event (a libuv callback), or while windows
 can't be made (a text lock), is shown on the main loop, right after.

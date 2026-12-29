@@ -4,6 +4,7 @@
 
 use std::ops::Range;
 
+use crate::tags;
 use crate::text::Text;
 
 /// The two parts of a pair.
@@ -386,74 +387,35 @@ fn call(text: &Text) -> Option<(Range<usize>, usize, usize)> {
     ahead
 }
 
-struct Tag {
+struct TagPair {
     whole: Pair,
     names: Pair,
 }
 
 /// The innermost tag around the cursor, or the next on its line, or the one
 /// before.
-fn tag(text: &Text) -> Option<Tag> {
-    let mut tags = Vec::new();
-    let mut open: Vec<(Range<usize>, Range<usize>)> = Vec::new();
-    let s = &text.s;
-    let mut at = 0;
-    while let Some(i) = s[at..].find('<') {
-        let start = at + i;
-        at = start + 1;
-        if s[start..].starts_with("<!--") {
-            at = s[start..].find("-->").map_or(at, |i| start + i + 3);
-            continue;
-        }
-        let closes = s[at..].starts_with('/');
-        let from = at + usize::from(closes);
-        let is_name = |c: char| c.is_alphanumeric() || matches!(c, '-' | '_' | '.' | ':');
-        let len = s[from..].find(|c| !is_name(c)).unwrap_or(s.len() - from);
-        let name = from..from + len;
-        // `a < b`; `<>` is a fragment.
-        if !s[from..].starts_with(|c: char| c.is_alphabetic() || c == '>') {
-            continue;
-        }
-        let Some(end) = tag_end(s, name.end) else { continue };
-        if closes {
+fn tag(text: &Text) -> Option<TagPair> {
+    let mut pairs = Vec::new();
+    let mut open: Vec<tags::Tag> = Vec::new();
+    let name = |t: &tags::Tag| &text.s[t.name.clone()];
+    for tag in tags::scan(&text.s, None).into_iter().filter(|t| !t.alone) {
+        if !tag.closes {
+            open.push(tag);
+        } else if let Some(i) = open.iter().rposition(|o| name(o) == name(&tag)) {
             // Those still open within it have no end (`<br>`).
-            if let Some(i) = open.iter().rposition(|(_, n)| s[n.clone()] == s[name.clone()]) {
-                let (whole, first) = open.swap_remove(i);
-                open.truncate(i);
-                tags.push(Tag {
-                    whole: Pair { open: whole, close: start..end },
-                    names: Pair { open: first, close: name },
-                });
-            }
-        } else if !s[..end].ends_with("/>") {
-            open.push((start..end, name));
+            let first = open.swap_remove(i);
+            open.truncate(i);
+            pairs.push(TagPair {
+                whole: Pair { open: first.whole, close: tag.whole },
+                names: Pair { open: first.name, close: tag.name },
+            });
         }
-        at = end;
     }
     let line = text.line_of(text.cursor);
     let around = |p: &Pair| p.open.start <= text.cursor && text.cursor < p.close.end;
     let near = |p: &Pair| around(p) || line.contains(&p.open.start) || line.contains(&p.close.start);
-    let best = pick(text.cursor, tags.iter().map(|t| t.whole.clone()).filter(near))?;
-    tags.into_iter().find(|t| t.whole == best)
-}
-
-/// Past the `>` that ends a tag: not one in an attribute (`".."`, `{..}`).
-fn tag_end(s: &str, from: usize) -> Option<usize> {
-    let mut quote = None;
-    let mut braces = 0;
-    for (i, c) in s[from..].char_indices() {
-        match (quote, c) {
-            (Some(q), _) if c == q => quote = None,
-            (Some(_), _) => {},
-            (None, '"' | '\'' | '`') => quote = Some(c),
-            (None, '{') => braces += 1,
-            (None, '}') => braces -= 1,
-            (None, '>') if braces <= 0 => return Some(from + i + 1),
-            (None, '<') if braces <= 0 => return None,
-            _ => {},
-        }
-    }
-    None
+    let best = pick(text.cursor, pairs.iter().map(|t| t.whole.clone()).filter(near))?;
+    pairs.into_iter().find(|t| t.whole == best)
 }
 
 #[cfg(test)]

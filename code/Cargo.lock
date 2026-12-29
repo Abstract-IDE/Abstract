@@ -52,13 +52,18 @@ dependencies = [
  "abstract-autopairs",
  "abstract-bigfile",
  "abstract-bufdelete",
+ "abstract-codeaction",
+ "abstract-colorizer",
  "abstract-conduit",
  "abstract-dashboard",
  "abstract-db",
  "abstract-explorer",
  "abstract-grapple",
+ "abstract-helpview",
  "abstract-hop",
+ "abstract-hover",
  "abstract-indent",
+ "abstract-messages",
  "abstract-notifier",
  "abstract-renamer",
  "abstract-root",
@@ -66,6 +71,7 @@ dependencies = [
  "abstract-session",
  "abstract-statusline",
  "abstract-surround",
+ "abstract-tabline",
  "abstract-terminal",
  "abstract-utils",
  "abstract-whitespace",
@@ -114,6 +120,26 @@ name = "abstract-bufdelete"
 version = "0.1.0"
 dependencies = [
  "ab-nui",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-codeaction"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-colorizer"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
  "mlua",
  "neovim-rs",
 ]
@@ -202,6 +228,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-helpview"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
 name = "abstract-hop"
 version = "0.1.0"
 dependencies = [
@@ -209,6 +245,17 @@ dependencies = [
  "abstract-utils",
  "mlua",
  "neovim-rs",
+]
+
+[[package]]
+name = "abstract-hover"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "serde_json",
 ]
 
 [[package]]
@@ -222,6 +269,17 @@ dependencies = [
  "serde",
  "serde_json",
  "tracing",
+]
+
+[[package]]
+name = "abstract-messages"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-notifier",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
 ]
 
 [[package]]
@@ -303,6 +361,17 @@ dependencies = [
  "abstract-utils",
  "mlua",
  "neovim-rs",
+]
+
+[[package]]
+name = "abstract-tabline"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "tracing",
 ]
 
 [[package]]

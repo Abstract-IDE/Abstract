@@ -64,7 +64,7 @@ impl Input {
         // Force a one-row popup regardless of the requested height.
         let size = Size { width: opts.width.width, height: crate::geometry::Dim::Cells(1) };
         let popup = Popup::new(PopupOptions {
-            title: opts.title,
+            title: opts.title.map(Into::into),
             title_pos: TitlePos::Center,
             size,
             position: opts.position,

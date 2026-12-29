@@ -40,6 +40,18 @@ changes or deletes that many: `2ysiw)` is `((one))`.
 the line, else the one before. Brackets in strings don't pair up with those
 outside; `->`, `=>` and comparisons aren't angle brackets.
 
+## Tags
+
+In the filetypes that have them:
+
+- `>` closes the tag it ends: `<div|` becomes `<div>|</div>`. Not one that is
+  closed already, or that has no end (`<br>`), nor what isn't a tag:
+  `useState<string>`, a comparison in a script, code in Markdown.
+- Changing the name in `<div>` or `</div>` changes it at the other end when
+  you leave insert mode. One `u` undoes both.
+
+No treesitter parser is needed: tags are found in the text.
+
 ## Options
 
 `wp_surround::setup(Config)`, or from Lua, over the current ones:
@@ -56,6 +68,8 @@ require("surround").setup({
   surrounds = { ["*"] = { "**", "**" } },        -- pairs of your own
   highlight = true,       -- show what is about to change while asking
   move_cursor = "begin",  -- to where the surround begins; or "stay"
+  close_tags = { "html", "vue" },   -- filetypes where `>` closes a tag; false: none
+  rename_tags = { "html", "vue" },  -- where both ends are renamed as one
 })
 ```
 
@@ -76,8 +90,10 @@ The highlight group is `AbstractSurround` (`Visual` unless set).
 | ----------- | ----------------------------------------------------------- |
 | `text.rs`   | the text around the cursor, edits, indentation (no Neovim)  |
 | `find.rs`   | the pair to change or delete (no Neovim)                    |
+| `tags.rs`   | tags, which belong together, what closes one (no Neovim)    |
 | `change.rs` | the edits that add, change and delete one (no Neovim)       |
 | `ask.rs`    | which surround: a character, and what it means              |
 | `ops.rs`    | the operators                                               |
+| `rename.rs` | renaming both ends of a tag                                 |
 | `config.rs` | `Config`                                                    |
 | `setup.rs`  | the keys, `require("surround")`                             |

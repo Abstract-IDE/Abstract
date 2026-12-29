@@ -76,7 +76,7 @@ name = "dropbar.nvim"
 source = "https://github.com/Bekaboo/dropbar.nvim.git"
 follows = "default"
 branch = "master"
-commit = "11df183526125bfd723ec8531c8dca908d898952"
+commit = "72807fded05b0222c8cf583802c8cf1e128e1e60"
 
 [[plugin]]
 name = "fidget.nvim"
@@ -114,20 +114,6 @@ branch = "main"
 commit = "d2d6923c9b9e0e43f0b9b566f261a8b1ae016540"
 
 [[plugin]]
-name = "helpview.nvim"
-source = "https://github.com/OXY2DEV/helpview.nvim.git"
-follows = "default"
-branch = "main"
-commit = "06006b471890f19efeb199ffab5da49a2d624619"
-
-[[plugin]]
-name = "hovercraft.nvim"
-source = "https://github.com/patrickpichler/hovercraft.nvim.git"
-follows = "default"
-branch = "main"
-commit = "20323b149877e22d18594b9288ce0336a35b98e8"
-
-[[plugin]]
 name = "kitehost.nvim"
 source = "https://github.com/selimacerbas/kitehost.nvim.git"
 follows = "default"
@@ -147,13 +133,6 @@ source = "https://github.com/folke/lazydev.nvim.git"
 follows = "default"
 branch = "main"
 commit = "0583847fc59842925555f133113fe920dbce07c8"
-
-[[plugin]]
-name = "markview.nvim"
-source = "https://github.com/OXY2DEV/markview.nvim.git"
-follows = "default"
-branch = "main"
-commit = "ea8840695d53e939005e9e8579e63cafd3699b67"
 
 [[plugin]]
 name = "mason-lspconfig.nvim"
@@ -191,25 +170,11 @@ branch = "main"
 commit = "ea65117cba18469d65d876fcb7c14fc740b748b4"
 
 [[plugin]]
-name = "mini.icons"
-source = "https://github.com/nvim-mini/mini.icons.git"
-follows = "default"
-branch = "main"
-commit = "a1cd71362cf7dbb60dd9cdcfbd3cda9665b2b4a4"
-
-[[plugin]]
 name = "neotest"
 source = "https://github.com/nvim-neotest/neotest.git"
 follows = "default"
 branch = "master"
 commit = "27bf921498043f7ecd821d6db68d05de244bbd02"
-
-[[plugin]]
-name = "noice.nvim"
-source = "https://github.com/folke/noice.nvim.git"
-follows = "default"
-branch = "main"
-commit = "7bfd942445fb63089b59f97ca487d605e715f155"
 
 [[plugin]]
 name = "none-ls.nvim"
@@ -219,25 +184,11 @@ branch = "main"
 commit = "838f6f9df491bf0d3e5afc91866a052ed5d6e680"
 
 [[plugin]]
-name = "nui.nvim"
-source = "https://github.com/MunifTanjim/nui.nvim.git"
-follows = "default"
-branch = "main"
-commit = "10fc361835c856ba4233ef5ea135b919bf3dce97"
-
-[[plugin]]
 name = "nvim-bqf"
 source = "https://github.com/kevinhwang91/nvim-bqf.git"
 follows = "default"
 branch = "main"
 commit = "fe83fafb9ed0d2144285aa2586a2674ec340aef9"
-
-[[plugin]]
-name = "nvim-colorizer.lua"
-source = "https://github.com/catgoose/nvim-colorizer.lua.git"
-follows = "default"
-branch = "master"
-commit = "72a05f62c52241bc7441c820eb53946f92b2e6a4"
 
 [[plugin]]
 name = "nvim-dap"
@@ -272,7 +223,7 @@ name = "nvim-lspconfig"
 source = "https://github.com/neovim/nvim-lspconfig.git"
 follows = "default"
 branch = "master"
-commit = "f8af3741eff36b4034edcf7f624e461ce3e0d055"
+commit = "d74c816c4917a3b752adb68b24f82c3900088705"
 
 [[plugin]]
 name = "nvim-nio"
@@ -286,21 +237,7 @@ name = "nvim-treesitter"
 source = "https://github.com/nvim-treesitter/nvim-treesitter.git"
 follows = "default"
 branch = "main"
-commit = "8ba77e79d8d734ac2184bfee0aaff397d3eb7f49"
-
-[[plugin]]
-name = "nvim-ts-autotag"
-source = "https://github.com/windwp/nvim-ts-autotag.git"
-follows = "default"
-branch = "main"
-commit = "1d0a655cbb22cfd01d489bf95e990b40d075b477"
-
-[[plugin]]
-name = "nvim-web-devicons"
-source = "https://github.com/nvim-tree/nvim-web-devicons.git"
-follows = "default"
-branch = "master"
-commit = "a4ae0b8c865d28e45eb364168ec0548cc54ab82b"
+commit = "d86b5a1fd44471614162e03af641480136472313"
 
 [[plugin]]
 name = "oil.nvim"
@@ -338,25 +275,11 @@ branch = "main"
 commit = "218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"
 
 [[plugin]]
-name = "tabby.nvim"
-source = "https://github.com/nanozuki/tabby.nvim.git"
-follows = "default"
-branch = "main"
-commit = "3c130e1fcb598ce39a9c292847e32d7c3987cf11"
-
-[[plugin]]
 name = "telescope-fzf-native.nvim"
 source = "https://github.com/nvim-telescope/telescope-fzf-native.nvim.git"
 follows = "default"
 branch = "main"
 commit = "b25b749b9db64d375d782094e2b9dce53ad53a40"
-
-[[plugin]]
-name = "tiny-code-action.nvim"
-source = "https://github.com/rachartier/tiny-code-action.nvim.git"
-follows = "default"
-branch = "main"
-commit = "91a9c32228e9a7761d241023d9ebb9d11d8fb10d"
 
 [[plugin]]
 name = "trouble.nvim"

@@ -53,7 +53,6 @@ M.lsp_config = --@lsp_config
 {
     { "<Leader>l",  group = _G.ABSTRACT_PLUGIN_GROUP.lsp },
     { "<Leader>lf", function() vim.lsp.buf.format({ timeout_ms = 3000 }) end,                      desc = "Format document" },
-    { "<Leader>la", function() require('tiny-code-action').code_action({}) end,                    desc = "Code action" },
     { "<Leader>lA", function() vim.lsp.buf.code_action() end,                                desc = "Range code action" },
     { "<Leader>ld", function() vim.lsp.buf.definition() end,                                       desc = "Jumps to definition" },
     { "<Leader>lD", function() vim.lsp.buf.declaration() end,                                      desc = "Jumps to declaration" },
@@ -72,19 +71,6 @@ M.lsp_config = --@lsp_config
         { "<Leader>lwl", function() print(vim.inspect(vim.lsp.buf.list_workspace_folders())) end, desc = "List workspace folders" },
     },
     { "<Leader>Ll", function() vim.cmd('tabnew ' .. vim.lsp.get_log_path()) end, desc = "LSP logs" },
-}
---@end
-
-M.hovercraft = --@hovercraft
-{
-    {
-        "K",
-        function()
-            local hovercraft = require("hovercraft")
-            if hovercraft.is_visible() then hovercraft.enter_popup() else hovercraft.hover() end
-        end,
-        desc = "Hover"
-    },
 }
 --@end
 

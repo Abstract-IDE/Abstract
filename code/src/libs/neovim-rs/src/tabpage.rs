@@ -3,8 +3,9 @@
 use nvim_oxi::api;
 
 use crate::Window;
-use crate::backend;
+use crate::backend::{self, Obj};
 use crate::error::Result;
+use crate::value::{FromValue, IntoValue};
 
 /// A tab page, by handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -57,5 +58,19 @@ impl TabPage {
     /// The tab page's current window.
     pub fn window(self) -> Result<Window> {
         Ok(backend::from_win(&backend::tab(self).get_win()?))
+    }
+
+    /// A tab-local variable (`t:name`).
+    pub fn var<T: FromValue>(self, name: &str) -> Result<T> {
+        let v: Obj = backend::tab(self).get_var(name)?;
+        T::from_value(backend::from_object(v.0))
+    }
+
+    pub fn set_var(self, name: &str, value: impl IntoValue) -> Result<()> {
+        Ok(backend::tab(self).set_var(name, Obj(backend::to_object(value.into_value())))?)
+    }
+
+    pub fn del_var(self, name: &str) -> Result<()> {
+        Ok(backend::tab(self).del_var(name)?)
     }
 }

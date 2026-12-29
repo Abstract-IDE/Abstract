@@ -22,7 +22,7 @@ fn open_float_and_read_config() {
     let b = Buffer::scratch().unwrap();
     let cfg = WinConfig {
         border: Some(Border::Single),
-        title: Some("Hello".into()),
+        title: Some(vec!["Hello".into()]),
         title_pos: Some(TitlePos::Center),
         zindex: Some(77),
         minimal: true,
@@ -37,7 +37,7 @@ fn open_float_and_read_config() {
     assert_eq!(got.width, Some(30));
     assert_eq!(got.height, Some(5));
     assert_eq!(got.zindex, Some(77));
-    assert_eq!(got.title.as_deref(), Some("Hello"));
+    assert_eq!(got.title, Some(vec!["Hello".into()]));
     assert_eq!(got.title_pos, Some(TitlePos::Center));
     assert_eq!(got.row, Some(2.0));
     assert_eq!(got.col, Some(3.0));
@@ -71,7 +71,7 @@ fn open_float_entering() {
 fn footer_and_anchor() {
     let b = Buffer::scratch().unwrap();
     let cfg = WinConfig {
-        footer: Some("foot".into()),
+        footer: Some(vec!["foot".into(), ("er", "Comment").into()]),
         footer_pos: Some(TitlePos::Right),
         border: Some(Border::Rounded),
         anchor: Some(wl_nvim::Anchor::SE),
@@ -81,7 +81,7 @@ fn footer_and_anchor() {
     };
     let w = Window::open(b, false, &cfg).unwrap();
     let got = w.config().unwrap();
-    assert_eq!(got.footer.as_deref(), Some("foot"));
+    assert_eq!(got.footer, Some(vec!["foot".into(), ("er", "Comment").into()]));
     assert_eq!(got.footer_pos, Some(TitlePos::Right));
     assert_eq!(got.anchor, Some(wl_nvim::Anchor::SE));
 }
@@ -345,4 +345,14 @@ fn invalid_window_errors() {
     assert!(!w.is_float());
     assert!(w.width().is_err());
     assert!(w.config().is_err());
+}
+
+#[nvim_oxi::test]
+fn text_height_counts_wrapped_lines() {
+    let b = Buffer::scratch().unwrap();
+    b.set_lines(.., ["x".repeat(25), "y".into()]).unwrap();
+    let w = Window::open(b, false, &float(10, 2)).unwrap();
+    assert_eq!(w.text_height().unwrap(), 4);
+    w.set_option("wrap", false).unwrap();
+    assert_eq!(w.text_height().unwrap(), 2);
 }

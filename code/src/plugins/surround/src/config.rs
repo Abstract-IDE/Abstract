@@ -10,6 +10,8 @@
 //!   surrounds = { ["*"] = { "**", "**" } },               -- pairs of your own
 //!   highlight = true,       -- show what is about to change while asking
 //!   move_cursor = "begin",  -- or "stay"
+//!   close_tags = { "html" },    -- filetypes where `>` closes a tag; false: none
+//!   rename_tags = { "html" },   -- where both ends of a tag are renamed as one
 //! })
 //! ```
 
@@ -82,7 +84,38 @@ pub struct Config {
     /// Highlight what is about to change, while asking for the surround.
     pub highlight: bool,
     pub move_cursor: MoveCursor,
+    /// Filetypes where the `>` that ends a tag puts what closes it after the
+    /// cursor.
+    pub close_tags: Vec<String>,
+    /// Filetypes where changing a tag's name changes it at the other end
+    /// too.
+    pub rename_tags: Vec<String>,
 }
+
+/// Filetypes with tags in them.
+const MARKUP: &[&str] = &[
+    "astro",
+    "blade",
+    "eruby",
+    "glimmer",
+    "handlebars",
+    "heex",
+    "html",
+    "htmldjango",
+    "javascript",
+    "javascriptreact",
+    "jsx",
+    "markdown",
+    "php",
+    "rescript",
+    "svelte",
+    "templ",
+    "tsx",
+    "typescriptreact",
+    "vue",
+    "xhtml",
+    "xml",
+];
 
 impl Default for Config {
     fn default() -> Self {
@@ -93,6 +126,8 @@ impl Default for Config {
             surrounds: BTreeMap::new(),
             highlight: true,
             move_cursor: MoveCursor::Begin,
+            close_tags: MARKUP.iter().map(|s| s.to_string()).collect(),
+            rename_tags: MARKUP.iter().map(|s| s.to_string()).collect(),
         }
     }
 }
@@ -169,6 +204,10 @@ impl Config {
                 _ => None,
             }),
         );
+        for (name, filetypes) in [("close_tags", &mut self.close_tags), ("rename_tags", &mut self.rename_tags)] {
+            let off = (opts.bool(name) == Some(false)).then(Vec::new);
+            set(filetypes, opts.words(name).or(off));
+        }
     }
 }
 
@@ -182,6 +221,7 @@ mod tests {
         let t: Table = lua
             .load(
                 r#"{ keys = { add = "sa", insert = false, change = 1 }, move_cursor = "stay", highlight = "no",
+                     close_tags = false, rename_tags = { "xml" },
                      aliases = { x = { "(", "[" }, b = "]", s = false, long = ")", y = 1 },
                      surrounds = { ["*"] = { "**", "**" }, ["_"] = { "_" }, ["+"] = "+" } }"#,
             )
@@ -189,7 +229,12 @@ mod tests {
             .unwrap();
         let mut c = Config::default();
         c.apply(&t);
-        let mut want = Config { move_cursor: MoveCursor::Stay, ..Config::default() };
+        let mut want = Config {
+            move_cursor: MoveCursor::Stay,
+            close_tags: vec![],
+            rename_tags: vec!["xml".into()],
+            ..Config::default()
+        };
         want.keys = Keys { add: "sa".into(), insert: "".into(), ..Keys::default() };
         want.aliases.insert('x', vec!['(', '[']);
         want.aliases.insert('b', vec![']']);

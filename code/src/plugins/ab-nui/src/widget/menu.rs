@@ -54,7 +54,7 @@ impl<T: Clone + 'static> Menu<T> {
     /// Build a menu over `items`. Does not open it yet.
     pub fn new(items: Vec<MenuItem<T>>, opts: MenuOptions) -> Result<Self> {
         let popup = Popup::new(PopupOptions {
-            title: opts.title,
+            title: opts.title.map(Into::into),
             title_pos: TitlePos::Center,
             size: opts.size,
             position: opts.position,

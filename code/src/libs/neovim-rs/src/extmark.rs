@@ -114,6 +114,10 @@ pub struct Extmark {
     /// Conceal the range, showing this char (`Some(None)`: nothing).
     pub conceal: Option<Option<char>>,
     pub priority: Option<u32>,
+    /// Whether text put in at the mark goes before it (Neovim's default) or,
+    /// `Some(false)`, after it. A cursor at the mark is after inline text of
+    /// the latter.
+    pub right_gravity: Option<bool>,
     /// For this redraw only: valid inside a [`DecorationProvider`]'s callbacks.
     pub ephemeral: bool,
     /// Place the mark even when its line or column is past the end
@@ -183,6 +187,9 @@ impl Extmark {
         }
         if let Some(c) = self.conceal {
             b.conceal(c);
+        }
+        if let Some(right) = self.right_gravity {
+            b.right_gravity(right);
         }
         if let Some(p) = self.priority {
             b.priority(p);

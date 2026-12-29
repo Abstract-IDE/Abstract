@@ -140,7 +140,7 @@ pub fn open(conn: &Connection) -> Result<()> {
     load(&ws, Vec::new());
     let driver = conn.driver_name().unwrap_or("?");
     let surface = Surface::float(PopupOptions {
-        title: Some(format!(" {} · {driver} ", conn.name)),
+        title: Some(format!(" {} · {driver} ", conn.name).into()),
         size: Size::ratio(0.94, 0.9),
         backdrop: with_config(|c| c.backdrop),
         ..Default::default()

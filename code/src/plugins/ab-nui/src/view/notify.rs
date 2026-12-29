@@ -270,7 +270,7 @@ pub fn notify(msg: impl Into<String>, opts: NotifyOptions) -> Result<NotifyHandl
         size: Size::cells(width as u32, rows),
         position: Position::At { row: 1.0, col: 1.0 }, // restack() places it
         border: Border::Rounded,
-        title: Some(format!(" {} ", title_of(&opts))),
+        title: Some(format!(" {} ", title_of(&opts)).into()),
         focusable: false,
         enter: false,
         zindex: 80,

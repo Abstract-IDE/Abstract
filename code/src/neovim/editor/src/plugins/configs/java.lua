@@ -14,9 +14,8 @@ return {
     lazy = {
         ft = { "java", "kotlin" },
     },
-    -- what its own lazy.lua lists
+    -- What its own lazy.lua lists, but for nui.nvim (see java_ui.lua).
     dependencies = {
-        "nui.nvim",
         "nvim-dap",
         { "JavaHello/spring-boot.nvim", commit = "218c0c26c14d99feca778e4d13f5ec3e8b1b60f0", lazy = true },
     },

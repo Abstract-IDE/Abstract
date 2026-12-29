@@ -25,12 +25,17 @@ wp_bigfile  = { workspace = true }
 wp_bufdelete = { workspace = true }
 # Conduit with its default drivers: every one but DuckDB (add "duckdb" to
 # ship it too; it compiles DuckDB's C++ sources).
+wp_codeaction = { workspace = true }
+wp_colorizer = { workspace = true }
 wp_conduit  = { workspace = true, features = ["default"] }
 wp_dashboard = { workspace = true }
 wp_explorer = { workspace = true }
 wp_grapple  = { workspace = true }
+wp_helpview = { workspace = true }
 wp_hop      = { workspace = true }
+wp_hover    = { workspace = true }
 wp_indent   = { workspace = true }
+wp_messages = { workspace = true }
 wp_notifier = { workspace = true }
 wp_renamer  = { workspace = true }
 wp_root     = { workspace = true }
@@ -41,6 +46,7 @@ wp_seek     = { workspace = true }
 wp_session  = { workspace = true }
 wp_statusline = { workspace = true }
 wp_surround = { workspace = true }
+wp_tabline  = { workspace = true }
 
 # 3rd parties libraries
 anyhow             = { workspace = true }

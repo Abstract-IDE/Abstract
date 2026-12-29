@@ -129,8 +129,10 @@ fn load(file: &Path) -> Result<()> {
             _ => return Ok(()),
         }
     }
-    // The one this Neovim is in; loading it again is to go back to it.
-    if CURRENT.with(|c| c.borrow().as_deref() != Some(file)) {
+    // Loading the one this Neovim is in is to go back to it. The current
+    // directory's (after a `:cd` there) is where it would be saved: what is
+    // open now would replace what is about to be loaded.
+    if CURRENT.with(|c| c.borrow().as_deref() != Some(file)) && here()? != file {
         autosave()?;
     }
     close_files()?;
