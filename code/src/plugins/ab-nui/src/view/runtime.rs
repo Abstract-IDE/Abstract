@@ -898,7 +898,7 @@ impl Surface {
             let popup = self.inner.popup.clone();
             nvim::autocmd(&["ModeChanged"], Some("*:[vV\x16]*"), Some(group), move |_| {
                 if popup.window() == Some(Window::current()) {
-                    let _ = feed_default("<Esc>");
+                    let _ = nvim::feed_unmapped("<Esc>");
                 }
             })?;
         }
@@ -1036,7 +1036,7 @@ fn install_wheel(buf: crate::nvim::Buffer, popup: &Popup, extras: &Rc<Extras>) -
                 // Elsewhere on the surface: nothing (the UI isn't text to
                 // put the cursor in). Outside it: what the click does.
                 if !handled && !over(&popup) {
-                    let _ = feed_default(lhs);
+                    let _ = nvim::feed_unmapped(lhs);
                 }
             })?;
         }
@@ -1059,7 +1059,7 @@ fn install_wheel(buf: crate::nvim::Buffer, popup: &Popup, extras: &Rc<Extras>) -
             let popup = popup.clone();
             nvim::buf_keymap(buf, mode, lhs, nvim::KeymapOpts::default(), move || {
                 if !over(&popup) {
-                    let _ = feed_default(lhs);
+                    let _ = nvim::feed_unmapped(lhs);
                 }
             })?;
         }
@@ -1083,13 +1083,6 @@ fn on_click(popup: &Popup, extras: &Extras, double: bool) -> bool {
     let inset = popup.border_inset();
     let (y, x) = (int("winrow") - 1 - inset, int("wincol") - 1 - inset);
     x >= 0 && y >= 0 && extras.click_at(y as u16, x as u16, double)
-}
-
-/// Type `lhs` as if unmapped (`nvim_feedkeys` with `n`). Through Lua: its
-/// key codes aren't valid UTF-8.
-fn feed_default(lhs: &str) -> Result<()> {
-    let keys: mlua::String = lua::vim_fn("keycode")?.call(lhs)?;
-    lua::call_api::<()>("nvim_feedkeys", (keys, "n", false))
 }
 
 /// Lines (vertical) and columns (horizontal) one wheel step scrolls, from

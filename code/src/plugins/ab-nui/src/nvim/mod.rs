@@ -30,6 +30,13 @@ pub fn mode() -> String {
     wl_nvim::editor::mode()
 }
 
+/// Type `lhs` as if unmapped (`nvim_feedkeys` with `n`). Through Lua: its
+/// key codes aren't valid UTF-8.
+pub fn feed_unmapped(lhs: &str) -> crate::error::Result<()> {
+    let keys: mlua::String = crate::lua::vim_fn("keycode")?.call(lhs)?;
+    crate::lua::call_api::<()>("nvim_feedkeys", (keys, "n", false))
+}
+
 /// `v:count1`: the count typed before the key being handled (1 without one).
 pub fn count1() -> usize {
     wl_nvim::editor::vvar::<usize>("count1").unwrap_or(1).max(1)

@@ -13,6 +13,7 @@ use wp_ui::view::{Order, set_order};
 use crate::config::Config;
 use crate::history::{HL_DATE, HL_TITLE, Key};
 use crate::level::Level;
+use crate::notifier::HL_PLAIN;
 use crate::notifier::{self, Notification};
 use crate::view;
 
@@ -48,6 +49,7 @@ fn try_setup(config: Config) -> wp_ui::Result<()> {
             other => report(Err(wp_ui::Error::invalid(format!("unknown command \"{other}\"")))),
         },
     )?;
+    crate::progress::setup()?;
     export_api()
 }
 
@@ -55,7 +57,7 @@ fn try_setup(config: Config) -> wp_ui::Result<()> {
 /// defined it already.
 fn highlights() {
     let links = Level::ALL.map(|l| (l.hl(), l.default_link()));
-    for (name, to) in links.into_iter().chain([(HL_DATE, "Special"), (HL_TITLE, "Title")]) {
+    for (name, to) in links.into_iter().chain([(HL_DATE, "Special"), (HL_TITLE, "Title"), (HL_PLAIN, "Comment")]) {
         let _ = highlight::set(name, &Highlight { default: true, ..Highlight::link(to) });
     }
 }

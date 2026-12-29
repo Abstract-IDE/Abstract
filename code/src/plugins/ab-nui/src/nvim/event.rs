@@ -28,17 +28,20 @@ fn mode(m: &str) -> Result<Mode> {
 pub struct KeymapOpts {
     pub silent: bool,
     pub nowait: bool,
+    /// What it does, for whatever lists keys.
+    pub desc: Option<&'static str>,
 }
 
 impl Default for KeymapOpts {
     fn default() -> Self {
-        Self { silent: true, nowait: true }
+        Self { silent: true, nowait: true, desc: None }
     }
 }
 
 impl KeymapOpts {
     fn to_nvim(self) -> NvimKeymapOpts {
-        NvimKeymapOpts { silent: self.silent, nowait: self.nowait, ..Default::default() }
+        let desc = self.desc.map(String::from);
+        NvimKeymapOpts { silent: self.silent, nowait: self.nowait, desc, ..Default::default() }
     }
 }
 

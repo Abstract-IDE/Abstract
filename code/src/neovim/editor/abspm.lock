@@ -72,20 +72,6 @@ branch = "master"
 commit = "13fa42674f1685a1c5a095c1dac74d94e43a9849"
 
 [[plugin]]
-name = "dropbar.nvim"
-source = "https://github.com/Bekaboo/dropbar.nvim.git"
-follows = "default"
-branch = "master"
-commit = "72807fded05b0222c8cf583802c8cf1e128e1e60"
-
-[[plugin]]
-name = "fidget.nvim"
-source = "https://github.com/j-hui/fidget.nvim.git"
-follows = "default"
-branch = "main"
-commit = "9e0201673e08e997e7cf52afca5565c70bd117f3"
-
-[[plugin]]
 name = "flutter-tools.nvim"
 source = "https://github.com/nvim-flutter/flutter-tools.nvim.git"
 follows = "default"
@@ -105,13 +91,6 @@ source = "https://github.com/lewis6991/gitsigns.nvim.git"
 follows = "default"
 branch = "main"
 commit = "af9d944f1975414b5642cc189fb80af65f04d547"
-
-[[plugin]]
-name = "goto-preview"
-source = "https://github.com/rmagatti/goto-preview.git"
-follows = "default"
-branch = "main"
-commit = "d2d6923c9b9e0e43f0b9b566f261a8b1ae016540"
 
 [[plugin]]
 name = "kitehost.nvim"
@@ -261,25 +240,11 @@ branch = "master"
 commit = "88575b98bb9937fb9983ddec5e532b67e75ce677"
 
 [[plugin]]
-name = "schemastore.nvim"
-source = "https://github.com/b0o/schemastore.nvim.git"
-follows = "default"
-branch = "main"
-commit = "c0d0c784f2be152608edd9ce14d0a5142f0f2891"
-
-[[plugin]]
 name = "spring-boot.nvim"
 source = "https://github.com/JavaHello/spring-boot.nvim.git"
 follows = "commit:218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"
 branch = "main"
 commit = "218c0c26c14d99feca778e4d13f5ec3e8b1b60f0"
-
-[[plugin]]
-name = "telescope-fzf-native.nvim"
-source = "https://github.com/nvim-telescope/telescope-fzf-native.nvim.git"
-follows = "default"
-branch = "main"
-commit = "b25b749b9db64d375d782094e2b9dce53ad53a40"
 
 [[plugin]]
 name = "trouble.nvim"
@@ -301,10 +266,3 @@ source = "https://github.com/chomosuke/typst-preview.nvim.git"
 follows = "1.*"
 tag = "v1.6.1"
 commit = "b231e0e318378782b210ab57aaf7d81d3b0eea12"
-
-[[plugin]]
-name = "which-key.nvim"
-source = "https://github.com/folke/which-key.nvim.git"
-follows = "default"
-branch = "main"
-commit = "3aab2147e74890957785941f0c1ad87d0a44c15a"

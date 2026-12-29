@@ -55,6 +55,18 @@ pub fn getkey() -> Option<String> {
     crate::vimscript::eval("keytrans(getcharstr(-1, {'cursor': 'keep'}))").ok()
 }
 
+/// Wait `ms` at most for a key that [`getkey`] would return at once; timers
+/// and such run meanwhile. Whether there is one. 0 only looks.
+pub fn wait_for_key(ms: u64) -> Result<bool> {
+    crate::lua::wait_for_key(ms)
+}
+
+/// Draw what has changed now, also where Neovim wouldn't until the next key
+/// (in a mapping's callback); the command line being typed stays.
+pub fn flush() -> Result<()> {
+    crate::lua::flush()
+}
+
 /// `<>` notation (`"<CR>"`) to the raw keys [`feedkeys`] takes. Only for
 /// keys that are characters: for special ones (`<Left>`), [`feed`].
 pub fn replace_termcodes(keys: &str) -> String {

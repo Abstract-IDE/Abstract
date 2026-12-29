@@ -1,0 +1,18 @@
+[package]
+name         = "abstract-schemas"
+description  = "SchemaStore.org's JSON and YAML schemas, for the language servers of Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Neovim through neovim-rs; the command from our UI library; mlua for the
+# servers' settings and `vim.system`, which are Lua's.
+wl_nvim    = { workspace = true }
+wl_utils   = { workspace = true }
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }
+serde      = { workspace = true }
+serde_json = { workspace = true }

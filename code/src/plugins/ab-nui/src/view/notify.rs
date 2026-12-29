@@ -1,10 +1,11 @@
-//! Toast notifications: short-lived floats stacked in the top-right corner,
-//! auto-dismissed on a timer (or sticky until dismissed).
+//! Toast notifications: short-lived floats stacked in a corner (the top-right
+//! one, unless [`NotifyOptions::corner`] says otherwise), auto-dismissed on a
+//! timer (or sticky until dismissed).
 //!
 //! The stack re-anchors on every notify/update/dismiss and on editor resize.
-//! Toasts that don't fit above the command line are kept hidden (their
+//! Toasts that don't fit on the screen are kept hidden (their
 //! timers keep running) and appear as soon as there is room; the first toast
-//! of the stack is always shown.
+//! of each stack is always shown.
 //!
 //! The stack's order: higher [`NotifyOptions::rank`] first, then newest
 //! first (or oldest first, after [`set_order`]).
@@ -22,7 +23,7 @@ use crate::text::{Line, Wrap, display_width, wrap_line};
 use crate::theme::groups;
 use crate::view::runtime::Surface;
 use crate::view::widgets::layout::Padding;
-use crate::view::widgets::text::Text;
+use crate::view::widgets::text::{Text, TextAlign};
 use crate::widget::popup::PopupOptions;
 
 /// Notification severity — controls the border/title highlight.
@@ -66,6 +67,16 @@ impl fmt::Debug for Keep {
     }
 }
 
+/// Where a toast's stack is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Corner {
+    /// Growing down.
+    #[default]
+    TopRight,
+    /// Above the status line, growing up.
+    BottomRight,
+}
+
 /// Options for [`notify`]. Past `width`, everything is opt-in: the defaults
 /// give a plain toast of `width` cells.
 #[derive(Clone, Debug)]
@@ -98,6 +109,14 @@ pub struct NotifyOptions {
     /// Start the timeout when the toast is first shown, not when it is made
     /// (a toast may wait hidden until there is room in the stack).
     pub timeout_from_shown: bool,
+    pub corner: Corner,
+    /// With [`Border::None`] there is no title either, nor `more`, and the
+    /// toast may be as narrow as its text.
+    pub border: Border,
+    /// The text's highlight group, instead of the floats'. One without a
+    /// background has the editor's.
+    pub text_hl: Option<String>,
+    pub align: TextAlign,
 }
 
 impl Default for NotifyOptions {
@@ -116,6 +135,10 @@ impl Default for NotifyOptions {
             rank: 0,
             syntax: None,
             timeout_from_shown: false,
+            corner: Corner::TopRight,
+            border: Border::Rounded,
+            text_hl: None,
+            align: TextAlign::Left,
         }
     }
 }
@@ -157,7 +180,8 @@ struct Fit {
 /// The toast's size in an editor `cols` wide (border and margin left over).
 fn fit(msg: &str, o: &NotifyOptions, cols: u16) -> Fit {
     let pad = o.padding.saturating_mul(2);
-    let least = o.width.clamp(16, 120);
+    // A title needs some room.
+    let least = o.width.clamp(if o.border == Border::None { 1 } else { 16 }, 120);
     let want = match o.max_width {
         Some(max) => {
             let longest = msg.lines().map(display_width).max().unwrap_or(0);
@@ -207,14 +231,21 @@ impl NotifyHandle {
     }
 
     /// Show `msg` with `opts` in this toast, its timeout started again.
-    /// Its padding and syntax stay those it was made with. Returns `false`
+    /// Its padding, syntax, border and alignment stay those it was made with. Returns `false`
     /// (and does nothing) when the toast is gone.
     pub fn update(self, msg: impl Into<String>, opts: NotifyOptions) -> Result<bool> {
         let msg = msg.into();
         let found = TOASTS.with(|t| {
             let mut toasts = t.borrow_mut();
             let toast = toasts.iter_mut().find(|toast| toast.id == self.id)?;
-            let opts = NotifyOptions { padding: toast.opts.padding, syntax: toast.opts.syntax.clone(), ..opts };
+            let made = &toast.opts;
+            let opts = NotifyOptions {
+                padding: made.padding,
+                syntax: made.syntax.clone(),
+                border: made.border,
+                align: made.align,
+                ..opts
+            };
             toast.opts = opts.clone();
             toast.clock_started = false;
             // Dropped outside the borrow, with the old timer.
@@ -265,11 +296,11 @@ pub fn notify(msg: impl Into<String>, opts: NotifyOptions) -> Result<NotifyHandl
     });
 
     let signal = Signal::new(msg);
-    let padding = opts.padding;
+    let (padding, align) = (opts.padding, opts.align);
     let surface = Surface::float(PopupOptions {
         size: Size::cells(width as u32, rows),
         position: Position::At { row: 1.0, col: 1.0 }, // restack() places it
-        border: Border::Rounded,
+        border: opts.border,
         title: Some(format!(" {} ", title_of(&opts)).into()),
         focusable: false,
         enter: false,
@@ -279,7 +310,7 @@ pub fn notify(msg: impl Into<String>, opts: NotifyOptions) -> Result<NotifyHandl
     })?
     .show({
         let signal = signal.clone();
-        move || Padding::symmetric(padding, 0, Text::new(signal.get()).wrap(Wrap::Word))
+        move || Padding::symmetric(padding, 0, Text::new(signal.get()).wrap(Wrap::Word).align(align))
     })?;
 
     style(&surface, &opts);
@@ -327,7 +358,7 @@ fn style(surface: &Surface, opts: &NotifyOptions) {
             "winhighlight",
             format!(
                 "Normal:{n},NormalFloat:{n},FloatBorder:{b},FloatTitle:{b},FloatFooter:{b}",
-                n = groups::NORMAL,
+                n = opts.text_hl.as_deref().unwrap_or(groups::NORMAL),
                 b = hl
             ),
         );
@@ -369,13 +400,20 @@ fn dismiss_id(id: u64) {
     restack();
 }
 
-/// Re-anchor the stack in the top-right corner, in stack order. Toasts that
-/// would reach past the bottom (the command line) are hidden until there is
-/// room; the first one is always shown.
+/// Re-anchor the stacks in their corners, in stack order. Toasts there is no
+/// room for (above the command line, or the other stack) are hidden until
+/// there is; the first one of each is always shown.
 fn restack() {
     let Ok((cols, lines)) = editor_size() else { return };
     let cmdheight: i64 = lua::get_option("cmdheight").unwrap_or(1);
-    let bottom = (lines as i64 - cmdheight.max(0)) as f64;
+    let bottom = lines as i64 - cmdheight.max(0);
+    let statusline = match lua::get_option::<i64>("laststatus").unwrap_or(2) {
+        0 => 0,
+        1 => i64::from(
+            wl_nvim::TabPage::current().windows().is_ok_and(|w| w.iter().filter(|w| !w.is_float()).count() > 1),
+        ),
+        _ => 1,
+    };
     // Snapshot, then release the borrow: moving/hiding/opening windows runs
     // autocmds that may re-enter `notify`/`dismiss`.
     let mut stack: Vec<(u64, Surface, String, NotifyOptions)> = TOASTS.with(|t| {
@@ -389,39 +427,62 @@ fn restack() {
         let by_age = if oldest_first { a.0.cmp(&b.0) } else { b.0.cmp(&a.0) };
         b.3.rank.cmp(&a.3.rank).then(by_age)
     });
-    let mut row = 1.0;
-    let mut full = false;
     let mut shown = Vec::new();
-    for (i, (id, surface, msg, opts)) in stack.iter().enumerate() {
-        let f = fit(msg, opts, cols as u16);
-        let rows = f.rows + 2; // border
-        full = full || (i > 0 && row + rows as f64 > bottom);
-        if full {
-            surface.hide();
-            continue;
+    // The lines left to both.
+    let (mut top, mut low) = (1, bottom);
+    for corner in [Corner::BottomRight, Corner::TopRight] {
+        let mut first = true;
+        let mut full = false;
+        for (id, surface, msg, opts) in stack.iter().filter(|t| t.3.corner == corner) {
+            let f = fit(msg, opts, cols as u16);
+            let (frame_cols, frame_rows) = opts.border.frame();
+            let rows = (f.rows + frame_rows) as i64;
+            if first && corner == Corner::BottomRight {
+                low -= statusline;
+            }
+            full = full || (!first && top + rows > low);
+            first = false;
+            if full {
+                surface.hide();
+                continue;
+            }
+            let row = match corner {
+                Corner::TopRight => {
+                    top += rows;
+                    top - rows
+                },
+                Corner::BottomRight => {
+                    low -= rows;
+                    low.max(0)
+                },
+            };
+            place(surface, opts, f, row as f64, cols as f64 - frame_cols as f64);
+            shown.push(*id);
         }
-        // Shown on another tab page: bring it to this one.
-        if surface.is_visible() && !on_this_tab(surface) {
-            surface.hide();
-        }
-        let popup = surface.popup();
-        let footer = opts.more.as_ref().filter(|_| f.cut > 0).map(|m| m.replace("{}", &f.cut.to_string()));
-        let _ = popup.set_footer(footer);
-        if popup.inner_size().ok() != Some((f.width, f.rows as u16)) {
-            let _ = popup.set_size(Size::cells(f.width as u32, f.rows));
-            surface.sync_size();
-        }
-        if let Ok((w, _)) = popup.inner_size() {
-            let col = (cols as f64 - w as f64 - 3.0).max(0.0);
-            let _ = popup.set_position(Position::At { row, col });
-        }
-        if !surface.is_visible() && surface.reopen().is_ok() {
-            style(surface, opts);
-        }
-        shown.push(*id);
-        row += rows as f64;
     }
     start_clocks(&shown);
+}
+
+/// Show a toast at `row`, its right edge a cell from `cols`.
+fn place(surface: &Surface, opts: &NotifyOptions, f: Fit, row: f64, cols: f64) {
+    // Shown on another tab page: bring it to this one.
+    if surface.is_visible() && !on_this_tab(surface) {
+        surface.hide();
+    }
+    let popup = surface.popup();
+    let footer = opts.more.as_ref().filter(|_| f.cut > 0).map(|m| m.replace("{}", &f.cut.to_string()));
+    let _ = popup.set_footer(footer);
+    if popup.inner_size().ok() != Some((f.width, f.rows as u16)) {
+        let _ = popup.set_size(Size::cells(f.width as u32, f.rows));
+        surface.sync_size();
+    }
+    if let Ok((w, _)) = popup.inner_size() {
+        let col = (cols - w as f64 - 1.0).max(0.0);
+        let _ = popup.set_position(Position::At { row, col });
+    }
+    if !surface.is_visible() && surface.reopen().is_ok() {
+        style(surface, opts);
+    }
 }
 
 /// Start the timeout of the toasts among `shown` that wait to be shown for

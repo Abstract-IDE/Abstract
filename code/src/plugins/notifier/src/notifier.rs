@@ -8,11 +8,15 @@ use std::rc::Rc;
 
 use chrono::Local;
 use wp_ui::geometry::editor_size;
-use wp_ui::view::{self, Keep, NotifyHandle, NotifyOptions};
+use wp_ui::nvim::Border;
+use wp_ui::view::{self, Corner, Keep, NotifyHandle, NotifyOptions, TextAlign};
 
 use crate::config::Config;
 use crate::history::{History, Key, Record};
 use crate::level::Level;
+
+/// The text of a [`Notification::plain`] one.
+pub(crate) const HL_PLAIN: &str = "AbstractNotifierPlain";
 
 /// A notification to show.
 #[derive(Clone, Default)]
@@ -33,6 +37,8 @@ pub struct Notification {
     pub keep: Option<Rc<dyn Fn() -> bool>>,
     /// Left out of the history.
     pub no_history: bool,
+    /// Only its text, in the bottom-right corner: no border, title or icon.
+    pub plain: bool,
 }
 
 pub(crate) struct State {
@@ -126,6 +132,11 @@ pub fn hide(key: &Key) {
     }
 }
 
+/// Whether the notification with this id is showing (or waits for room).
+pub fn is_showing(key: &Key) -> bool {
+    with_state(|s| s.live.get(key).is_some_and(|h| h.is_alive())).unwrap_or(false)
+}
+
 /// Dismiss every notification showing.
 pub fn hide_all() {
     let handles: Vec<NotifyHandle> = with_state(|s| s.live.drain().map(|(_, h)| h).collect()).unwrap_or_default();
@@ -152,7 +163,7 @@ fn toast_options(n: &Notification, icon: &str, c: &Config) -> NotifyOptions {
                 || theirs.as_ref().is_some_and(|k| k())
         }))
     });
-    NotifyOptions {
+    let options = NotifyOptions {
         title: Some(if title.is_empty() { n.level.name().to_string() } else { title }),
         level,
         timeout_ms: if n.sticky { None } else { Some(n.timeout_ms.unwrap_or(c.timeout_ms)) },
@@ -167,5 +178,18 @@ fn toast_options(n: &Notification, icon: &str, c: &Config) -> NotifyOptions {
         syntax: c.markdown.then(|| "markdown".to_string()),
         // A notification waiting for room isn't timed out unseen.
         timeout_from_shown: true,
+        ..Default::default()
+    };
+    if !n.plain {
+        return options;
+    }
+    NotifyOptions {
+        corner: Corner::BottomRight,
+        border: Border::None,
+        align: TextAlign::Right,
+        width: 1,
+        text_hl: Some(HL_PLAIN.into()),
+        syntax: None,
+        ..options
     }
 }

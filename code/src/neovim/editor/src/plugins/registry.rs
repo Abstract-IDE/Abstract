@@ -42,7 +42,6 @@ pub fn plugins() -> Registry {
         "configs/abstract-cursor.lua",
         // ── Files, buffers, tabs ──
         "configs/oil.lua" { MAPPING: MAPPING.get_map(Key::Oil) },
-        "configs/dropbar-nvim.lua",
         "configs/csvview.lua",
         // ── Git ──
         "configs/gitsigns.lua",
@@ -55,8 +54,6 @@ pub fn plugins() -> Registry {
             NVIM_DAP_SETUP: lua_section!("configs/mason-nvim-dap.lua", "setup"),
         },
         "configs/lazydev-nvim.lua",
-        "configs/fidget.lua",
-        "configs/goto-preview.lua" { MAPPING_SET: MAPPING.set_map_str(Key::GotoPreview) },
         "configs/trouble.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Trouble) },
         // ── Languages ──
         "configs/typescript-tools.lua",
@@ -65,11 +62,9 @@ pub fn plugins() -> Registry {
         "configs/typst-preview.lua",
         "configs/kulala.lua" { MAPPING_SET: MAPPING.set_map_str(Key::Kulala) },
         // ── Interface ──
-        "configs/which-key.lua" { MAPPING: MAPPING.get_map(Key::WhichKey) },
         "configs/code-runner.lua" { MAPPING_SET: MAPPING.set_map_str(Key::CodeRunner) },
         // ── Libraries, declared in Rust (configs/*.rs): loaded by whatever requires them ──
         configs::Plenary,
         configs::Nio,
-        configs::SchemaStore,
     }
 }

@@ -476,6 +476,45 @@ fn vim_ui_input_submit_and_cancel() {
     assert_eq!(lua_eval::<String>("return _G.v"), "x");
 }
 
+#[nvim_oxi::test]
+fn menu_click_ends_it_on_the_item_under_the_pointer() {
+    setup();
+    let done = Rc::new(RefCell::new(Vec::<String>::new()));
+    let (clicked, chosen) = (done.clone(), done.clone());
+    let items = ["one", "two", "three"].map(|l| MenuItem::new(l, l));
+    let options =
+        MenuOptions { size: Size::cells(12, 3), position: Position::At { row: 2.0, col: 4.0 }, ..Default::default() };
+    let menu = Menu::new(items.into(), options).unwrap();
+    let menu = menu.on_click(move |i, v| clicked.borrow_mut().push(format!("click {i} {v}")));
+    let popup = menu.popup().clone();
+    menu.open(move |c| chosen.borrow_mut().push(format!("done {c:?}"))).unwrap();
+    let win = popup.window().unwrap().id();
+    // With no screen attached a click only reaches a float through the float's
+    // own grid, whose number nothing tells: try them. Reading the click puts
+    // the pointer there; then it is pressed. `row` and `col` count from the
+    // border's corner.
+    let click = |row: i64, col: i64| {
+        let hit: bool = lua_eval(&format!(
+            "vim.cmd.redraw() \
+             for grid = 2, 50 do \
+               vim.api.nvim_input_mouse('left', 'press', '', grid, {row}, {col}) vim.fn.getcharstr() \
+               if vim.fn.getmousepos().winid == {win} then \
+                 vim.api.nvim_feedkeys(vim.keycode('<LeftMouse>'), 'mx', false) return true \
+               end \
+             end \
+             return false"
+        ));
+        assert!(hit, "no grid leads to the menu");
+    };
+    // The border.
+    click(0, 2);
+    assert!(popup.is_open());
+    assert!(done.borrow().is_empty());
+    click(2, 2);
+    assert!(!popup.is_open());
+    assert_eq!(*done.borrow(), ["click 1 two"]);
+}
+
 // ---- notify ---------------------------------------------------------------------
 
 fn sticky() -> NotifyOptions {
@@ -665,6 +704,44 @@ fn notify_grows_to_its_longest_line_with_padding() {
     let toast = floats()[0];
     assert_eq!(toast.config().unwrap().width.unwrap(), 32);
     assert_eq!(trimmed(toast.buffer().unwrap()), v(&[&format!(" {}", "x".repeat(30))]), "a cell of padding each side");
+    dismiss_all();
+}
+
+#[nvim_oxi::test]
+fn notify_in_the_bottom_corner_without_a_border() {
+    setup();
+    let bare = NotifyOptions {
+        corner: wp_ui::view::Corner::BottomRight,
+        border: Border::None,
+        width: 1,
+        max_width: Some(60),
+        align: TextAlign::Right,
+        text_hl: Some("Comment".into()),
+        ..sticky()
+    };
+    let _top = notify("top", sticky()).unwrap();
+    let first = notify("one\nlonger", bare.clone()).unwrap();
+    let _second = notify("two", bare.clone()).unwrap();
+    let by_text = |t: &str| {
+        let shows = |w: &Window| w.buffer().unwrap().lines(..).unwrap().iter().any(|l| l.contains(t));
+        floats().into_iter().find(shows).unwrap()
+    };
+    let (cols, lines) = wp_ui::geometry::editor_size().unwrap();
+    let at = |t: &str| {
+        let c = by_text(t).config().unwrap();
+        (c.row.unwrap(), c.col.unwrap(), c.width.unwrap(), c.height.unwrap())
+    };
+    let statusline = if lua_eval::<i64>("return vim.o.laststatus") >= 2 { 1.0 } else { 0.0 };
+    let bottom = lines as f64 - lua_eval::<i64>("return vim.o.cmdheight") as f64 - statusline;
+    // The newest at the bottom, as the newest is first; as narrow as the text.
+    assert_eq!(at("two"), (bottom - 1.0, cols as f64 - 4.0, 3, 1));
+    assert_eq!(at("longer"), (bottom - 3.0, cols as f64 - 7.0, 6, 2));
+    assert_eq!(at("top").0, 1.0, "the other stack is where it was");
+    assert_eq!(by_text("longer").buffer().unwrap().line(0).unwrap().as_deref(), Some("   one"));
+    let hl: String = lua_eval(&format!("return vim.wo[{}].winhighlight", by_text("two").id()));
+    assert!(hl.contains("Normal:Comment"), "{hl}");
+    assert!(first.update("now a longer one", bare).unwrap());
+    assert_eq!(at("now a longer one"), (bottom - 2.0, cols as f64 - 17.0, 16, 1));
     dismiss_all();
 }
 

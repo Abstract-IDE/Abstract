@@ -246,7 +246,7 @@ fn scratch(lines: &[String]) -> Result<Buffer> {
 }
 
 /// A pane's winbar is the review's: set before a file shows in it, so a
-/// winbar plugin (dropbar) leaves the window alone.
+/// winbar (abstract-winbar) leaves the window alone.
 fn own_winbar(win: Window) -> Result<()> {
     Ok(win.set_local_option("winbar", " ")?)
 }

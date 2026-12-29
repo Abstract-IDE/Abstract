@@ -182,7 +182,9 @@ pub struct KeymapInfo {
     /// The mode letters it applies to (`" "` for `:map`).
     pub mode: String,
     pub lhs: String,
-    /// The keys it maps to; `None` for a callback.
+    /// `lhs` as [`crate::editor::getkey`] names its keys, one after another.
+    pub keys: String,
+    /// The keys it maps to, none (`""`) for `<Nop>`; `None` for a callback.
     pub rhs: Option<String>,
     pub desc: Option<String>,
     /// For a buffer-local mapping, its buffer.
@@ -196,6 +198,14 @@ pub struct KeymapInfo {
 /// The global mappings of `mode`. Read through Lua (see the module docs).
 pub fn list(mode: Mode) -> Result<Vec<KeymapInfo>> {
     lua::keymaps(None, mode.as_str())
+}
+
+/// Map `to`, everywhere, to what `lhs` is mapped to in the current buffer
+/// (its own mapping, or the global one), with all its options. Whether there
+/// was one. A way to run a mapping whose keys something else has: feed `to`,
+/// a `<Plug>(..)` name.
+pub fn copy(mode: Mode, lhs: &str, to: &str) -> Result<bool> {
+    lua::copy_mapping(mode.as_str(), lhs, to)
 }
 
 impl Buffer {

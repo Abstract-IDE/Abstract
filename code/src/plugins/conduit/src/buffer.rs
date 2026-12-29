@@ -47,7 +47,7 @@ pub fn attach(buf: Buffer) -> Result<()> {
         return Ok(());
     }
     let keys = config().query_keys;
-    let opts = KeymapOpts { silent: true, nowait: false };
+    let opts = KeymapOpts { nowait: false, ..Default::default() };
     for lhs in &keys.run {
         nvim::buf_keymap(buf, "n", lhs, opts, || report(run_cursor()))?;
         nvim::buf_keymap(buf, "x", lhs, opts, || report(run_selection()))?;

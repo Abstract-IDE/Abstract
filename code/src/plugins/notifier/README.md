@@ -55,6 +55,14 @@ through the messages plugin (`src/plugins/messages`).
 A notification sent from a fast event (a libuv callback), or while windows
 can't be made (a text lock), is shown on the main loop, right after.
 
+## Language servers
+
+What a server is busy with (indexing, checking) has one notification per
+server, a line for each task and its name, for as long as it takes: plain text
+in the bottom-right corner (`AbstractNotifierPlain`). Tasks that end within
+`lsp_progress_delay_ms` aren't shown. Dismissed, it stays away until the
+server is done. They aren't kept in the history.
+
 ## The history
 
 Every notification, oldest at the top, each as `time icon LEVEL title
@@ -83,6 +91,8 @@ From Rust, `wp_notifier::setup(Config)`; Abstract uses the defaults.
 | `more_format`     | `" ↓ {} lines "` | the bottom border when lines are cut (`None`: nothing) |
 | `markdown`        | `true`           | highlight toasts as markdown (nothing hidden)    |
 | `history_size`    | `1000`           | notifications kept                               |
+| `lsp_progress`    | `true`           | show what the language servers are busy with     |
+| `lsp_progress_delay_ms` | `300`      | what they do in less time isn't shown            |
 
 `wp_notifier::notify(Notification)` shows one from Rust; `hide`,
 `hide_all` and `show_history` are the rest.
@@ -93,6 +103,7 @@ From Rust, `wp_notifier::setup(Config)`; Abstract uses the defaults.
 | ------------- | ---------------------------------------------------------- |
 | `notifier.rs` | showing a notification: its toast, replacing by id, dismissing |
 | `history.rs`  | the records, and the history's rows (pure, tested)         |
+| `progress.rs` | the language servers' progress                             |
 | `view.rs`     | the history window                                         |
 | `setup.rs`    | `vim.notify`, `require("notifier")`, `:AbstractNotifier`, highlights |
 | `config.rs`   | options                                                    |

@@ -137,17 +137,19 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     if let Err(e) = plugins::configs::java_ui::setup() {
         tracing::warn!("java windows setup failed: {e}");
     }
+    // Which keys can come next; before the plugins, whose configs name theirs.
+    let _stage = crash::stage("init: keys");
+    wp_keys::setup(Default::default());
+    plugin_keymaps::keys_keys()?;
     let _stage = crash::stage("init: plugin manager");
     plugins::manager::setup()?;
 
     let _stage = crash::stage("init: notifier keys");
     plugin_keymaps::notifier_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractNotifier);
     // Deletes buffers, keeping their windows.
     let _stage = crash::stage("init: bufdelete");
     wp_bufdelete::setup();
     plugin_keymaps::bufdelete_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractBufdelete);
     // Colours in their own colour.
     let _stage = crash::stage("init: colorizer");
     wp_colorizer::setup(Default::default());
@@ -156,7 +158,6 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     let _stage = crash::stage("init: grapple");
     wp_grapple::setup(Default::default());
     plugin_keymaps::grapple_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractGrapple);
     // Help pages that are easier to read.
     let _stage = crash::stage("init: helpview");
     wp_helpview::setup(Default::default());
@@ -171,6 +172,10 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Detects each buffer's indentation; draws the indent guides.
     let _stage = crash::stage("init: indent");
     plugins::configs::indent::setup();
+    // Definitions and such, in a window over the text.
+    let _stage = crash::stage("init: peek");
+    wp_peek::setup(Default::default());
+    plugin_keymaps::peek_keys()?;
     // Renames symbols through the language server.
     let _stage = crash::stage("init: renamer");
     wp_renamer::setup(Default::default());
@@ -178,11 +183,13 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     // Keeps the cwd at the current file's project root.
     let _stage = crash::stage("init: root");
     wp_root::setup(Default::default());
+    // Which schema a JSON or YAML file has, for the language servers.
+    let _stage = crash::stage("init: schemas");
+    wp_schemas::setup(Default::default());
     // Saves what is open in a directory on the way out.
     let _stage = crash::stage("init: session");
     wp_session::setup(Default::default());
     plugin_keymaps::session_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractSession);
     // Adds, changes and deletes brackets, quotes and tags around a text.
     let _stage = crash::stage("init: surround");
     wp_surround::setup(Default::default());
@@ -200,15 +207,17 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     let backdrop = Some(wp_ui::widget::Backdrop { blend: 25 });
     wp_terminal::setup(wp_terminal::Config { backdrop, ..Default::default() });
     plugin_keymaps::terminal_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractTerminal);
     let _stage = crash::stage("init: window");
     wp_window::setup();
     plugin_keymaps::window_keys()?;
+    // Each window's file, and the symbols the cursor is in.
+    let _stage = crash::stage("init: winbar");
+    wp_winbar::setup(Default::default());
+    plugin_keymaps::winbar_keys()?;
     // The file explorer (also in place of netrw).
     let _stage = crash::stage("init: explorer");
     plugins::configs::explorer::setup();
     plugin_keymaps::explorer_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractExplorer);
     // Databases and message brokers (`:DB`, `:Conduit`).
     let _stage = crash::stage("init: conduit");
     plugins::configs::conduit::setup();
@@ -236,17 +245,15 @@ fn plugins_setup() -> wl_nvim::Result<()> {
     plugin_keymaps::codeaction_keys()?;
     let _stage = crash::stage("init: seek keys");
     plugin_keymaps::seek_keys()?;
-    keymaps::MAPPING.signal(keymaps::Key::AbstractSeek);
     // The start screen (shown at UIEnter when there is nothing to edit).
     let _stage = crash::stage("init: dashboard");
     plugins::configs::dashboard::setup();
 
     // Registration for testing our panic handler
     panic_test()?;
-    // NOTE: this must be called after the plugin manager's setup, as mapping depends on external plugin key-maps
-    // setup which-key for builtin keymaps (keymaps that don't depends on 3rd parties plugins)
+    // The keys of no plugin.
     let _stage = crash::stage("init: keymaps");
-    keymaps::MAPPING.register_all()?;
+    keymaps::MAPPING.set_map(keymaps::Key::Builtin)?;
 
     Ok(())
 }

@@ -11,8 +11,6 @@ pub mod java_ui;
 mod nio;
 pub mod notifier;
 mod plenary;
-mod schemastore;
 
 pub use nio::Nio;
 pub use plenary::Plenary;
-pub use schemastore::SchemaStore;

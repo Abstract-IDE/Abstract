@@ -64,7 +64,7 @@ vim.api.nvim_create_autocmd("LspAttach", {
     pattern = "*",
     desc = "Setup keymaps when LSP attaches",
     callback = function()
-        require("which-key").add( --[[@rs $LSP_MAPPING ]])
+        require("keys").add( --[[@rs $LSP_MAPPING ]])
     end,
 })
 
@@ -103,10 +103,13 @@ local configs = {
     ["jsonls"] = {
         settings = {
             json = {
-                schemas = require("schemastore").json.schemas(),
                 validate = { enable = true },
             },
         },
+        -- Read as the server starts, not before.
+        before_init = function(_, config)
+            config.settings.json.schemas = require("schemas").json()
+        end,
     },
     ["pyright"] = {
         settings = {
@@ -125,9 +128,11 @@ local configs = {
                     enable = false,
                     url = "",
                 },
-                schemas = require("schemastore").yaml.schemas(),
             },
         },
+        before_init = function(_, config)
+            config.settings.yaml.schemas = require("schemas").yaml()
+        end,
     },
     ["ccls"] = {
         capabilities = {

@@ -1,37 +1,24 @@
 -- ── Keymaps ──
--- All keymap definitions for Abstract.
+-- The keymaps of Lua plugins and of Neovim itself; our own plugins' keys and
+-- the names of their groups are in plugin_keymaps.rs.
 -- Injected into plugin configs via lua_section!
 
 _G.ABSTRACT_PLUGIN_GROUP = {
     lsp       = "LSP",
     workspace = "Workspace",
-    preview   = "Preview",
     debug     = "Debug",
-    terminal  = "Terminal",
     files     = "Files",
-    logs      = "Logs",
-    git       = "Version Control - Git",
-    find      = "Find",
-    manager   = "Manager",
-    session   = "Session",
     http      = "HTTP",
     run_code  = "Run Code",
-    close     = "Close",
     ui        = "UI",
     trouble   = "Trouble",
-    go        = "Go",
 }
 
 local M = {}
 
-M.which_key = --@which_key
+M.builtin = --@builtin
 {
-    { "<leader>?", function() require('which-key').show({ global = false }) end, desc = "Buffer Local Keymaps /which-key" },
-
-    --
-    -- Plugin Independent mappings
-    --
-
+    -- Neovim's own commands, no plugin's.
     { "\\",         ":bnext<CR>",     desc = "Goto next buffer" },
     { "|",          ":bprevious<CR>", desc = "Goto previous buffer" },
     -- Window
@@ -86,29 +73,10 @@ M.trouble = --@trouble
 }
 --@end
 
-M.goto_preview = --@goto_preview
-{
-    { "<Leader>lp",  group = _G.ABSTRACT_PLUGIN_GROUP.preview },
-    { "<Leader>lpd", function() require('goto-preview').goto_preview_definition({}) end,      desc = "Definition preview" },
-    { "<Leader>lpt", function() require('goto-preview').goto_preview_type_definition({}) end, desc = "Type definition preview" },
-    { "<Leader>lpi", function() require('goto-preview').goto_preview_implementation({}) end,  desc = "Implementation preview" },
-    { "<Leader>lpD", function() require('goto-preview').goto_preview_declaration({}) end,     desc = "Declaration preview" },
-    { "<Leader>lpr", function() require('goto-preview').goto_preview_references() end,        desc = "References preview" },
-    { "<Leader>lpQ", function() require('goto-preview').close_all_win() end,                  desc = "Close all window preview" },
-}
---@end
-
 M.oil = --@oil
 {
     { "-", group = _G.ABSTRACT_PLUGIN_GROUP.files },
     { "-", "<CMD>Oil<CR>",                        desc = "Open parent directory" },
-}
---@end
-
-M.abstract_explorer = --@abstract_explorer
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<Leader>v", group = _G.ABSTRACT_PLUGIN_GROUP.git },
 }
 --@end
 
@@ -136,38 +104,8 @@ M.kulala = --@kulala
 }
 --@end
 
-M.abstract_notifier = --@abstract_notifier
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<Leader>L", group = _G.ABSTRACT_PLUGIN_GROUP.logs },
-}
---@end
-
-M.abstract_bufdelete = --@abstract_bufdelete
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<M-q>", group = _G.ABSTRACT_PLUGIN_GROUP.close },
-}
---@end
-
-
-M.abstract_seek = --@abstract_seek
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); these are their groups.
-    { "<M-g>",     group = _G.ABSTRACT_PLUGIN_GROUP.find,    mode = { "n", "i" } },
-    { "<Leader>m", group = _G.ABSTRACT_PLUGIN_GROUP.manager, mode = { "n" } },
-}
---@end
-
 M.markview = --@markview
 {}
---@end
-
-M.abstract_terminal = --@abstract_terminal
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<M-t>", group = _G.ABSTRACT_PLUGIN_GROUP.terminal, mode = { "i", "n", "t" } },
-}
 --@end
 
 M.dap = --@dap
@@ -200,20 +138,6 @@ M.dap = --@dap
             desc = "Scopes widget"
         },
     },
-}
---@end
-
-M.abstract_grapple = --@abstract_grapple
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<Leader>g", group = _G.ABSTRACT_PLUGIN_GROUP.go },
-}
---@end
-
-M.abstract_session = --@abstract_session
-{
-    -- The keys are mapped in Rust (core/plugin_keymaps.rs); this is their group.
-    { "<Leader>ms", group = _G.ABSTRACT_PLUGIN_GROUP.session },
 }
 --@end
 

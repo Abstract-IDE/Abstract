@@ -15,7 +15,7 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use wl_nvim::{Buffer, Buftype, TabPage, Window, vimscript};
 use wp_seek::fuzzy::{Pattern, Scratch};
 use wp_ui::geometry::{Dim, Position, Size};
-use wp_ui::nvim::{self, Border, SplitConfig, SplitDir, Timer, WindowOptions};
+use wp_ui::nvim::{self, Border, KeymapOpts, SplitConfig, SplitDir, Timer, WindowOptions};
 use wp_ui::text::Line;
 use wp_ui::view::{CodeView, Level, NotifyOptions, Surface, notify};
 use wp_ui::widget::popup::Host;
@@ -367,7 +367,8 @@ fn ensure_popup() -> Result<Popup> {
     for (action, keys) in &config.keys {
         for lhs in keys {
             let action = *action;
-            popup.on_key("n", lhs, move || crate::actions::run(action))?;
+            let opts = KeymapOpts { desc: Some(action.describe()), ..Default::default() };
+            nvim::buf_keymap(popup.buffer(), "n", lhs, opts, move || crate::actions::run(action))?;
         }
     }
     let group = nvim::augroup("AbstractExplorerBuffer")?;

@@ -476,7 +476,8 @@ Imperative components for quick UIs:
   `open(|choice: Option<T>| ..)` calls back **exactly once**: `Some` on `<CR>`,
   `None` on cancel — `<Esc>`, `q`, `<CR>` on an empty list, the window being
   closed any other way (`:q`, `<C-w>c`, another plugin), or focus leaving it.
-  Opening from insert mode leaves insert mode first.
+  Opening from insert mode leaves insert mode first. `on_item(key, f)` and
+  `on_click(f)` end it on an item in their own way.
 - **`Input`** — single-line prompt over `Popup`, value exposed as
   `Signal<String>`, with an `on_change` builder. `open(|text: Option<String>| ..)`
   has the same exactly-once contract as `Menu`.
@@ -605,7 +606,9 @@ level's), `max_width` (grow to the longest line, `width` being the least),
 `true`, checked every half second), `rank` (higher ranks stack first),
 `syntax` (treesitter highlighting; nothing is concealed) and
 `timeout_from_shown` (the timeout starts once the toast is first shown, not
-while it waits hidden for room).
+while it waits hidden for room), `corner` (the bottom-right one has a stack of
+its own, growing up), `border` (without one there is no title either),
+`text_hl` and `align`.
 `NotifyHandle::update(msg, opts)` shows new text in the same toast, timer
 restarted (`false` when it is gone); `is_alive()` tells. `set_order(Order)`
 picks whether, among equal ranks, the newest (default) or the oldest goes

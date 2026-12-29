@@ -13,6 +13,21 @@ use crate::text::{Line, Span, display_width};
 use crate::theme::groups;
 use crate::widget::popup::{Popup, PopupOptions};
 
+/// The line of `popup` under the pointer; `None` when it is elsewhere, or on
+/// the border.
+fn clicked_line(popup: &Popup) -> Option<usize> {
+    let pos: wl_nvim::Dict = wl_nvim::vimscript::call("getmousepos", ()).ok()?;
+    let int = |k: &str| pos.get_as::<i64>(k).unwrap_or(0);
+    if popup.window()?.id() != int("winid") {
+        return None;
+    }
+    let inset = popup.border_inset();
+    let (row, col) = (int("winrow") - 1 - inset, int("wincol") - 1 - inset);
+    let (width, height) = popup.inner_size().ok()?;
+    let inside = (0..height as i64).contains(&row) && (0..width as i64).contains(&col);
+    inside.then(|| usize::try_from(int("line") - 1).ok())?
+}
+
 /// A single menu entry: a label plus an opaque user value.
 pub struct MenuItem<T> {
     pub label: String,
@@ -46,6 +61,7 @@ pub struct Menu<T: Clone + 'static> {
     items: Vec<MenuItem<T>>,
     selected: Signal<usize>,
     keys: Vec<(String, ItemAction<T>)>,
+    click: Option<ItemAction<T>>,
 }
 
 type ItemAction<T> = Rc<dyn Fn(usize, T)>;
@@ -71,7 +87,7 @@ impl<T: Clone + 'static> Menu<T> {
         let width = items.iter().map(|i| display_width(&i.label) as u32 + 2).max().unwrap_or(0);
         popup.set_fit_margin(2);
         popup.set_content_size((width, items.len() as u32))?;
-        Ok(Self { popup, items, selected: Signal::new(0), keys: Vec::new() })
+        Ok(Self { popup, items, selected: Signal::new(0), keys: Vec::new(), click: None })
     }
 
     /// Another key that ends the menu on an item: `f` is called with the
@@ -80,6 +96,13 @@ impl<T: Clone + 'static> Menu<T> {
     /// menu from it, [`selected`](Self::selected) set to where this one was.
     pub fn on_item(mut self, key: impl Into<String>, f: impl Fn(usize, T) + 'static) -> Self {
         self.keys.push((key.into(), Rc::new(f)));
+        self
+    }
+
+    /// What a click on an item does: like a key of [`on_item`](Self::on_item),
+    /// with the item under the pointer. Without this, it selects the item.
+    pub fn on_click(mut self, f: impl Fn(usize, T) + 'static) -> Self {
+        self.click = Some(Rc::new(f));
         self
     }
 
@@ -196,6 +219,21 @@ impl<T: Clone + 'static> Menu<T> {
                 if !fired.replace(true) {
                     popup.close();
                     action(idx, value);
+                }
+            })?;
+        }
+        if let Some(action) = self.click {
+            let (popup, fired, values) = (self.popup.clone(), fired.clone(), values.clone());
+            self.popup.on_key("n", "<LeftMouse>", move || {
+                let Some(line) = clicked_line(&popup) else {
+                    // Outside, or on the border: what a click does.
+                    let _ = nvim::feed_unmapped("<LeftMouse>");
+                    return;
+                };
+                let Some(value) = values.get(line).cloned() else { return };
+                if !fired.replace(true) {
+                    popup.close();
+                    action(line, value);
                 }
             })?;
         }

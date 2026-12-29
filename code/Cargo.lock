@@ -63,10 +63,13 @@ dependencies = [
  "abstract-hop",
  "abstract-hover",
  "abstract-indent",
+ "abstract-keys",
  "abstract-messages",
  "abstract-notifier",
+ "abstract-peek",
  "abstract-renamer",
  "abstract-root",
+ "abstract-schemas",
  "abstract-seek",
  "abstract-session",
  "abstract-statusline",
@@ -75,6 +78,7 @@ dependencies = [
  "abstract-terminal",
  "abstract-utils",
  "abstract-whitespace",
+ "abstract-winbar",
  "abstract-window",
  "anyhow",
  "mlua",
@@ -272,6 +276,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "abstract-keys"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "tracing",
+]
+
+[[package]]
 name = "abstract-messages"
 version = "0.1.0"
 dependencies = [
@@ -288,6 +303,16 @@ version = "0.1.0"
 dependencies = [
  "ab-nui",
  "chrono",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-peek"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
  "mlua",
  "neovim-rs",
 ]
@@ -312,6 +337,18 @@ dependencies = [
  "neovim-rs",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "abstract-schemas"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -397,6 +434,16 @@ dependencies = [
 
 [[package]]
 name = "abstract-whitespace"
+version = "0.1.0"
+dependencies = [
+ "ab-nui",
+ "abstract-utils",
+ "mlua",
+ "neovim-rs",
+]
+
+[[package]]
+name = "abstract-winbar"
 version = "0.1.0"
 dependencies = [
  "ab-nui",

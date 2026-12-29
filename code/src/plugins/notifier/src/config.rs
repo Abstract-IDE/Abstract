@@ -65,6 +65,10 @@ pub struct Config {
     pub markdown: bool,
     /// Notifications kept in the history at most (the oldest go first).
     pub history_size: usize,
+    /// Show what the language servers are busy with (indexing, checking).
+    pub lsp_progress: bool,
+    /// What they do in less time than this (ms) isn't shown.
+    pub lsp_progress_delay_ms: u64,
 }
 
 impl Default for Config {
@@ -82,6 +86,8 @@ impl Default for Config {
             more_format: Some(" ↓ {} lines ".into()),
             markdown: true,
             history_size: 1000,
+            lsp_progress: true,
+            lsp_progress_delay_ms: 300,
         }
     }
 }

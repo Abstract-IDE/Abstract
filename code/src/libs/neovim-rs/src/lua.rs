@@ -250,6 +250,41 @@ pub(crate) fn restore_mapping(buf: Buffer, map: Table) -> Result<()> {
     Ok(lua().load(set).call((buf.id(), map))?)
 }
 
+const COPY_MAPPING: &str = r#"
+local mode, lhs, to = ...
+local map = vim.fn.maparg(lhs, mode, false, true)
+if not map.lhs then
+  return false
+end
+-- Neovim doesn't map again a rhs that starts with its own lhs: under another
+-- name, it has to be told.
+if map.noremap == 0 and map.rhs then
+  local rhs = vim.fn.keytrans(vim.api.nvim_replace_termcodes(map.rhs, true, true, true))
+  map.noremap = vim.startswith(rhs, vim.fn.keytrans(map.lhsraw)) and 1 or 0
+end
+map.lhs, map.lhsraw, map.lhsrawalt = to, vim.api.nvim_replace_termcodes(to, true, true, true), nil
+map.buffer = 0
+vim.fn.mapset(mode, false, map)
+return true
+"#;
+
+/// See [`crate::keymap::copy`].
+pub(crate) fn copy_mapping(mode: &str, lhs: &str, to: &str) -> Result<bool> {
+    Ok(lua().load(COPY_MAPPING).set_name("neovim-rs/copy_mapping").call((mode, lhs, to))?)
+}
+
+/// Let things happen until a key is waiting to be read, `ms` at most.
+/// Whether one is.
+pub(crate) fn wait_for_key(ms: u64) -> Result<bool> {
+    let wait = "local ms = ... return (vim.wait(ms, function() return vim.fn.getchar(1) ~= 0 end, 10))";
+    Ok(lua().load(wait).call(ms)?)
+}
+
+/// Draw what has changed, now.
+pub(crate) fn flush() -> Result<()> {
+    Ok(lua().load("vim.api.nvim__redraw({ valid = true, cursor = true, flush = true })").exec()?)
+}
+
 /// The mappings of a mode: a buffer's own, or the global ones.
 pub(crate) fn keymaps(buf: Option<Buffer>, mode: &str) -> Result<Vec<KeymapInfo>> {
     let api: Table = vim()?.get("api")?;
@@ -257,13 +292,19 @@ pub(crate) fn keymaps(buf: Option<Buffer>, mode: &str) -> Result<Vec<KeymapInfo>
         Some(b) => api.get::<Function>("nvim_buf_get_keymap")?.call((b.id(), mode))?,
         None => api.get::<Function>("nvim_get_keymap")?.call(mode)?,
     };
+    let keytrans = vim_fn("fn.keytrans")?;
     let flag = |t: &Table, k: &str| t.get::<i64>(k).map(|v| v != 0).unwrap_or(false);
     Ok(maps
         .into_iter()
         .map(|m| KeymapInfo {
             mode: m.get("mode").unwrap_or_default(),
             lhs: m.get("lhs").unwrap_or_default(),
-            rhs: m.get::<Option<String>>("rhs").ok().flatten().filter(|r| !r.is_empty()),
+            keys: m.get::<mlua::String>("lhsraw").and_then(|raw| keytrans.call(raw)).unwrap_or_default(),
+            rhs: m
+                .get::<Option<String>>("rhs")
+                .ok()
+                .flatten()
+                .filter(|r| !r.is_empty() || !m.contains_key("callback").unwrap_or(false)),
             desc: m.get::<Option<String>>("desc").ok().flatten(),
             buffer: m.get::<i64>("buffer").ok().filter(|&b| b != 0).map(Buffer::from_id),
             noremap: flag(&m, "noremap"),

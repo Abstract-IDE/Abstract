@@ -1,7 +1,7 @@
 //! Keys for Abstract's own plugins, mapped straight to their Rust APIs: a
-//! C-API mapping with a Rust callback, no Lua on the way. which-key lists
-//! them by their `desc`; only the group names are which-key's (the
-//! `abstract_*` sections of `keymaps.lua`).
+//! C-API mapping with a Rust callback, no Lua on the way. The popup of
+//! abstract-keys lists them by their `desc`, and the keys they start with by
+//! the names given here ([`GROUPS`]).
 
 use std::path::PathBuf;
 
@@ -18,6 +18,20 @@ struct Key {
     desc: &'static str,
     run: fn() -> Result<()>,
 }
+
+/// The names of the keys that start so.
+const GROUPS: &[(&[Mode], &str, &str)] = &[
+    (&[N, X, I], "<M-g>", "Find"),
+    (&[I, N, T], "<M-t>", "Terminal"),
+    (&[N], "<M-q>", "Close"),
+    (&[N], "<Leader>L", "Logs"),
+    (&[N], "<Leader>g", "Go"),
+    (&[N, X], "<Leader>l", "LSP"),
+    (&[N], "<Leader>lp", "Preview"),
+    (&[N], "<Leader>m", "Manager"),
+    (&[N], "<Leader>ms", "Session"),
+    (&[N], "<Leader>v", "Version Control - Git"),
+];
 
 const fn key(modes: &'static [Mode], lhs: &'static str, desc: &'static str, run: fn() -> Result<()>) -> Key {
     Key { modes, lhs, desc, run }
@@ -119,6 +133,25 @@ const CODEACTION: &[Key] = &[key(&[N, X], "<Leader>la", "Code action", wp_codeac
 /// Among the LSP keys too.
 const RENAMER: &[Key] = &[key(&[N], "<Leader>lR", "Rename symbol", wp_renamer::rename)];
 
+/// Definitions and such in a window over the text, to read and to edit.
+const PEEK: &[Key] = &[
+    key(&[N], "<Leader>lpd", "Definition preview", || wp_peek::peek(wp_peek::Kind::Definition)),
+    key(&[N], "<Leader>lpt", "Type definition preview", || wp_peek::peek(wp_peek::Kind::TypeDefinition)),
+    key(&[N], "<Leader>lpi", "Implementation preview", || wp_peek::peek(wp_peek::Kind::Implementation)),
+    key(&[N], "<Leader>lpD", "Declaration preview", || wp_peek::peek(wp_peek::Kind::Declaration)),
+    key(&[N], "<Leader>lpr", "References preview", || wp_peek::peek(wp_peek::Kind::References)),
+    key(&[N], "<Leader>lpQ", "Close all window preview", || {
+        wp_peek::close_all();
+        Ok(())
+    }),
+];
+
+const WINBAR: &[Key] = &[key(&[N], "<Leader>lk", "Pick a symbol of the winbar", wp_winbar::pick)];
+
+const KEYS: &[Key] = &[key(&[N], "<Leader>?", "This buffer's keys", || {
+    wp_keys::show(wp_keys::Show { local: true, ..Default::default() })
+})];
+
 /// The window stays; another buffer takes its place.
 const BUFDELETE: &[Key] = &[
     key(&[N], "<M-q><M-q>", "Delete current buffer", || bufdelete(wp_bufdelete::delete)),
@@ -181,6 +214,22 @@ pub fn bufdelete_keys() -> wl_nvim::Result<()> {
 
 pub fn codeaction_keys() -> wl_nvim::Result<()> {
     map("Code action", CODEACTION)
+}
+
+pub fn peek_keys() -> wl_nvim::Result<()> {
+    map("Peek", PEEK)
+}
+
+pub fn winbar_keys() -> wl_nvim::Result<()> {
+    map("Winbar", WINBAR)
+}
+
+/// And the names of all groups.
+pub fn keys_keys() -> wl_nvim::Result<()> {
+    for (modes, lhs, name) in GROUPS {
+        report("Keys", wp_keys::group(modes, lhs, name));
+    }
+    map("Keys", KEYS)
 }
 
 pub fn renamer_keys() -> wl_nvim::Result<()> {

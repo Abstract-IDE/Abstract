@@ -1,0 +1,17 @@
+[package]
+name         = "abstract-keys"
+description  = "Shows which keys can come next, for Abstract: mappings, Neovim's own keys, marks, registers and spelling"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Mappings, keys and windows through neovim-rs (the C API); text and theme from
+# our UI library; mlua for the lists of keys Lua files give.
+wl_nvim    = { workspace = true }
+wl_utils   = { workspace = true }
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }
+tracing  = { workspace = true }

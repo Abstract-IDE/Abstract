@@ -203,3 +203,43 @@ fn a_borrowed_key_is_given_back() {
     drop(b.borrow_key(Mode::Normal, "zqh", &KeymapOpts::default(), || {}).unwrap());
     assert_eq!(b.keymaps(Mode::Normal).unwrap().len(), 1);
 }
+
+#[nvim_oxi::test]
+fn a_copy_runs_what_the_keys_do() {
+    let b = Buffer::current();
+    let n = counter();
+    let n2 = n.clone();
+    keymap::set(Mode::Normal, "zqa", "ix<Esc>", &KeymapOpts::default()).unwrap();
+    b.set_keymap_fn(Mode::Normal, "zqb", &KeymapOpts::default(), move || n2.set(n2.get() + 1)).unwrap();
+    assert!(keymap::copy(Mode::Normal, "zqa", "<Plug>(copy)").unwrap());
+    wl_nvim::editor::feed("<Plug>(copy)", "x");
+    assert_eq!(b.line(0).unwrap().as_deref(), Some("x"));
+    assert!(keymap::copy(Mode::Normal, "zqb", "<Plug>(copy)").unwrap());
+    wl_nvim::editor::feed("<Plug>(copy)", "x");
+    assert_eq!(n.get(), 1);
+    assert!(!keymap::copy(Mode::Normal, "zqc", "<Plug>(copy)").unwrap());
+
+    // Its own keys, first in what it maps to, are Neovim's: no loop.
+    keymap::set(Mode::Normal, "x", "xix<Esc>", &KeymapOpts { noremap: false, ..Default::default() }).unwrap();
+    assert!(keymap::copy(Mode::Normal, "x", "<Plug>(copy)").unwrap());
+    wl_nvim::editor::feed("<Plug>(copy)", "x");
+    assert_eq!(b.line(0).unwrap().as_deref(), Some("x"));
+}
+
+#[nvim_oxi::test]
+fn a_listed_mapping_names_its_keys() {
+    keymap::set(Mode::Normal, "<M-q><S-w><c-w>|<lt> ", "x", &KeymapOpts::default()).unwrap();
+    let maps = keymap::list(Mode::Normal).unwrap();
+    assert!(maps.iter().any(|m| m.keys == "<M-q>W<C-W><Bar><lt><Space>"));
+}
+
+#[nvim_oxi::test]
+fn waiting_for_a_key_leaves_it() {
+    use wl_nvim::editor;
+    assert!(!editor::wait_for_key(20).unwrap());
+    editor::feedkeys("ab", "n", false);
+    assert!(editor::wait_for_key(1000).unwrap());
+    assert_eq!(editor::getkey().as_deref(), Some("a"));
+    assert_eq!(editor::getkey().as_deref(), Some("b"));
+    assert!(!editor::wait_for_key(0).unwrap());
+}

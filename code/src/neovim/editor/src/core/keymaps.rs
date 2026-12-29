@@ -1,4 +1,4 @@
-use std::sync::{LazyLock, Mutex};
+use std::sync::LazyLock;
 
 use strum::IntoStaticStr;
 use wl_nvim::lua::lua;
@@ -13,27 +13,17 @@ const KEYMAPS: &str = include_str!("keymaps.lua");
 pub enum Key {
     Builtin,
     //
-    AbstractBufdelete,
-    AbstractExplorer,
-    AbstractGrapple,
-    AbstractNotifier,
-    AbstractSeek,
-    AbstractSession,
-    AbstractTerminal,
     CodeRunner,
     Dap,
-    GotoPreview,
     Kulala,
     LspConfig,
     Markview,
     Oil,
     Trouble,
-    WhichKey,
 }
 
 // Global static keymap
 pub static MAPPING: LazyLock<Mapping> = LazyLock::new(Mapping::new);
-pub static LOADED_PLUGINS: LazyLock<Mutex<Vec<Key>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
 #[derive(Debug, Copy, Clone)]
 pub struct Mapping;
@@ -47,38 +37,8 @@ impl Mapping {
         Self
     }
 
-    /// Fire-and-forget signal.
-    pub fn signal(self, plugin: Key) {
-        if let Ok(mut loaded) = LOADED_PLUGINS.lock() {
-            loaded.push(plugin);
-        } else {
-            wl_nvim::editor::err_writeln("MapLoader: LOADED_PLUGINS mutex poisoned; signal ignored");
-        }
-    }
-
-    /// Registers all collected keymaps with which-key.
-    pub fn register_all(&self) -> wl_nvim::Result<()> {
-        let loaded = LOADED_PLUGINS
-            .lock()
-            .map_err(|_| wl_nvim::Error::invalid("MapLoader: LOADED_PLUGINS mutex poisoned"))?;
-
-        let lua = lua();
-
-        for plugin in loaded.iter().copied() {
-            let keymap = self.get_map(plugin);
-            let code = format!("require('which-key').add({})", keymap);
-            lua.load(&code).exec()?;
-        }
-
-        Ok(())
-    }
-}
-
-#[allow(unused)]
-impl Mapping {
     pub fn set_map(&self, key: Key) -> wl_nvim::Result<()> {
-        let which_key = format!("require'which-key'.add({})", self.get_map(key));
-        lua().load(which_key).exec().inspect_err(|e| {
+        lua().load(self.set_map_str(key)).exec().inspect_err(|e| {
             eprintln!("{e}");
         })?;
 
@@ -86,7 +46,7 @@ impl Mapping {
     }
 
     pub fn set_map_str(&self, key: Key) -> &'static str {
-        Box::leak(format!("require'which-key'.add({})", self.get_map(key)).into_boxed_str())
+        Box::leak(format!("require'keys'.add({})", self.get_map(key)).into_boxed_str())
     }
 
     pub fn get_map(&self, key: Key) -> &'static str {

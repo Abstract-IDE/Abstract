@@ -1,0 +1,16 @@
+[package]
+name         = "abstract-winbar"
+description  = "The file and the symbol the cursor is in, along the top of each window of Abstract"
+version      = { workspace = true }
+edition      = { workspace = true }
+authors      = { workspace = true }
+license      = { workspace = true }
+rust-version = { workspace = true }
+
+[dependencies]
+# Buffers, windows and keys through neovim-rs (the C API); the menus from
+# our UI library; mlua for the LSP client and treesitter, which are Lua's.
+wl_nvim    = { workspace = true }
+wl_utils   = { workspace = true }
+wp_ui      = { workspace = true }
+mlua       = { workspace = true }

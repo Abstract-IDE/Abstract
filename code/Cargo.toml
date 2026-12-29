@@ -25,10 +25,13 @@ members = [
   "src/plugins/hop",
   "src/plugins/hover",
   "src/plugins/indent",
+  "src/plugins/keys",
   "src/plugins/messages",
   "src/plugins/notifier",
+  "src/plugins/peek",
   "src/plugins/renamer",
   "src/plugins/root",
+  "src/plugins/schemas",
   "src/plugins/seek",
   "src/plugins/session",
   "src/plugins/terminal",
@@ -36,6 +39,7 @@ members = [
   "src/plugins/surround",
   "src/plugins/tabline",
   "src/plugins/whitespace",
+  "src/plugins/winbar",
   "src/plugins/window",
 ]
 # The vendored nvim-oxi fork is its own workspace (it keeps upstream's layout so
@@ -78,10 +82,13 @@ wp_helpview = { package = "abstract-helpview", path = "./src/plugins/helpview" }
 wp_hop      = { package = "abstract-hop", path = "./src/plugins/hop" }
 wp_hover    = { package = "abstract-hover", path = "./src/plugins/hover" }
 wp_indent   = { package = "abstract-indent", path = "./src/plugins/indent" }
+wp_keys     = { package = "abstract-keys", path = "./src/plugins/keys" }
 wp_messages = { package = "abstract-messages", path = "./src/plugins/messages" }
 wp_notifier = { package = "abstract-notifier", path = "./src/plugins/notifier" }
+wp_peek     = { package = "abstract-peek", path = "./src/plugins/peek" }
 wp_renamer  = { package = "abstract-renamer", path = "./src/plugins/renamer" }
 wp_root     = { package = "abstract-root", path = "./src/plugins/root" }
+wp_schemas  = { package = "abstract-schemas", path = "./src/plugins/schemas" }
 wp_seek     = { package = "abstract-seek", path = "./src/plugins/seek" }
 wp_session  = { package = "abstract-session", path = "./src/plugins/session" }
 wp_statusline = { package = "abstract-statusline", path = "./src/plugins/statusline" }
@@ -89,6 +96,7 @@ wp_surround = { package = "abstract-surround", path = "./src/plugins/surround" }
 wp_tabline  = { package = "abstract-tabline", path = "./src/plugins/tabline" }
 wp_terminal = { package = "abstract-terminal", path = "./src/plugins/terminal" }
 wp_whitespace = { package = "abstract-whitespace", path = "./src/plugins/whitespace" }
+wp_winbar   = { package = "abstract-winbar", path = "./src/plugins/winbar" }
 wp_window   = { package = "abstract-window", path = "./src/plugins/window" }
 
 # === 3rd Parties === #
